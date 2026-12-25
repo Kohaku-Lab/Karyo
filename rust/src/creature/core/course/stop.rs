@@ -169,6 +169,7 @@ impl Course {
             return;
         }
         self.turn.stopped = true;
+        self.offered = None;
         if matches!(self.phase, Phase::Composing { .. }) {
             return;
         }

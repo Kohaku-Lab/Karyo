@@ -39,7 +39,7 @@ pub enum Input<C> {
     /// kernel asks with `Want::MayCall`, and what the model writes behind it waits for that.
     ModelCalled {
         request: RequestNo,
-        call: ToolCall<C>,
+        tool_call: ToolCall<C>,
         decision: Option<Decision<C>>,
     },
     /// The answer is whole. `instead` replaces all that was said, and stands before the calls;

@@ -124,7 +124,7 @@ impl<C: Content> Reading<C> {
                 self.cut.1.clear();
             }
             "call" => {
-                let said = Fields::of(fields.at("call")?)?.called()?;
+                let said = Fields::of(fields.at("tool_call")?)?.called()?;
                 let run = match fields.at("run") {
                     Some(run) => Some(Fields::of(run)?.run()?),
                     None => None,

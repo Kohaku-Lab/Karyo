@@ -18,7 +18,7 @@ pub enum Want<C> {
     /// May this call run, and how? Nothing of it is written down yet.
     MayCall {
         question: QuestionNo,
-        call: ToolCall<C>,
+        tool_call: ToolCall<C>,
     },
     /// Run this now. Its record is on disk, unless the host goes on without. `id` is what the
     /// model calls it.

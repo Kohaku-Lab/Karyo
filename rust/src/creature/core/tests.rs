@@ -41,7 +41,7 @@ fn short(want: Want<Text>) -> String {
         Want::Cancel(Work::Ask(request)) => format!("stop ask {request}"),
         Want::Cancel(Work::Call(call)) => format!("stop call {call}"),
         Want::Cancel(Work::May(question)) => format!("no question {question}"),
-        Want::MayCall { question, call: said } => format!("may {question} {}", said.id),
+        Want::MayCall { question, tool_call: said } => format!("may {question} {}", said.id),
         Want::Cancel(Work::Wait(request)) => format!("stop waiting {request}"),
         Want::ComposeMessages { events, now_in_background: moved, cut_requests: cut, .. } => {
             let events: Vec<_> = events.into_iter().map(|one| one.content.0).collect();
@@ -130,7 +130,7 @@ fn wrote(request: u64, id: &str, how: &str) -> Input<Text> {
         notify: true,
         after: vec![],
     };
-    ModelCalled { request, call: said, decision: Some(Decision::Run(run)) }
+    ModelCalled { request, tool_call: said, decision: Some(Decision::Run(run)) }
 }
 
 fn whole(request: u64) -> Input<Text> {
@@ -171,10 +171,10 @@ fn calls_start_while_the_model_writes_and_are_answered_in_its_order() {
 
 /// A call that the host has not decided about.
 fn unsure(request: u64, id: &str) -> Input<Text> {
-    let ModelCalled { call: said, .. } = wrote(request, id, "") else {
+    let ModelCalled { tool_call: said, .. } = wrote(request, id, "") else {
         unreachable!()
     };
-    ModelCalled { request, call: said, decision: None }
+    ModelCalled { request, tool_call: said, decision: None }
 }
 
 /// `how` as for `wrote`; `no` refuses.
@@ -687,7 +687,7 @@ fn a_call_names_those_it_waits_for() {
         let run = Run { after, ..Run::new("tool", text("")) };
         ModelCalled {
             request: 1,
-            call: ToolCall::new(id, "tool", text("")),
+            tool_call: ToolCall::new(id, "tool", text("")),
             decision: Some(Decision::Run(run)),
         }
     };
@@ -719,4 +719,55 @@ fn an_edit_while_the_end_of_a_left_call_is_written_down_opens_no_turn_for_it() {
     turn.step([SwitchLine { from, pieces, any_origin: false }], &["over Stopped", "line"]);
     turn.step([wrote_down(3, &["result 1"])], &[]);
     assert!(!turn.0.in_turn());
+}
+
+#[test]
+fn what_the_host_leaves_out_moves_no_calls() {
+    let mut turn = turn(Options { choose: true, ..Options::default() });
+    turn.step([says(1)], &["choose idle [1]"])
+        .step([chosen(1, &[1])], &["began", "ask 1 heard"])
+        .step([wrote(1, "a", ""), wrote(1, "b", ""), says(2)], &["call 1", "call 2"])
+        // The host is asked once the answer is whole, and once for each new word.
+        .step([whole(1)], &["choose running [2]"])
+        .step([says(3)], &[])
+        .step([chosen(3, &[])], &["choose running [2, 3]"])
+        .step([chosen(4, &[])], &[])
+        .step([result(1)], &[])
+        .step([says(4)], &["choose running [2, 3, 4]"])
+        // The calls are over before the host has said a word.
+        .step([result(2)], &["choose calls [2, 3, 4]"])
+        .step([chosen(5, &[2])], &[])
+        .step([chosen(6, &[3])], &["ask 2 heard"]);
+    turn.reads(&[
+        "user: event 1",
+        "model: +a +b",
+        "tool: result 1 for a",
+        "tool: result 2 for b",
+        "user: event 3",
+    ]);
+}
+
+#[test]
+fn what_the_host_takes_while_calls_run_sends_them_to_the_background() {
+    let mut turn = turn(Options { choose: true, ..Options::default() });
+    turn.step([says(1)], &["choose idle [1]"])
+        .step([chosen(1, &[1])], &["began", "ask 1 heard"])
+        .step([wrote(1, "a", ""), whole(1)], &["call 1"])
+        .step([says(2)], &["choose running [2]"])
+        .step([chosen(3, &[2])], &["1 moves", "ask 2 heard"]);
+    turn.reads(&[
+        "user: event 1",
+        "model: +a",
+        "tool: goes on for a",
+        "user: event 2",
+    ]);
+}
+
+#[test]
+fn words_that_are_held_move_no_calls_until_they_are_released() {
+    let mut turn = turn(Options::default());
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([wrote(1, "a", ""), whole(1)], &["call 1"])
+        .step([HoldEvents { let_waiting_join: false }, says(2)], &[])
+        .step([ReleaseEvents], &["1 moves", "ask 2 heard"]);
 }

@@ -3,16 +3,20 @@
 What steers is read when the calls at hand are over; what follows up waits until the agent would
 stop; one message at a time each. The calls of an answer begin when it is whole, together, or
 one after the other when one of the tools asks for that. A batch in which every result says
-``terminate`` is the end. Written after pi's public documentation, without its code.
+``terminate`` is the end.
 
-What differs: a result here is a text, where pi has blocks and details for the screen beside it;
-and its events for the screen are not all there.
+Compared on 2026-12-26 with pi-agent-core 1.12.0 itself, both with the same model that says what was
+written down before: the order of calls, of what steers and what follows up, and of batches that
+terminate is the same step by step. No code of it is used.
+
+What differs: after ``abort`` the model reads its half answer again, which pi keeps and leaves out
+of the next request, and stopped calls have other words. A result here is a text, where pi has
+blocks and details for the screen beside it; and its events for the screen are not all there.
 """
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall
-from karyo.creature.core import ChooseEvents, DropEvent, EventsChosen
+from karyo.creature import AskModel, CallTool, ChooseEvents, Kernel, MayCall, ToolCall
 from models import scripted, show
 
 
@@ -34,18 +38,17 @@ class Agent:
     def abort(self):
         """Stop, and give back what nobody has read."""
         left = self.kernel.waiting_events
-        self.kernel.step(*[DropEvent(one) for one in left])
+        self.kernel.drop(*left)
         self.kernel.stop()
         return left
 
     async def run(self):
         async for want in self.kernel:
             match want:
-                case ChooseEvents(ticket, at, events):
-                    steers = [one.event for one in events if one.tag not in self.follows]
-                    follows = [one.event for one in events if one.tag in self.follows]
-                    chosen = steers[:1] or (follows[:1] if at != "calls" else [])
-                    self.kernel.step(EventsChosen(ticket, chosen))
+                case ChooseEvents(at, events):
+                    steers = [one for one in events if one.tag not in self.follows]
+                    follows = [one for one in events if one.tag in self.follows]
+                    want.take(*steers[:1] or (follows[:1] if at != "calls" else []))
                 case AskModel() if self.results and all(self.results) and not want.new_input:
                     want.skip()
                 case AskModel():

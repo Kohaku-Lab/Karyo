@@ -237,10 +237,10 @@ impl PyCore {
             all.iter().map(|content| content.extract(py)).collect()
         };
         as_one_of!(one {
-            ModelSaid => Input::ModelSaid { request: one.request, content: one.text.extract(py)? },
+            ModelSaid => Input::ModelSaid { request: one.request, content: one.content.extract(py)? },
             ModelCalled => {
                 let decision = one.decision.as_ref().map(|one| decision_of(py, one)).transpose()?;
-                Input::ModelCalled { request: one.request, call: one.call.borrow(py).read(py)?, decision }
+                Input::ModelCalled { request: one.request, tool_call: one.tool_call.borrow(py).read(py)?, decision }
             },
             CallDecided => Input::CallDecided { question: one.question, decision: decision_of(py, &one.decision)? },
             ToolResult => Input::ToolResult {
@@ -325,8 +325,8 @@ impl PyCore {
                     half_answer
                 })
             }
-            Want::MayCall { question, call } => {
-                object!(MayCall { question, call: PyToolCall::of(py, &call)? })
+            Want::MayCall { question, tool_call } => {
+                object!(MayCall { question, tool_call: PyToolCall::of(py, &tool_call)? })
             }
             Want::CallTool { call, id, run } => {
                 object!(CallTool { call, id, run: PyRun::of(py, run)? })

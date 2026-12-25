@@ -97,8 +97,8 @@ class ModelSaid:
     """The next piece of the answer."""
 
     request: int
-    text: Content
-    def __init__(self, request: int, text: Content) -> None: ...
+    content: Content
+    def __init__(self, request: int, content: Content) -> None: ...
 
 class ModelCalled:
     """The model wrote a call. ``decision`` is a ``Run`` or a ``Refuse``. Without it the core asks
@@ -106,10 +106,10 @@ class ModelCalled:
     """
 
     request: int
-    call: ToolCall
+    tool_call: ToolCall
     decision: Run | Refuse | None
     def __init__(
-        self, request: int, call: ToolCall, decision: Run | Refuse | None = None
+        self, request: int, tool_call: ToolCall, decision: Run | Refuse | None = None
     ) -> None: ...
 
 class CallDecided:
@@ -278,8 +278,8 @@ class MayCall:
     """May this call run, and how?"""
 
     question: int
-    call: ToolCall
-    def __init__(self, question: int, call: ToolCall) -> None: ...
+    tool_call: ToolCall
+    def __init__(self, question: int, tool_call: ToolCall) -> None: ...
 
 class CallTool:
     """Run this. ``id`` is what the model calls it."""
@@ -352,8 +352,9 @@ class WaitingEvent:
 class ChooseEvents:
     """Which of these are taken in here? What is not chosen waits on.
 
-    ``at``: idle, when no turn runs; calls, when those of an answer are over and the model is
-    asked next; end, when the turn would end.
+    ``at``: idle, when no turn runs; running, when a person has spoken while calls run, which go
+    on in the background if something is taken; calls, when those of an answer are over and the
+    model is asked next; end, when the turn would end.
     """
 
     ticket: int

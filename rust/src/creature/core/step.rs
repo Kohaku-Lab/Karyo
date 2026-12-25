@@ -284,7 +284,7 @@ impl<C: Content> Core<C> {
             Input::ModelSaid { request, content } if self.course.is_current(request) => {
                 self.hears(Piece::Said(content));
             }
-            Input::ModelCalled { request, call: said, decision }
+            Input::ModelCalled { request, tool_call: said, decision }
                 if self.course.is_current(request) =>
             {
                 self.hears(Piece::Called { question: 0, said, decision });

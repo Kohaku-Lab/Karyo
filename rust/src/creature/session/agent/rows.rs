@@ -49,10 +49,10 @@ pub(super) fn packed<C: Content>(row: &Row<'_, C>, said: Option<&Said>) -> Vec<u
                 pieces.iter().for_each(|one| piece(to, one));
             });
         }
-        Row::Call { text_before, call, run } => {
+        Row::Call { text_before, tool_call, run } => {
             fields = Fields::of(&mut bytes, "call");
             fields.parts("text_before", text_before);
-            fields.field("call", |to| called(to, call));
+            fields.field("tool_call", |to| called(to, tool_call));
             if let Some(run) = run {
                 fields.field("run", |to| run_of(to, run));
             }

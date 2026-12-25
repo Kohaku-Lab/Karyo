@@ -74,7 +74,7 @@ SAID = {
         "begins: edit fern\nends: edit fern\nbegins: read fern",
         "the turn: ok\nthe command: ok\nends: bash tests",
         "tool      read: done\n   user      Mind the roots.",
-        "told later]\n   user      How far are you?",
+        "in the background as 5]\n   user      How far are you?",
         "user      /review\n   assistant Reviewed.",
     ],
     "in_the_way_of_agy": [

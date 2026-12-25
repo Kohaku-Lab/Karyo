@@ -35,7 +35,7 @@ pub enum Row<'a, C> {
     /// Without `runs` it was refused.
     Call {
         text_before: &'a [(usize, C)],
-        call: &'a ToolCall<C>,
+        tool_call: &'a ToolCall<C>,
         run: Option<&'a Run<C>>,
     },
     /// With its result, for the answers in front of it may still be missing.

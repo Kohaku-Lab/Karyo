@@ -302,7 +302,7 @@ pub fn input(
         }
         "model_called" => Input::ModelCalled {
             request: one.no("request")?,
-            call: one.call()?,
+            tool_call: one.call()?,
             decision: one.at("decision").map(|_| one.decision()).transpose()?,
         },
         "model_done" => Input::ModelDone {

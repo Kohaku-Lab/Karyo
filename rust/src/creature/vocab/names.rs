@@ -35,7 +35,7 @@ names! {
         Ok = "ok", Stopped = "stopped", Failed = "failed", Refused = "refused", Suspended = "suspended",
         Dropped = "dropped",
     } else Failed
-    Boundary { Idle = "idle", Calls = "calls", End = "end" } else Calls
+    Boundary { Idle = "idle", Running = "running", Calls = "calls", End = "end" } else Calls
     WaitEnd { Time = "time", Person = "person", NewModel = "new_model", GaveUp = "gave_up" } else Time
 }
 
@@ -120,6 +120,9 @@ pub enum StopFor {
 pub enum Boundary {
     /// No turn runs; what is chosen opens one.
     Idle,
+    /// A person has spoken while calls run. When something is chosen, these go on in the
+    /// background, and the model is asked at once.
+    Running,
     /// The calls of an answer are over, and the model is asked next.
     Calls,
     /// The model has nothing left to do, and the turn ends unless something is chosen.

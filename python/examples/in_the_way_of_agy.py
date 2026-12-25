@@ -3,8 +3,10 @@
 With ``queue`` a message waits for the end of the turn and has the next one; with
 ``send-immediately`` it is read after the step at hand, before the model is asked again, and
 nothing that runs is stopped. One message can go the other way than the setting says. Subagents
-run in the background, and the turn goes on without them. Written after the public documentation
-of agy, without its code.
+run in the background, and the turn goes on without them.
+
+Written after the public documentation of agy on 2026-12-26, and not compared with the program
+itself. No code of it is used.
 
 What differs: the documentation does not say whether queued messages go out one at a time or
 together, nor how the end of a subagent is told; here it is one at a time, and an end is an event
@@ -13,8 +15,7 @@ that is read like a message that was sent immediately.
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall
-from karyo.creature.core import ChooseEvents, EventsChosen
+from karyo.creature import AskModel, CallTool, ChooseEvents, Kernel, MayCall, ToolCall
 from models import scripted, show
 
 
@@ -34,11 +35,11 @@ class Agent:
     async def run(self):
         async for want in self.kernel:
             match want:
-                case ChooseEvents(ticket, at, events):
+                case ChooseEvents(at, events):
                     chosen = [one for one in events if one.tag not in self.queued]
                     if at == "idle":
                         chosen = chosen or events[:1]
-                    self.kernel.step(EventsChosen(ticket, [one.event for one in chosen]))
+                    want.take(*chosen)
                 case AskModel(messages):
                     want.start(want.answer_all(self.model(messages)))
                 case MayCall(name):

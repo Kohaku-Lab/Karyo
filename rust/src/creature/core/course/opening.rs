@@ -18,6 +18,7 @@ impl Course {
         self.queue
             .put(QueuedEvent::new(event, kind, Some(sender), when));
         if kind == EventKind::Person {
+            self.person_spoke = true;
             match self.phase {
                 Phase::WaitingForModel if self.options.retry_on_message => {
                     self.acts.push(Act::Cancel(Work::Wait(self.request)));
@@ -145,8 +146,9 @@ impl Course {
         self.take(events, now_in_background, cut, busy, opening, Then::Ask);
     }
 
-    fn offer(&mut self, at: Boundary) {
+    pub(super) fn offer(&mut self, at: Boundary) {
         self.ticket += 1;
+        self.person_spoke = false;
         let newest = self.holds_new.unwrap_or(u64::MAX);
         let events = self.queue.waiting().into_iter();
         let events = events.filter(|one| one.when != When::First && one.age <= newest);
@@ -181,6 +183,15 @@ impl Course {
     pub fn chosen(&mut self, ticket: TicketNo, events: &[u64]) {
         if self.offered == Some(ticket) {
             self.offered = None;
+            if self.phase == Phase::RunningCalls {
+                let events = self.queue.pick(events);
+                if events.is_empty() {
+                    return self.after_calls();
+                }
+                self.move_all();
+                self.take_ended();
+                return self.join(events, false);
+            }
             if !self.can_open() {
                 self.is_news = true;
                 return;

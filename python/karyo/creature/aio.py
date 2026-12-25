@@ -126,8 +126,8 @@ class MayCall(_Want):
 
     def __init__(self, kernel, one):
         super().__init__(kernel, ("question", one.question))
-        self.id, self.name, self.args = one.call.id, one.call.name, one.call.args
-        self.extra = one.call.extra
+        self.id, self.name, self.args = one.tool_call.id, one.tool_call.name, one.tool_call.args
+        self.extra = one.tool_call.extra
         self._question = one.question
 
     def run(
@@ -208,6 +208,107 @@ class CallTool(_Want):
             self._report("[told to stop, and still running]", "ignored_stop")
 
 
+class _Ticket(_Want):
+    """One of the questions that come only when an option asks for them."""
+
+    def __init__(self, kernel, one):
+        super().__init__(kernel, ("ticket", one.ticket))
+        self._number = one.ticket
+
+    def _answer(self, answer):
+        if not self._is_open:
+            return
+        self._kernel._is_done(self._key)
+        try:
+            self._kernel.step(answer)
+        except core.Misuse:
+            self._kernel._at_work[self._key] = self  # it still waits for a right one
+            raise
+
+
+class ChooseEvents(_Ticket):
+    """Which of these ``events`` does the agent take in now? With ``choose``.
+
+    ``at``: ``idle``, when no turn runs; ``running``, when a person has spoken while calls run;
+    ``calls``, when those of an answer are over and the model is asked next; ``end``, when the
+    turn would end. Each event has ``content``, ``sender``, ``tag``, which is what ``put``
+    returned, ``kind`` and ``when``, and ``how`` when it is the end of a call.
+    """
+
+    __match_args__ = ("at", "events")
+
+    def __init__(self, kernel, one):
+        super().__init__(kernel, one)
+        self.at, self.events = one.at, one.events
+
+    def take(self, *events):
+        """These, in this order. The others wait on, and have no effect until they are taken."""
+        self._answer(core.EventsChosen(self._number, [one.event for one in events]))
+
+
+class ComposeMessages(_Ticket):
+    """Make the messages of these ``events``. With ``compose``.
+
+    ``now_in_background``: the calls that went there, each of which needs a text.
+    ``cut_requests``: what a stop left unfinished. ``busy``: the turn had something to do besides.
+    """
+
+    __match_args__ = ("events",)
+
+    def __init__(self, kernel, one):
+        super().__init__(kernel, one)
+        self.events, self.now_in_background = one.events, one.now_in_background
+        self.cut_requests, self.busy = one.cut_requests, one.busy
+
+    def write(self, *messages, background_texts=()):
+        """One message for all events, or one for each."""
+        texts = list(background_texts)
+        self._answer(core.MessagesComposed(self._number, list(messages), texts))
+
+
+class WrapUpTurn(_Ticket):
+    """The turn is about to end so. ``background``: its calls that go on. With ``wrap_up``."""
+
+    __match_args__ = ("how",)
+
+    def __init__(self, kernel, one):
+        super().__init__(kernel, one)
+        self.how, self.background = one.how, one.background
+
+    def done(self):
+        """Now it may end."""
+        self._answer(core.TurnWrappedUp(self._number))
+
+    def _ended(self, task):
+        if not task.cancelled() and (fault := task.exception()) is not None:
+            _log.error("the end of a turn: %s: %s", type(fault).__name__, fault)
+        self.done()
+
+
+class WaitForModel(_Want):
+    """The service of the model does not answer. With ``wait``.
+
+    With ``start(asyncio.sleep(10))`` the model is asked again after that.
+    """
+
+    def __init__(self, kernel, one):
+        super().__init__(kernel, ("wait", one.request))
+        self._request = one.request
+
+    def over(self, why="time"):
+        """Ask the model again. ``why``: time, new_model, or gave_up, which ends the turn."""
+        if self._is_open:
+            self._kernel._is_done(self._key)
+            self._kernel.step(core.WaitOver(self._request, why))
+
+    def _ended(self, task):
+        if task.cancelled():
+            return
+        if (fault := task.exception()) is not None:
+            _log.error("while waiting for the model: %s: %s", type(fault).__name__, fault)
+        self.over("time" if fault is None else "gave_up")
+
+
 class TurnOver:
     """The turn has ended: ok, stopped, failed, refused or suspended."""
 
@@ -237,8 +338,7 @@ class Kernel:
     the disk when it takes them again.
 
     ``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``
-    the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too,
-    and are answered with ``step``.
+    the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.
     """
 
     def __init__(
@@ -308,6 +408,16 @@ class Kernel:
     def stop(self, call=None):
         """End the turn, or only this call."""
         self.step(core.StopTurn() if call is None else core.StopCall(call))
+
+    def drop(self, *events, stop=False):
+        """Take back what ``put`` returned, if no turn has it. ``stop``: else stop that turn."""
+        self.step(*[core.DropEvent(one, stop) for one in events])
+
+    def to_background(self, *calls):
+        """The turn waits for these calls no longer, by their numbers; without any, for none."""
+        if not calls:
+            calls = [number for number, *_ in self.open_calls]
+        self.step(*[core.MoveToBackground(call) for call in calls])
 
     def switch(self, line, content=None, sender="user", *, ask_again=False, any_origin=False):
         """Go on with another line, one that was grown from the present one.
@@ -416,22 +526,39 @@ class Kernel:
             case core.Cancel(call=int(call)):
                 # It is at work until its end is reported.
                 self._at_work["call", call]._cancel()
-            case core.Cancel(request=request, question=question):
-                key = ("request", request) if question is None else ("question", question)
+            case core.Cancel(request=request, question=question, wait=wait):
+                key = next(
+                    (kind, number)
+                    for kind, number in (
+                        ("request", request),
+                        ("question", question),
+                        ("wait", wait),
+                    )
+                    if number is not None
+                )
                 if (want := self._at_work.pop(key, None)) is not None:
                     want._cancel()
             case core.CommitRows(up_to=up_to):
                 self._at_work["commit"] = up_to
                 self._start(self._commit(up_to), lambda task: None)
+            case core.TurnBegan():
+                self._no_ticket()
+                self._on_notice(one)
             case core.TurnOver(how=how):
+                self._no_ticket()
                 self._give(TurnOver(how))
-            case (
-                core.ComposeMessages()
-                | core.WrapUpTurn()
-                | core.WaitForModel()
-                | core.ChooseEvents()
-            ):
-                self._give(one)
+            case core.WaitForModel():
+                want = self._at_work["wait", one.request] = WaitForModel(self, one)
+                self._give(want)
+            case core.ComposeMessages() | core.WrapUpTurn() | core.ChooseEvents():
+                self._no_ticket()
+                kind = {
+                    core.ComposeMessages: ComposeMessages,
+                    core.WrapUpTurn: WrapUpTurn,
+                    core.ChooseEvents: ChooseEvents,
+                }[type(one)]
+                want = self._at_work["ticket", one.ticket] = kind(self, one)
+                self._give(want)
             case core.EventSettled(tag=over, how=how):
                 if isinstance(over, asyncio.Future) and not over.done():
                     over.set_result(how)
@@ -483,11 +610,18 @@ class Kernel:
         task.add_done_callback(is_over)
         return task
 
+    def _no_ticket(self):
+        """The core has gone on without an answer to its last question."""
+        for key in [key for key in self._at_work if key[0] == "ticket"]:
+            self._at_work.pop(key)._cancel()
+
     def _is_done(self, key):
         self._at_work.pop(key, None)
 
     def _look(self):
         """Whether anything still runs."""
+        if not self._core.in_turn:
+            self._no_ticket()
         works = self._at_work or self._tasks or self._core.open_calls or self._core.in_turn
         if self._ended or not works:
             self._quiet.set()

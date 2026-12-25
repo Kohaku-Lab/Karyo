@@ -87,13 +87,6 @@ impl Queue {
         found
     }
 
-    /// Whether a person waits whose words may join a turn.
-    pub fn has_words_of_person(&self) -> bool {
-        self.line
-            .iter()
-            .any(|one| one.kind == EventKind::Person && !one.own_turn())
-    }
-
     /// Let this event open the next turn alone. False when it does not wait, or when one
     /// does that came as the first.
     pub fn open_next_with(&mut self, no: u64) -> bool {

@@ -46,7 +46,7 @@ impl<C: Content> Core<C> {
                     self.course.phase() == Phase::Answering && *request == self.course.request();
                 refuse(begun, &|| format!("the answer to {request} has begun"))
             }
-            Input::ModelCalled { request, call: said, decision } => {
+            Input::ModelCalled { request, tool_call: said, decision } => {
                 self.known_request(*request)?;
                 let twice = self.course.is_current(*request)
                     && (self.asking.has_call(&said.id)

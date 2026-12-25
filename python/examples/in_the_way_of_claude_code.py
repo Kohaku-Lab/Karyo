@@ -1,19 +1,32 @@
 """In the way of Claude Code: reading together, changing one by one, and words in mid-turn.
 
-Calls that only read run beside each other, one that changes something runs alone. A message
-that comes while calls run is read when they are over, in the same turn; a command waits for the
-end of the turn, one at a time. ``send_now`` does not wait: what can go on in the background goes
-there, else the turn is stopped. A stop keeps what was done and what waits. Written after the
-public documentation of Claude Code, without its code.
+Calls that only read run beside each other, one that changes something runs alone, and all begin
+while the model still writes. Messages that come while calls run are read when these are over, in
+the same turn; what is left when a turn ends has the next one, as one message. A command has a
+turn of its own. ``send_now`` does not wait: what can go on in the background goes there, else the
+turn is stopped. A stop keeps what was done and what waits, and leaves a word for the model.
 
-What differs: a call begins here while the model writes on, which the documentation leaves open;
-and a call in the background is named to the model by one sentence instead of a number of its own.
+Compared on 2026-12-26 with Claude Code 2.1.358 itself, given the same through its JSON input: the
+order of reading and changing calls, messages while a call runs, messages while only text is
+written, and a stop with a message waiting go the same way, and so does sending at once
+while text is written. Commands, and sending at once while a shell command runs, exist only
+at its keyboard and stand here after its documentation. No code of it is used.
+
+What differs: the words that the model reads, and everything around the loop.
 """
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall
-from karyo.creature.core import ChooseEvents, EventsChosen, MoveToBackground
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    ChooseEvents,
+    ComposeMessages,
+    Kernel,
+    MayCall,
+    ToolCall,
+    TurnOver,
+)
 from models import scripted, show
 
 READS, MOVES = {"read", "grep"}, {"bash", "agent"}
@@ -21,9 +34,10 @@ READS, MOVES = {"read", "grep"}, {"bash", "agent"}
 
 class Agent:
     def __init__(self, model, tool):
-        self.kernel = Kernel(choose=True, background_on_message=False)
+        self.kernel = Kernel(choose=True, compose=True, background_on_message=False)
         self.model, self.tool = model, tool
         self.commands, self.before, self.change = set(), [], []
+        self.at, self.word = None, []
         self.works = asyncio.create_task(self.run())
 
     def say(self, content):
@@ -37,18 +51,31 @@ class Agent:
     def send_now(self):
         calls = self.kernel.open_calls
         if calls and all(name in MOVES for _, _, name in calls):
-            self.kernel.step(*[MoveToBackground(call) for call, *_ in calls])
+            self.kernel.to_background()
         else:
             self.kernel.stop()
+
+    def told(self, one):
+        return f"[{one.sender}, number {one.call}, has ended] {one.content}"
 
     async def run(self):
         async for want in self.kernel:
             match want:
-                case ChooseEvents(ticket, at, events):
-                    first = events[:1] if at == "idle" else []
-                    if not (first and first[0].tag in self.commands):
-                        first = [one for one in events if one.tag not in self.commands]
-                    self.kernel.step(EventsChosen(ticket, [one.event for one in first]))
+                case ChooseEvents(at, events):
+                    self.at, taken = at, events[:1]
+                    if at == "end":
+                        taken = []
+                    elif at != "idle" or taken[0].tag not in self.commands:
+                        taken = [one for one in events if one.tag not in self.commands]
+                    want.take(*taken)
+                case ComposeMessages(events):
+                    said = [one.content if one.how is None else self.told(one) for one in events]
+                    aside = [f"[runs in the background as {no}]" for no in want.now_in_background]
+                    if self.at == "idle" and events:
+                        said, self.word = [*self.word, "\n".join(said)], []
+                    want.write(*said, background_texts=aside)
+                case TurnOver(how):
+                    self.word = ["[stopped by the user]"] if how == "stopped" else []
                 case AskModel(messages):
                     self.before, self.change = [], []
                     want.start(want.answer_all(self.model(messages)))

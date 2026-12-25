@@ -16,12 +16,12 @@ classes! {
     /// Drop the event if no turn has it. `stop_turn`: when one has it, stop that turn.
     DropEvent { tag: PyObject, stop_turn: bool } (tag, stop_turn = false);
     /// The next piece of the answer.
-    ModelSaid { request: u64, text: PyObject } (request, text);
+    ModelSaid { request: u64, content: PyObject } (request, content);
     /// The model wrote a call. `decision` is a `Run` or a `Refuse`. Without it the core asks with
     /// `MayCall`, and what comes behind waits for that.
     ModelCalled {
-        request: u64, call: Py<ToolCall>, decision: Option<PyObject>,
-    } (request, call, decision = None);
+        request: u64, tool_call: Py<ToolCall>, decision: Option<PyObject>,
+    } (request, tool_call, decision = None);
     /// What becomes of the call of a `MayCall`: a `Run` or a `Refuse`.
     CallDecided { question: u64, decision: PyObject } (question, decision);
     /// The answer is whole.
@@ -80,7 +80,7 @@ classes! {
         request: u64, line: Py<PyLine>, new_input: bool, half_answer: bool,
     } (request, line, new_input, half_answer);
     /// May this call run, and how?
-    MayCall { question: u64, call: Py<ToolCall> } (question, call);
+    MayCall { question: u64, tool_call: Py<ToolCall> } (question, tool_call);
     /// Run this. `id` is what the model calls it.
     CallTool { call: u64, id: String, run: Py<Run> } (call, id, run);
     /// End a request, a call or a wait, or take back a question about a call.
@@ -94,7 +94,8 @@ classes! {
         cut_requests: Vec<PyObject>, busy: bool,
     } (ticket, events, now_in_background, cut_requests, busy);
     /// Which of these are taken in here? What is not chosen waits on. `at`: idle, when no turn
-    /// runs; calls, when those of an answer are over and the model is asked next; end, when the
+    /// runs; running, when a person has spoken while calls run, which go on in the background if
+    /// something is taken; calls, when those of an answer are over and the model is asked next; end, when the
     /// turn would end.
     ChooseEvents {
         ticket: u64, at: String, events: Vec<Py<WaitingEvent>>,

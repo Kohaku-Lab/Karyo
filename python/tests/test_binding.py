@@ -175,7 +175,7 @@ class Contents(unittest.TestCase):
         self.assertEqual(found["events_dropped"], [{"events": [2]}])
         self.assertEqual((found["turn_began"][0], found["turn_over"][0]), ({}, {"how": "stopped"}))
         self.assertEqual(
-            found["call"], [{"text_before": [[0, "I look."]], "call": call, "run": run}]
+            found["call"], [{"text_before": [[0, "I look."]], "tool_call": call, "run": run}]
         )
         ended = {"call": 8, "how": "ignored_stop", "content": "no"}
         self.assertEqual(found["call_ended"], [ended])

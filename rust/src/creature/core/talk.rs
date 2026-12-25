@@ -22,7 +22,7 @@ impl<C: Content> Core<C> {
         };
         let row = self.keeping.keep(Row::Call {
             text_before: &self.said[self.said.partition_point(|(at, _)| *at < self.wrote.len())..],
-            call: &said,
+            tool_call: &said,
             run: run.as_ref(),
         });
         let call = match &run {

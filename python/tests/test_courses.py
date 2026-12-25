@@ -120,7 +120,9 @@ class Run:
         if "decision" in one:
             one["decision"] = decision(one["decision"])
         if "call" in one and isinstance(one["call"], dict):
-            one["call"] = ToolCall(**one["call"])
+            one["tool_call"] = ToolCall(**one.pop("call"))
+        if kind is core.ModelSaid:
+            one["content"] = one.pop("text")
         if kind is core.SwitchLine:
             line = self.made().line
             if one.get("line", self.line_no) != self.line_no:
@@ -141,6 +143,8 @@ class Run:
         for want in wants:
             kind = "".join("_" * c.isupper() + c.lower() for c in type(want).__name__)[1:]
             one = {"type": kind, **shown(want)}
+            if "tool_call" in one:
+                one["call"] = one.pop("tool_call")
             match want:
                 case core.LineSwitched():
                     self.line_no += 1

@@ -200,10 +200,12 @@ impl Host {
                         self.fail("two requests at once");
                     }
                 }
-                Want::MayCall { question, call: said } => match self.seen.unsure.remove(&said.id) {
-                    Some(decision) => self.owes.push(Input::CallDecided { question, decision }),
-                    None => self.fail("a question about a call that was decided"),
-                },
+                Want::MayCall { question, tool_call: said } => {
+                    match self.seen.unsure.remove(&said.id) {
+                        Some(decision) => self.owes.push(Input::CallDecided { question, decision }),
+                        None => self.fail("a question about a call that was decided"),
+                    }
+                }
                 Want::Cancel(Work::May(_)) => {}
                 Want::CallTool { call, id, run: label } => {
                     self.seen.ids.insert(call, id.clone());
@@ -428,9 +430,9 @@ impl Host {
         };
         if unsure {
             self.seen.unsure.insert(id, decision);
-            return self.step(Input::ModelCalled { request, call: said, decision: None });
+            return self.step(Input::ModelCalled { request, tool_call: said, decision: None });
         }
-        self.step(Input::ModelCalled { request, call: said, decision: Some(decision) });
+        self.step(Input::ModelCalled { request, tool_call: said, decision: Some(decision) });
     }
 
     fn says(&mut self, kind: EventKind, when: When) {

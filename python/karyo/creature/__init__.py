@@ -16,12 +16,24 @@ from karyo._native import (
     VaultStorage,
 )
 from karyo.creature import core
-from karyo.creature.aio import AskModel, CallTool, Kernel, MayCall, TurnOver
+from karyo.creature.aio import (
+    AskModel,
+    CallTool,
+    ChooseEvents,
+    ComposeMessages,
+    Kernel,
+    MayCall,
+    TurnOver,
+    WaitForModel,
+    WrapUpTurn,
+)
 
 __all__ = [
     "AskModel",
     "CallTool",
     "Calls",
+    "ChooseEvents",
+    "ComposeMessages",
     "Kernel",
     "Line",
     "MayCall",
@@ -32,5 +44,7 @@ __all__ = [
     "ToolCall",
     "TurnOver",
     "VaultStorage",
+    "WaitForModel",
+    "WrapUpTurn",
     "core",
 ]

@@ -80,8 +80,11 @@ pub struct Answer {
 #[derive(Clone, Debug)]
 pub struct Course {
     pub(super) options: Options,
-    /// The host was asked with this ticket what the next turn opens with.
+    /// The host was asked with this ticket what the next turn opens with, or what the running
+    /// one takes although calls of it still run.
     pub(super) offered: Option<TicketNo>,
+    /// A person has spoken, or their words may be heard now, since the host was asked last.
+    pub(super) person_spoke: bool,
     /// Whether there may be something to open a turn with that the host was not asked about.
     pub(super) is_news: bool,
     pub(super) phase: Phase,
@@ -113,6 +116,7 @@ impl Course {
         Course {
             options,
             offered: None,
+            person_spoke: false,
             is_news: true,
             phase: Phase::Idle,
             turn: Turn::default(),
@@ -183,7 +187,7 @@ impl Course {
 
     pub fn wake_for(&mut self, events: &[u64]) {
         self.queue.wake_for(events);
-        self.is_news = true;
+        self.may_be_heard();
     }
 
     pub fn dont_wake_for(&mut self, events: &[u64]) {
@@ -199,7 +203,15 @@ impl Course {
 
     pub fn release(&mut self) {
         (self.holds_all, self.holds_new) = (false, None);
-        self.is_news = true;
+        self.may_be_heard();
+    }
+
+    /// What waited for the host's word may join or open a turn now.
+    fn may_be_heard(&mut self) {
+        (self.is_news, self.person_spoke) = (true, true);
+        if self.phase == Phase::RunningCalls {
+            self.after_calls();
+        }
     }
 
     pub fn pause(&mut self, paused: bool) {
@@ -214,12 +226,23 @@ impl Course {
 
     /// What may join the running turn now.
     pub(super) fn claim(&mut self, not_only_aside: bool) -> Vec<QueuedEvent> {
-        if self.turn.shut || self.turn.stopped || self.holds_all {
-            return Vec::new();
+        match self.limits(not_only_aside) {
+            Some(limits) => self.queue.claim_more(limits),
+            None => Vec::new(),
         }
+    }
+
+    /// Whether the turn would hear words of a person now.
+    pub(super) fn hears_person(&self) -> bool {
+        let limits = self.limits(true);
+        limits.is_some_and(|limits| self.queue.person_may_join(limits))
+    }
+
+    /// What of the queue may join the running turn; None when nothing may.
+    fn limits(&self, not_only_aside: bool) -> Option<JoinLimits> {
+        let shut = self.turn.shut || self.turn.stopped || self.holds_all;
         let (before, after) = (self.holds_new, self.turn.after);
-        self.queue
-            .claim_more(JoinLimits { before, after, not_only_aside })
+        (!shut).then_some(JoinLimits { before, after, not_only_aside })
     }
 
     /// Whether the event is the end of a call.

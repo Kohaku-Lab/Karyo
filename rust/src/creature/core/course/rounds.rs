@@ -2,7 +2,7 @@
 
 use super::state::{Answer, Course, Phase, Then};
 use super::Act;
-use crate::creature::vocab::{RequestNo, TicketNo, TurnEnd, WaitEnd};
+use crate::creature::vocab::{Boundary, RequestNo, TicketNo, TurnEnd, WaitEnd};
 
 impl Course {
     /// The first piece of the answer is there.
@@ -71,12 +71,19 @@ impl Course {
 
     /// Go on once the turn waits for no call any more.
     pub(super) fn after_calls(&mut self) {
-        if self.options.background_on_message && self.queue.has_words_of_person() {
+        let (moves, chooses) = (self.options.background_on_message, self.options.choose);
+        if moves && !chooses && self.hears_person() {
             self.move_all();
         }
         if self.calls.blocks_turn() {
+            let asks = moves && chooses && self.person_spoke && self.offered.is_none();
+            if asks && self.hears_person() {
+                self.offer(Boundary::Running);
+                self.offered = Some(self.ticket);
+            }
             return;
         }
+        self.offered = None;
         self.take_ended();
         let answer = &self.answer;
         let asks_again = answer.had_calls || answer.ask_again || answer.woken.is_some();
@@ -113,6 +120,7 @@ impl Course {
 
     pub(super) fn end(&mut self, how: TurnEnd) {
         self.phase = Phase::WrappingUp(how);
+        self.offered = None;
         self.ticket += 1;
         let background = self.turn.background.clone();
         self.acts

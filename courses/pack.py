@@ -153,9 +153,7 @@ def steps(course):
     for step in course["steps"]:
         (name, given), *_ = step.items()
         given = b"" if given is None else pack(given)
-        yield name, given, step.get("fails"), (
-            pack(step["out"]) if "out" in step else b""
-        )
+        yield name, given, step.get("fails"), (pack(step["out"]) if "out" in step else b"")
 
 
 def one_file():

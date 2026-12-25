@@ -97,7 +97,7 @@ impl<C: Content> Core<C> {
             self.asking.last += 1;
             *question = self.asking.last;
             self.wants
-                .push(Want::MayCall { question: *question, call: said.clone() });
+                .push(Want::MayCall { question: *question, tool_call: said.clone() });
         }
         self.asking.left.push_back(one);
         self.take_pieces();

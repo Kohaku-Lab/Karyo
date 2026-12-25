@@ -31,7 +31,7 @@ fn main() {
                 let piece = match asked {
                     1 => Input::ModelCalled {
                         request,
-                        call: ToolCall::new("a", "look", "fern".into()),
+                        tool_call: ToolCall::new("a", "look", "fern".into()),
                         decision: None,
                     },
                     _ => Input::ModelSaid { request, content: "It is dry.".into() },
@@ -39,7 +39,7 @@ fn main() {
                 let done = Input::ModelDone { request, instead: None, ask_again: false };
                 vec![piece, done]
             }
-            Want::MayCall { question, call } => {
+            Want::MayCall { question, tool_call: call } => {
                 let run = Run::new(call.name, call.args);
                 vec![Input::CallDecided { question, decision: Decision::Run(run) }]
             }

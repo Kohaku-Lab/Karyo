@@ -42,9 +42,22 @@ impl Queue {
     /// An event that keeps its own turn stays, with all its sender said after it, and one
     /// that came as the first stays with everything behind it.
     pub fn claim_more(&mut self, limits: JoinLimits) -> Vec<QueuedEvent> {
+        let ages = self.joining(limits);
+        self.take(&ages)
+    }
+
+    /// Whether words of a person are among what may join.
+    pub fn person_may_join(&self, limits: JoinLimits) -> bool {
+        let ages = self.joining(limits);
+        let mut line = self.line.iter();
+        line.any(|one| one.kind == EventKind::Person && ages.contains(&one.age))
+    }
+
+    /// The ages of what may join.
+    fn joining(&self, limits: JoinLimits) -> HashSet<u64> {
         let nothing = self.line.is_empty() && (self.aside.is_empty() || limits.not_only_aside);
         if nothing || self.line.front().is_some_and(|one| one.alone) {
-            return Vec::new();
+            return HashSet::new();
         }
         let mut ages = HashSet::new();
         let mut held: HashSet<&str> = HashSet::new();
@@ -60,8 +73,8 @@ impl Queue {
             }
         }
         if limits.not_only_aside && !self.line.iter().any(|one| ages.contains(&one.age)) {
-            return Vec::new();
+            return HashSet::new();
         }
-        self.take(&ages)
+        ages
     }
 }
