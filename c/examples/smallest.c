@@ -30,24 +30,21 @@ int main(void) {
                 karyo_put_list(&in, 2);
                 if (asked++ == 0) {
                     begin(&in, 3, "model_called", "request", request);
-                    karyo_put_str(&in, "call"), karyo_put_map(&in, 3);
+                    karyo_put_str(&in, "tool_call"), karyo_put_map(&in, 3);
                     karyo_put_str(&in, "id"), karyo_put_str(&in, "a");
                     karyo_put_str(&in, "name"), karyo_put_str(&in, "look");
                     karyo_put_str(&in, "args"), karyo_put_str(&in, "fern");
                 } else {
                     begin(&in, 3, "model_said", "request", request);
-                    karyo_put_str(&in, "text"), karyo_put_str(&in, "It is dry.");
+                    karyo_put_str(&in, "content"), karyo_put_str(&in, "It is dry.");
                     puts("model: It is dry.");
                 }
                 begin(&in, 2, "model_done", "request", request);
             } else if (karyo_is(type, "may_call")) {
-                karyo_value call = karyo_field(want, "call");
                 karyo_put_list(&in, 1);
                 begin(&in, 3, "call_decided", "question", karyo_uint(karyo_field(want, "question")));
                 karyo_put_str(&in, "decision"), karyo_put_map(&in, 1);
-                karyo_put_str(&in, "run"), karyo_put_map(&in, 2);
-                karyo_put_str(&in, "name"), karyo_put_value(&in, karyo_field(call, "name"));
-                karyo_put_str(&in, "args"), karyo_put_value(&in, karyo_field(call, "args"));
+                karyo_put_str(&in, "run"), karyo_put_map(&in, 0);
             } else if (karyo_is(type, "call_tool")) {
                 puts("look at the fern");
                 karyo_put_list(&in, 1);

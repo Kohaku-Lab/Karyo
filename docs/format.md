@@ -26,8 +26,8 @@ JSON is for people. `python courses/pack.py show FILE` prints packed bytes as JS
 
 | Call | Goes in | Comes out |
 |---|---|---|
-| open | the options, a map; no bytes are none | a resume point |
-| start | a map, or no bytes | a list of wants |
+| open | the options, a map; no bytes, or nil, are none | a resume point |
+| start | a map, no bytes or nil | a list of wants |
 | step | a list of inputs, all of one moment | a list of wants, to be carried out in their order |
 | look | | the state |
 
@@ -61,13 +61,14 @@ Both are maps with `type` (`resume_point`, `state`), `in_turn`, `line`, `message
 ## Parts
 
 **A message**: `role` (`system`, `user`, `assistant`, `tool`); `content`, or `blocks` when it has several parts, a list of pairs `[calls before it, content]`; `calls`, a
-list of calls; `call_rows`; `tool_call_id`, the call that it answers; `source_rows`. The two lists of rows are there with a session only.
+list of tool calls; `call_rows`; `tool_call_id`, the call that it answers; `source_rows`. The two lists of rows are there with a session only.
 
-**A call**, as the model wrote it: `id`, `name`, `args` (content), `extra` (content), which is what the service of the model wants back with it.
+**A tool call**, as the model wrote it: `id`, `name`, `args` (content), `extra` (content), which is what the service of the model wants back with it.
 
 **A run**, how a call runs: `name`, `args` (content), `ordered` (false), `background` (false), `notify` (true), `after` (none), a list of ids.
 
-**A decision**: a map with one field, `run` or `refuse` (content, which the model reads).
+**A decision**: a map with one field, `run` or `refuse` (content, which the model reads). In a `run` here `name` and `args` may be missing; then they are those of the
+call. So `{"run": {}}` lets it run as the model wrote it.
 
 ## Inputs
 
@@ -80,8 +81,8 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 | `wake_for` | `tags` |
 | `dont_wake_for` | `tags` |
 | `drop_event` | `tag`, `stop_turn` (false) |
-| `model_said` | `request`, `text` (content) |
-| `model_called` | `request`, `call`, `decision` (none: `may_call` comes) |
+| `model_said` | `request`, `content` |
+| `model_called` | `request`, `tool_call`, `decision` (none: `may_call` comes) |
 | `model_done` | `request`, `instead` (none), `ask_again` (false) |
 | `model_failed` | `request`, `temporary` (false) |
 | `model_not_asked` | `request`, `how`: `ok`, `refused`, `failed`, `suspended` (`refused`) |
@@ -116,11 +117,11 @@ only comes when an option has asked for it.
 | Type | Fields |
 |---|---|
 | `ask_model` | `request`, `new_input`, `half_answer`, `line`, `messages`: the whole conversation |
-| `may_call` | `question`, `call` |
+| `may_call` | `question`, `tool_call` |
 | `call_tool` | `call`, `id`, `run` |
 | `cancel` | one of `request`, `call`, `wait`, `question` |
 | `compose_messages` | `ticket`; `events`, maps with `content`, `sender`, `tag`, and for the end of a call `call` and `how`; `now_in_background`, calls; `cut_requests`, contents; `busy` |
-| `choose_events` | `ticket`; `at`: `idle`, `calls`, `end`; `events`, maps with `event`, the number for `events_chosen`, the fields above, `kind` and `when`: `shared`, `own_turn`, `no_wake` |
+| `choose_events` | `ticket`; `at`: `idle`, `running`, `calls`, `end`; `events`, maps with `event`, the number for `events_chosen`, the fields above, `kind` and `when`: `shared`, `own_turn`, `no_wake` |
 | `commit_rows` | `up_to`, `rows` (below) |
 | `wrap_up_turn` | `ticket`, `how`, `background`, calls |
 | `wait_for_model` | `request` |

@@ -157,12 +157,9 @@ impl Wire {
 
     fn read(&mut self, inputs: &[u8]) -> Result<Vec<Input<Raw>>, Why> {
         let all = items(Reader(inputs)).ok_or("inputs are no list")?;
-        let line = match &self.core {
-            Some(core) => core.line().clone(),
-            None => Default::default(),
-        };
+        let core = self.core.as_ref().ok_or("it has not begun")?;
         all.into_iter()
-            .map(|one| input(one, &mut self.tags, &line, self.line_no))
+            .map(|one| input(one, &mut self.tags, core, self.line_no))
             .collect()
     }
 
@@ -251,10 +248,10 @@ fn parts(given: &Given<'_>) -> Result<(Parts, Kept), Why> {
     Ok((parts, Some((session, shelf))))
 }
 
-/// No bytes are a map without fields.
+/// No bytes, and nil, are a map without fields.
 fn or_none(bytes: &[u8]) -> &[u8] {
     match bytes {
-        [] => &[0x80],
+        [] | [0xc0] => &[0x80],
         _ => bytes,
     }
 }

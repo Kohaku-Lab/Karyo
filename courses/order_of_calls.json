@@ -14,11 +14,11 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "write", "args": {"n": 1}}, "decision": {"run": {"name": "write", "args": {"n": 1}, "ordered": true}}},
-        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "write", "args": {"n": 2}}, "decision": {"run": {"name": "write", "args": {"n": 2}, "ordered": true}}},
-        {"type": "model_called", "request": 1, "call": {"id": "c", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a", "b"]}}},
-        {"type": "model_called", "request": 1, "call": {"id": "d", "name": "burn", "args": {}}, "decision": {"refuse": "Not here."}},
-        {"type": "model_called", "request": 1, "call": {"id": "e", "name": "sweep", "args": {}}, "decision": {"run": {"name": "sweep", "args": {}, "background": true}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "write", "args": {"n": 1}}, "decision": {"run": {"name": "write", "args": {"n": 1}, "ordered": true}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "b", "name": "write", "args": {"n": 2}}, "decision": {"run": {"name": "write", "args": {"n": 2}, "ordered": true}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "c", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a", "b"]}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "d", "name": "burn", "args": {}}, "decision": {"refuse": "Not here."}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "e", "name": "sweep", "args": {}}, "decision": {"run": {"name": "sweep", "args": {}, "background": true}}},
         {"type": "model_done", "request": 1}
       ],
       "out": [

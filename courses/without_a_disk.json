@@ -15,8 +15,8 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}}}},
-        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "water", "args": {}}, "decision": {"run": {"name": "water", "args": {}}}}
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "b", "name": "water", "args": {}}, "decision": {"run": {"name": "water", "args": {}}}}
       ],
       "out": []
     },
@@ -48,10 +48,10 @@
     {
       "step": [
         {"type": "tool_result", "call": 2, "content": "[stopped]", "how": "stopped"},
-        {"type": "model_called", "request": 1, "call": {"id": "c", "name": "sweep", "args": {}}}
+        {"type": "model_called", "request": 1, "tool_call": {"id": "c", "name": "sweep", "args": {}}}
       ],
       "out": [
-        {"type": "may_call", "question": 1, "call": {"id": "c", "name": "sweep", "args": {}}},
+        {"type": "may_call", "question": 1, "tool_call": {"id": "c", "name": "sweep", "args": {}}},
         {"type": "commit_rows", "up_to": 7, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig and water."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 5, "name": "agent", "bytes": {"$packed": {"type": "call", "tool_call": {"id": "a", "name": "dig", "args": {}}, "run": {"name": "dig", "args": {}, "ordered": false, "background": false, "notify": true}}}}, {"no": 6, "name": "agent", "bytes": {"$packed": {"type": "call", "tool_call": {"id": "b", "name": "water", "args": {}}, "run": {"name": "water", "args": {}, "ordered": false, "background": false, "notify": true}}}}, {"no": 7, "name": "agent", "bytes": {"$packed": {"type": "call_ended", "call": 6, "how": "stopped", "content": "[stopped]"}}}]}
       ]
     },

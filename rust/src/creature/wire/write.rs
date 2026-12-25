@@ -63,10 +63,10 @@ pub fn want(to: &mut Vec<u8>, one: &Want<Raw>, around: &mut Around<'_>) -> bool 
             fields.no("line", around.line_no);
             fields.field("messages", |to| messages(to, around.line));
         }
-        Want::MayCall { question, tool_call: call } => {
+        Want::MayCall { question, tool_call } => {
             fields = is(to, "may_call");
             fields.no("question", *question);
-            fields.field("call", |to| called(to, call));
+            fields.field("tool_call", |to| called(to, tool_call));
         }
         Want::CallTool { call, id, run: how } => {
             fields = is(to, "call_tool");

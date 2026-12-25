@@ -1,0 +1,69 @@
+{
+  "about": "A decision that says only what is to be otherwise than the model wrote it.",
+  "steps": [
+    {
+      "open": null,
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Look after the fern."}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Look after the fern."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "look", "args": {"at": "fern"}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "b", "name": "water", "args": {"litres": 90}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "c", "name": "sing", "args": null}, "decision": {"run": {"background": true}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [
+        {"type": "may_call", "question": 1, "tool_call": {"id": "a", "name": "look", "args": {"at": "fern"}}},
+        {"type": "may_call", "question": 2, "tool_call": {"id": "b", "name": "water", "args": {"litres": 90}}}
+      ]
+    },
+    {
+      "step": [{"type": "call_decided", "question": 1, "decision": {"run": {}}}],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "look", "args": {"at": "fern"}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "call_decided", "question": 2, "decision": {"run": {"args": {"litres": 1}, "ordered": true}}}],
+      "out": [
+        {"type": "call_tool", "call": 2, "id": "b", "run": {"name": "water", "args": {"litres": 1}, "ordered": true, "background": false, "notify": true}},
+        {"type": "call_tool", "call": 3, "id": "c", "run": {"name": "sing", "args": null, "ordered": false, "background": true, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "call_decided", "question": 2, "decision": {"run": {}}}],
+      "out": []
+    },
+    {
+      "step": [{"type": "call_decided", "question": 3, "decision": {"run": {}}}],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": [{"type": "switch_line", "pieces": [{"role": "cat", "content": "Miau."}]}],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "dry"}, {"type": "tool_result", "call": 2, "content": "wet"}],
+      "out": [
+        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Look after the fern."}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "water", "args": {"litres": 90}}, {"id": "c", "name": "sing", "args": null}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "wet", "tool_call_id": "b"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "c"}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_said", "request": 2, "content": "It has water."}, {"type": "model_done", "request": 2}],
+      "out": [{"type": "turn_over", "how": "ok"}]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Look after the fern."}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "water", "args": {"litres": 90}}, {"id": "c", "name": "sing", "args": null}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "wet", "tool_call_id": "b"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "c"}, {"role": "assistant", "content": "It has water."}], "open_calls": [{"call": 3, "id": "c", "name": "sing"}], "waiting_events": []}
+    }
+  ]
+}

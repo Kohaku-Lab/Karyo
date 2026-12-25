@@ -46,10 +46,16 @@ impl<C: Content> Asking<C> {
             .any(|one| matches!(one, Piece::Called { said, .. } if said.id == id))
     }
 
-    /// Whether this question has no answer yet.
+    /// The call of this question, if it has no answer yet.
+    pub fn asked(&self, no: QuestionNo) -> Option<&ToolCall<C>> {
+        self.left.iter().find_map(|one| match one {
+            Piece::Called { question, said, decision: None } if *question == no => Some(said),
+            _ => None,
+        })
+    }
+
     pub fn waits(&self, no: QuestionNo) -> bool {
-        let is_it = |one: &Piece<C>| matches!(one, Piece::Called { question, decision: None, .. } if *question == no);
-        self.left.iter().any(is_it)
+        self.asked(no).is_some()
     }
 
     /// The ids of the calls that wait here before the one that this question is about; of all
@@ -101,6 +107,12 @@ impl<C: Content> Core<C> {
         }
         self.asking.left.push_back(one);
         self.take_pieces();
+    }
+
+    /// The call that a question is about: `Some(None)` when it is decided or taken back, `None`
+    /// when there was no such question.
+    pub fn asked(&self, question: QuestionNo) -> Option<Option<&ToolCall<C>>> {
+        (question <= self.asking.last).then(|| self.asking.asked(question))
     }
 
     pub(super) fn decided(&mut self, question: QuestionNo, decision: Decision<C>) {

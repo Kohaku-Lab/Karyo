@@ -24,14 +24,13 @@ function requestOf(wants: Want[]): number {
 }
 
 function round(core: Core, request: number, call: number): number {
-  const run = { name: "read", args: { path: "a" } };
-  core.step({ type: "model_called", request, call: { id: `c${call}`, ...run }, decision: { run } }, { type: "model_done", request });
+  core.step({ type: "model_called", request, tool_call: { id: `c${call}`, name: "read", args: { path: "a" } }, decision: { run: {} } }, { type: "model_done", request });
   return requestOf(core.step({ type: "tool_result", call, content: RESULT }));
 }
 
 const core = karyo.open();
 let request = requestOf(core.step({ type: "event", content: "Go." }));
-time("a piece of text", 200_000, () => core.step({ type: "model_said", request, text: "a word " }));
+time("a piece of text", 200_000, () => core.step({ type: "model_said", request, content: "a word " }));
 
 const other = karyo.open();
 request = requestOf(other.step({ type: "event", content: "Go." }));

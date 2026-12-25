@@ -14,7 +14,7 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 1, "text": "The fern"},
+        {"type": "model_said", "request": 1, "content": "The fern"},
         {"type": "model_failed", "request": 1, "temporary": true}
       ],
       "out": [{"type": "wait_for_model", "request": 1}]
@@ -27,7 +27,7 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 2, "text": " is green."},
+        {"type": "model_said", "request": 2, "content": " is green."},
         {"type": "model_failed", "request": 2, "temporary": true}
       ],
       "out": [{"type": "wait_for_model", "request": 2}]

@@ -36,7 +36,7 @@ static void measure(long turns) {
             karyo_put_list(&in, 1), karyo_put_map(&in, 3);
             karyo_put_str(&in, "type"), karyo_put_str(&in, "model_said");
             karyo_put_str(&in, "request"), karyo_put_uint(&in, 1);
-            karyo_put_str(&in, "text"), karyo_put_str(&in, "a word ");
+            karyo_put_str(&in, "content"), karyo_put_str(&in, "a word ");
             karyo_step(one, in.at, in.length);
             steps++;
         }

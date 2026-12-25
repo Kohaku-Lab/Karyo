@@ -50,7 +50,7 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a"]}}}
+        {"type": "model_called", "request": 1, "tool_call": {"id": "b", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a"]}}}
       ],
       "fails": "misuse",
       "out": []
@@ -66,7 +66,7 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 1, "text": "Hello.", "a_field_of_a_later_version": [1, {"x": 2}]},
+        {"type": "model_said", "request": 1, "content": "Hello.", "a_field_of_a_later_version": [1, {"x": 2}]},
         {"type": "model_done", "request": 1}
       ],
       "out": [{"type": "turn_over", "how": "ok"}, {"type": "event_settled", "tag": "a", "how": "ok"}]

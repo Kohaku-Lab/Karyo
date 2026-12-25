@@ -19,7 +19,7 @@
       ]
     },
     {
-      "step": [{"type": "model_said", "request": 1, "text": "Green."}, {"type": "model_done", "request": 1}],
+      "step": [{"type": "model_said", "request": 1, "content": "Green."}, {"type": "model_done", "request": 1}],
       "out": [{"type": "turn_over", "how": "ok"}]
     },
     {
@@ -35,7 +35,7 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 2, "call": {"id": "a", "name": "look", "args": {"at": "moss"}}, "decision": {"run": {"name": "look", "args": {"at": "moss"}}}}
+        {"type": "model_called", "request": 2, "tool_call": {"id": "a", "name": "look", "args": {"at": "moss"}}, "decision": {"run": {"name": "look", "args": {"at": "moss"}}}}
       ],
       "out": [
         {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "look", "args": {"at": "moss"}, "ordered": false, "background": false, "notify": true}}
@@ -52,7 +52,7 @@
       ]
     },
     {
-      "step": [{"type": "model_said", "request": 3, "text": "Damp."}, {"type": "model_done", "request": 3}],
+      "step": [{"type": "model_said", "request": 3, "content": "Damp."}, {"type": "model_done", "request": 3}],
       "out": [{"type": "turn_over", "how": "ok"}, {"type": "event_settled", "tag": "m", "how": "ok"}]
     },
     {
@@ -64,7 +64,7 @@
       ]
     },
     {
-      "step": [{"type": "model_said", "request": 4, "text": "I do not kn"}],
+      "step": [{"type": "model_said", "request": 4, "content": "I do not kn"}],
       "out": []
     },
     {
