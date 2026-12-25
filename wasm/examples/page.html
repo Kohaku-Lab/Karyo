@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Karyo in a page</title>
+<pre id="said"></pre>
+<script type="module">
+  // The smallest agent in a page. Serve the folder above, for a page from a file loads no modules.
+  import { load } from "../dist/index.js";
+
+  const said = document.querySelector("#said");
+  const core = (await load()).open();
+  const left = core.step({ type: "event", content: "How is the fern?" });
+  for (let want = left.shift(); want !== undefined; want = left.shift()) {
+    if (want.type === "ask_model") {
+      const { request } = want;
+      left.push(...core.step({ type: "model_said", request, content: "It is dry." }, { type: "model_done", request }));
+    } else if (want.type === "turn_over") {
+      said.textContent = core.look().messages.map((one) => `${one.role}: ${one.content}`).join("\n");
+    }
+  }
+</script>
