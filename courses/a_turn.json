@@ -1,0 +1,77 @@
+{
+  "about": "A question, two calls that run beside each other, an answer.",
+  "steps": [
+    {
+      "open": null,
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "start": null,
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "How are fern and moss?", "tag": "first"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "text": "I look. "},
+        {"type": "model_said", "request": 1, "text": "Both."},
+        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
+      ],
+      "out": [
+        {"type": "may_call", "question": 1, "call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "look", "args": {"at": "moss"}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [
+        {"type": "may_call", "question": 2, "call": {"id": "b", "name": "look", "args": {"at": "moss"}}}
+      ]
+    },
+    {
+      "step": [
+        {"type": "call_decided", "question": 1, "decision": {"run": {"name": "look", "args": {"at": "fern"}}}}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "look", "args": {"at": "fern"}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [
+        {"type": "call_decided", "question": 2, "decision": {"run": {"name": "look", "args": {"at": "moss"}}}}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 2, "id": "b", "run": {"name": "look", "args": {"at": "moss"}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 2, "content": "green"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "dry", "how": "error"}],
+      "out": [
+        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "green", "tool_call_id": "b"}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_said", "request": 2, "text": "The fern is dry."}],
+      "out": []
+    },
+    {
+      "step": [{"type": "model_done", "request": 2}],
+      "out": [{"type": "turn_over", "how": "ok"}, {"type": "event_settled", "tag": "first", "how": "ok"}]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "green", "tool_call_id": "b"}, {"role": "assistant", "content": "The fern is dry."}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

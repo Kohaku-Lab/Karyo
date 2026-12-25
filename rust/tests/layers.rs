@@ -4,15 +4,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// From the bottom to the top. A module may use those before it.
-const LAYERS: [&str; 8] = [
+const LAYERS: [&str; 10] = [
     "vocab",
     "queue",
     "calls",
     "conversation",
+    "packed",
     "storage",
     "protocol",
     "session",
     "core",
+    "wire",
 ];
 
 fn files(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -55,7 +57,8 @@ fn every_module_uses_only_what_lies_below_it() {
                 let is_file = inside.chars().all(|one| !one.is_uppercase())
                     && root.join(&part).join(format!("{inside}.rs")).exists();
                 // The bindings of the parts and the test contents are for all of them.
-                let is_open = below == at || ["python", "testing", "names", ""].contains(&&*inside);
+                let is_open =
+                    below == at || ["testing", "names", "read", "write", ""].contains(&&*inside);
                 assert!(!is_file || is_open, "{}: past the mod.rs of {part}", path.display());
                 seen += 1;
             }

@@ -1,0 +1,81 @@
+{
+  "about": "Events that are held, set aside, woken, dropped, or stop what runs.",
+  "steps": [
+    {
+      "open": null,
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [
+        {"type": "pause_turns"},
+        {"type": "event", "content": "one", "tag": "1"},
+        {"type": "event", "content": "two", "tag": "2", "wakes": false}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "dont_wake_for", "tags": ["1"]}, {"type": "resume_turns"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "wake_for", "tags": ["1", "unknown"]}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "one"}, {"role": "user", "content": "two"}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "hold_events", "let_waiting_join": true},
+        {"type": "event", "content": "three", "tag": "3"}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "model_done", "request": 1}],
+      "out": [
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "1", "how": "ok"},
+        {"type": "event_settled", "tag": "2", "how": "ok"}
+      ]
+    },
+    {
+      "step": [{"type": "release_events"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "one"}, {"role": "user", "content": "two"}, {"role": "user", "content": "three"}]}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "four", "tag": "4"}, {"type": "drop_event", "tag": "4"}],
+      "out": [{"type": "event_settled", "tag": "4", "how": "dropped"}]
+    },
+    {
+      "step": [{"type": "drop_event", "tag": "3", "stop_turn": true}],
+      "out": [
+        {"type": "cancel", "request": 2},
+        {"type": "turn_over", "how": "stopped"},
+        {"type": "event_settled", "tag": "3", "how": "stopped"}
+      ]
+    },
+    {
+      "step": [{"type": "stop_turn", "for_event": "5"}, {"type": "event", "content": "five", "tag": "5"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 3, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "one"}, {"role": "user", "content": "two"}, {"role": "user", "content": "three"}, {"role": "user", "content": "five"}]}
+      ]
+    },
+    {
+      "step": [{"type": "stop_turn", "not_needed": true}],
+      "out": []
+    },
+    {
+      "step": [{"type": "model_not_asked", "request": 3, "how": "ok"}],
+      "out": [{"type": "turn_over", "how": "ok"}, {"type": "event_settled", "tag": "5", "how": "ok"}]
+    },
+    {
+      "step": [{"type": "close"}],
+      "out": []
+    }
+  ]
+}

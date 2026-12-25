@@ -11,6 +11,15 @@ use crate::creature::vocab::{
     Boundary, Content, EventKind, RowNo, StopFor, Tag, TicketNo, TurnEnd, When,
 };
 
+/// An event as the model reads it when the host makes no words of its own.
+fn words<C: Content>(one: &TurnEvent<C>) -> C {
+    match one.how {
+        Some(_) => one.content.headed(&format!("[{} has ended]", one.sender)),
+        None if one.sender == "user" => one.content.clone(),
+        None => one.content.headed(&format!("[{}]", one.sender)),
+    }
+}
+
 impl<C: Content> Core<C> {
     /// The numbers of the events that these tags name.
     pub(super) fn known(&self, tags: &[Tag]) -> Vec<u64> {
@@ -134,7 +143,7 @@ impl<C: Content> Core<C> {
                 busy,
             });
         } else {
-            let messages = heard.into_iter().map(|one| one.content).collect();
+            let messages = heard.iter().map(words).collect();
             let answers =
                 vec![self.texts.background_text.clone(); self.composing.now_in_background.len()];
             self.composed(ticket, messages, answers);

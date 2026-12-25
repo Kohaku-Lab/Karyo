@@ -10,15 +10,35 @@ import sys
 import tempfile
 from pathlib import Path
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Message, Session, VaultStorage
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    Message,
+    Session,
+    VaultStorage,
+)
 from models import service, show
 
 AT_MOST = 25
-PLACE = {"type": "object", "properties": {"place": {"type": "string"}}, "required": ["place"]}
+PLACE = {
+    "type": "object",
+    "properties": {"place": {"type": "string"}},
+    "required": ["place"],
+}
 TOOLS = [
     {"name": "temperature", "description": "Reads a thermometer.", "parameters": PLACE},
-    {"name": "delete", "description": "Deletes the notes of a place.", "parameters": PLACE},
-    {"name": "long_scan", "description": "Scans a place. It takes long.", "parameters": PLACE},
+    {
+        "name": "delete",
+        "description": "Deletes the notes of a place.",
+        "parameters": PLACE,
+    },
+    {
+        "name": "long_scan",
+        "description": "Scans a place. It takes long.",
+        "parameters": PLACE,
+    },
 ]
 READS = {"greenhouse": "31.7 degrees", "cellar": "8.3 degrees"}
 
@@ -70,7 +90,10 @@ class Agent:
 async def checks(model, folder):
     agent = Agent(model)
     kernel = agent.kernel
-    kernel.add("system", "You look after a garden. Use the tools. Answer in one short sentence.")
+    kernel.add(
+        "system",
+        "You look after a garden. Use the tools. Answer in one short sentence.",
+    )
 
     how = await kernel.put("Say hello to the garden in about thirty words, without a tool.")
     yield "an answer, piece by piece", how == "ok" and agent.pieces > 1

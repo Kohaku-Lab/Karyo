@@ -15,6 +15,10 @@ impl Content for Text {
         Ok(())
     }
 
+    fn headed(&self, head: &str) -> Self {
+        Text(self.0.headed(head))
+    }
+
     fn pack(&self, to: &mut Vec<u8>) {
         Packer(to).str(&self.0);
     }

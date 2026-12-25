@@ -14,7 +14,10 @@ DOOR = Path(__file__).resolve().parent.parent
 
 def answer(messages):
     """What a model with some sense would say: texts, and calls as (name, place)."""
-    last, user = messages[-1], [one for one in messages if one["role"] == "user"][-1]["content"]
+    last, user = (
+        messages[-1],
+        [one for one in messages if one["role"] == "user"][-1]["content"],
+    )
     if last["role"] == "tool":
         said = [one["content"] for one in messages if one["role"] == "tool"][-2:]
         return ["It is ", " and ".join(said)]
@@ -103,7 +106,11 @@ class RealModel(unittest.TestCase):
             "MODEL_KEY": "nothing",
         }
         ran = subprocess.run(
-            [sys.executable, str(DOOR / "examples" / "with_a_real_model.py"), "a-model"],
+            [
+                sys.executable,
+                str(DOOR / "examples" / "with_a_real_model.py"),
+                "a-model",
+            ],
             env=env,
             check=False,
             capture_output=True,

@@ -109,7 +109,8 @@ class Contents(unittest.TestCase):
         session.commit()
         (key, format), *more = own.states.items()
         self.assertEqual(
-            (key, format, more), (("", "format"), b"\x82\xa7version\x01\xa5needs\x01", [])
+            (key, format, more),
+            (("", "format"), b"\x82\xa7version\x01\xa5needs\x01", []),
         )
         # A later one that this reader may read, and one that it may not.
         own.states[key] = b"\x83\xa7version\x09\xa5needs\x01\xa3new\xa1x"
@@ -143,17 +144,32 @@ class Contents(unittest.TestCase):
             core.ModelCalled(1, look, core.Run("see", {}, ordered=True)),
         )
         machine.step(core.RowsCommitted(session.commit()))
-        machine.step(core.ModelSaid(1, "And."), core.ModelDone(1), core.StopTurn(for_waiting=True))
+        machine.step(
+            core.ModelSaid(1, "And."),
+            core.ModelDone(1),
+            core.StopTurn(for_waiting=True),
+        )
         machine.step(core.ToolResult(1, "no", "ignored_stop"))
         machine.step(core.SwitchLine(machine.line.grow(slice(0, 1))))
-        run = {"name": "see", "args": {}, "ordered": True, "background": False, "notify": True}
+        run = {
+            "name": "see",
+            "args": {},
+            "ordered": True,
+            "background": False,
+            "notify": True,
+        }
         call = {"id": "x", "name": "look", "args": {}, "extra": "sig"}
         found = {}
         for row in session.rows():
             self.assertEqual(row.pop("writer"), "a")
             del row["row"]
             found.setdefault(row.pop("type"), []).append(row)
-        event = {"content": "Look.", "sender": "user", "kind": "person", "when": "shared"}
+        event = {
+            "content": "Look.",
+            "sender": "user",
+            "kind": "person",
+            "when": "shared",
+        }
         self.assertEqual(found["event"][0], event)
         self.assertEqual([one["when"] for one in found["event"]], ["shared", "own_turn", "no_wake"])
         self.assertEqual(found["events_dropped"], [{"events": [2]}])
@@ -170,7 +186,8 @@ class Contents(unittest.TestCase):
         self.assertEqual(set(said), {"line", "role", "content", "content_row", "source_rows"})
         self.assertEqual(set(answer), {"line", "role", "content", "blocks", "calls", "call_rows"})
         self.assertEqual(
-            set(result), {"line", "role", "content", "content_row", "tool_call_id", "source_rows"}
+            set(result),
+            {"line", "role", "content", "content_row", "tool_call_id", "source_rows"},
         )
         self.assertEqual(result["tool_call_id"], "x")
 
@@ -249,7 +266,8 @@ class Steps(unittest.TestCase):
         machine = core.Core.open(session, "agent")
         machine.step(core.Event("Look."))
         machine.step(
-            core.ModelCalled(1, ToolCall("a", "look", {}), core.Run("look", {})), core.ModelDone(1)
+            core.ModelCalled(1, ToolCall("a", "look", {}), core.Run("look", {})),
+            core.ModelDone(1),
         )
         machine.step(core.RowsCommitted(session.commit()))
         machine.step(core.ToolResult(1, "thirty green leaves"))
@@ -460,14 +478,21 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         tool.end.set()
         await kernel.all_done()
 
-    async def test_calls_keep_the_order_of_the_model_however_late_they_are_allowed(self):
+    async def test_calls_keep_the_order_of_the_model_however_late_they_are_allowed(
+        self,
+    ):
         kernel, asked = Kernel(), []
 
         async def tool(want):
             return want.id
 
         model = scripted([ToolCall("a", "slow", 1), ToolCall("b", "quick", 2)], ["Done."])
-        self.begin(kernel, model, tool, lambda w: asked.append(w) if w.name == "slow" else w.run())
+        self.begin(
+            kernel,
+            model,
+            tool,
+            lambda w: asked.append(w) if w.name == "slow" else w.run(),
+        )
         turn = kernel.put("go")
         while not asked:
             await asyncio.sleep(0)
@@ -504,7 +529,8 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         await bud.close()
         said = [[m.content for m in session.resume_point(name).line] for name in session.names()]
         self.assertEqual(
-            said, [["first", "One.", "third", "Three."], ["first", "One.", "second", "Two."]]
+            said,
+            [["first", "One.", "third", "Three."], ["first", "One.", "second", "Two."]],
         )
         await Kernel(session, "a").close()  # the name is free
 
@@ -519,7 +545,10 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_call_begins_before_the_disk_has_its_row(self):
         for refused in ({1}, {2}, {1, 2, 3}):
-            with self.subTest(refused=refused), self.assertLogs("karyo.creature.aio", "ERROR"):
+            with (
+                self.subTest(refused=refused),
+                self.assertLogs("karyo.creature.aio", "ERROR"),
+            ):
                 disk, told = Moody(refused), []
                 kernel = Kernel(Session(disk), "a", on_notice=told.append)
 
@@ -626,7 +655,8 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         want.done("red")
         await kernel.all_done()
         self.assertEqual(
-            [one.content for one in kernel.line][-2:], ["[ask has ended] red", "Red it is."]
+            [one.content for one in kernel.line][-2:],
+            ["[ask has ended] red", "Red it is."],
         )
 
     async def test_a_lost_call_wakes_the_agent_that_goes_on_by_itself(self):

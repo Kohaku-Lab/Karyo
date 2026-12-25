@@ -86,6 +86,11 @@ impl<'py> FromPyObject<'py> for PyContent {
 }
 
 impl Content for PyContent {
+    fn headed(&self, head: &str) -> Self {
+        let all = [Self::text(format!("{head} ")), self.clone()];
+        Self::joined(all).unwrap_or_else(|| self.clone())
+    }
+
     fn append(&mut self, more: Self) -> Result<(), Self> {
         let (PyContent::Text(said), PyContent::Text(next)) = (&mut *self, &more) else {
             return Err(more);

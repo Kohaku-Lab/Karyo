@@ -20,7 +20,8 @@ const REMEMBERED: usize = 24;
 /// Which wants the host carries out. Without them the core goes on by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
-    /// `ComposeMessages`; without it each event is a message as it came.
+    /// `ComposeMessages`; without it each event is a message, with its sender in front unless
+    /// that is `user`.
     pub compose: bool,
     /// `WrapUpTurn`; without it a turn just ends.
     pub wrap_up: bool,

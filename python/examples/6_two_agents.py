@@ -2,7 +2,15 @@
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Session, ToolCall, TurnOver
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    Session,
+    ToolCall,
+    TurnOver,
+)
 from models import scripted
 
 session = Session()  # one record for everybody

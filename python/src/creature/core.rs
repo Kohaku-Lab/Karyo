@@ -1,6 +1,6 @@
 //! The core for Python.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyTypeError};
@@ -72,8 +72,6 @@ impl Tags {
 pub(crate) struct PyCore {
     inner: Core<PyContent>,
     tags: Tags,
-    composes: bool,
-    background_text: PyContent,
     writer: Option<PyWriter>,
 }
 
@@ -107,7 +105,6 @@ impl PyCore {
             stopped_text: stopped_text.unwrap_or_else(|| PyContent::text(plain.stopped_text)),
             lost_text: lost_text.unwrap_or_else(|| PyContent::text(plain.lost_text)),
         };
-        let background_text = texts.background_text.clone();
         let mut tags = Tags { numbers: PyDict::new(py).unbind(), names: HashMap::new(), last: 0 };
         let mut from = ResumePoint::default();
         if let Some(resume) = resume {
@@ -126,22 +123,9 @@ impl PyCore {
             Some(writer) => Box::new(writer.clone()),
             None => Box::new(NoRecorder),
         };
-        // The words of the events are always made out here.
-        let options = Options {
-            compose: true,
-            wrap_up,
-            wait,
-            choose,
-            background_on_message,
-            retry_on_message,
-        };
-        Ok(PyCore {
-            inner: Core::new(from, to, texts, options),
-            tags,
-            composes: compose,
-            background_text,
-            writer,
-        })
+        let options =
+            Options { compose, wrap_up, wait, choose, background_on_message, retry_on_message };
+        Ok(PyCore { inner: Core::new(from, to, texts, options), tags, writer })
     }
 
     /// The core of `name`, as the session has it.
@@ -321,28 +305,8 @@ impl PyCore {
         Err(PyTypeError::new_err(format!("{what} is nothing that can happen to a core")))
     }
 
-    /// The wants for Python. The words of events are made here, unless the host wants to.
     fn wants(&mut self, py: Python<'_>, wants: Vec<Want<PyContent>>) -> PyResult<Vec<PyObject>> {
-        let mut left = VecDeque::from(wants);
-        let mut found = Vec::with_capacity(left.len());
-        while let Some(want) = left.pop_front() {
-            match want {
-                Want::ComposeMessages { ticket, events, now_in_background, .. }
-                    if !self.composes =>
-                {
-                    let messages = events.into_iter().map(said).collect();
-                    let background_texts =
-                        vec![self.background_text.clone(); now_in_background.len()];
-                    let composed = Input::MessagesComposed { ticket, messages, background_texts };
-                    let more = self.inner.step(composed).map_err(misuse_of)?;
-                    more.into_iter()
-                        .rev()
-                        .for_each(|want| left.push_front(want));
-                }
-                want => found.push(self.want(py, want)?),
-            }
-        }
-        Ok(found)
+        wants.into_iter().map(|want| self.want(py, want)).collect()
     }
 
     fn want(&mut self, py: Python<'_>, want: Want<PyContent>) -> PyResult<PyObject> {
@@ -443,21 +407,6 @@ fn decision_of(py: Python<'_>, one: &PyObject) -> PyResult<Decision<PyContent>> 
             let refuse = one.extract::<PyRef<'_, classes::Refuse>>(py)?;
             Ok(Decision::Refuse(refuse.why.extract(py)?))
         }
-    }
-}
-
-/// A content that a person reads with what it is about in front.
-fn about(what: String, content: PyContent) -> PyContent {
-    let all = [PyContent::text(what + " "), content.clone()];
-    PyContent::joined(all).unwrap_or(content)
-}
-
-/// An event as a model reads it when the host makes no words of its own.
-fn said(one: TurnEvent<PyContent>) -> PyContent {
-    match one.how {
-        Some(_) => about(format!("[{} has ended]", one.sender), one.content),
-        None if one.sender == "user" => one.content,
-        None => about(format!("[{}]", one.sender), one.content),
     }
 }
 

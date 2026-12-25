@@ -39,6 +39,10 @@ LOOK = ToolCall("a", "look", {})
 RUNS = Run("look", {})
 
 
+# Written like names of Karyo in the docs, and none of it.
+FOREIGN = {"KohakuVault", "MessagePack", "TypeScript", "WebAssembly", "JavaScript"}
+
+
 def kinds(wants):
     return [type(want) for want in wants]
 
@@ -48,7 +52,7 @@ class Words(unittest.TestCase):
         root = Path(__file__).parents[2]
         for page in ("docs/host.md", "docs/choices.md", "README.md"):
             text = (root / page).read_text("utf-8")
-            names = set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text)) - {"KohakuVault"}
+            names = set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text)) - FOREIGN
             missing = {
                 name
                 for name in names
@@ -81,7 +85,9 @@ class Host(unittest.TestCase):
         may = self.machine.step(ModelCalled(1, LOOK))[0]
         self.assertIsInstance(may, MayCall)
         self.assertEqual(
-            self.machine.step(ModelSaid(1, "And "), ModelDone(1)), [], "it waits for that"
+            self.machine.step(ModelSaid(1, "And "), ModelDone(1)),
+            [],
+            "it waits for that",
         )
         self.assertEqual(kinds(self.machine.step(CallDecided(may.question, RUNS))), [CallTool])
         self.assertEqual(self.machine.step(CallDecided(may.question, RUNS)), [])
@@ -108,7 +114,8 @@ class Host(unittest.TestCase):
         self.assertIn(Cancel, kinds(self.machine.step(StopTurn())))
         self.assertNotIn(AskModel, kinds(self.machine.step(Event("Hello."))))
         self.assertIn(
-            AskModel, kinds(self.machine.step(ToolResult(1, "it goes on", "ignored_stop")))
+            AskModel,
+            kinds(self.machine.step(ToolResult(1, "it goes on", "ignored_stop"))),
         )
         self.assertEqual(self.machine.step(ToolResult(1, "done after all")), [])
 

@@ -106,7 +106,7 @@ impl Turn {
 }
 
 fn comes(tag: u64, when: When) -> Input<Text> {
-    let (content, sender) = (text(&format!("event {tag}")), "ann".to_string());
+    let (content, sender) = (text(&format!("event {tag}")), "user".to_string());
     Event { tag, content, kind: EventKind::Person, sender, when }
 }
 
@@ -235,7 +235,7 @@ fn a_call_in_the_background_tells_its_end_later() {
         "user: event 1",
         "model: +a",
         "tool: goes on for a",
-        "user: result 1",
+        "user: [tool has ended] result 1",
     ]);
 }
 

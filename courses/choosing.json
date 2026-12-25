@@ -1,0 +1,87 @@
+{
+  "about": "The host says which events a turn takes, and when.",
+  "steps": [
+    {
+      "open": {"choose": true, "background_on_message": false},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [
+        {"type": "event", "content": "one", "tag": "1"},
+        {"type": "event", "content": "two", "tag": "2", "own_turn": true},
+        {"type": "event", "content": "tick", "sender": "timer", "wakes": false}
+      ],
+      "out": [
+        {"type": "choose_events", "ticket": 1, "at": "idle", "events": [{"event": 1, "content": "one", "sender": "user", "tag": "1", "kind": "person", "when": "shared"}, {"event": 2, "content": "two", "sender": "user", "tag": "2", "kind": "person", "when": "own_turn"}, {"event": 3, "content": "tick", "sender": "timer", "kind": "other", "when": "no_wake"}]}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 1, "events": [2]}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "two"}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}}}},
+        {"type": "model_done", "request": 1},
+        {"type": "event", "content": "three", "tag": "3", "kind": "drive"}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "look", "args": {}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "seen"}],
+      "out": [
+        {"type": "choose_events", "ticket": 3, "at": "calls", "events": [{"event": 1, "content": "one", "sender": "user", "tag": "1", "kind": "person", "when": "shared"}, {"event": 3, "content": "tick", "sender": "timer", "kind": "other", "when": "no_wake"}, {"event": 4, "content": "three", "sender": "user", "tag": "3", "kind": "drive", "when": "shared"}]}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 1, "events": [3]}],
+      "out": []
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 3, "events": [4, 1]}],
+      "out": [
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_done", "request": 2}],
+      "out": [
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "2", "how": "ok"},
+        {"type": "event_settled", "tag": "3", "how": "ok"},
+        {"type": "event_settled", "tag": "1", "how": "ok"}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 5}],
+      "out": []
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 99}],
+      "fails": "misuse",
+      "out": []
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 6}],
+      "fails": "misuse",
+      "out": []
+    },
+    {
+      "step": [{"type": "drop_event", "tag": "none"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "close", "stop": true}],
+      "out": []
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

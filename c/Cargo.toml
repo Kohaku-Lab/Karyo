@@ -1,0 +1,16 @@
+[package]
+name = "karyo-c"
+description = "The C door of Karyo, and the same as WebAssembly"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+doctest = false
+
+[dependencies]
+karyo = { workspace = true }

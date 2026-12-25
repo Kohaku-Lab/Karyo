@@ -3,6 +3,7 @@
 A host is what stands around a `Core`: it carries wants to the model, the tools and the disk, and brings back what came of
 them. `Kernel` in `python/karyo/creature/aio.py` is one, for asyncio. This is for whoever writes another, in another language or for
 another runtime. Who uses `Kernel` need not read it.
+The names here are those of Rust and Python; through the C door and WebAssembly `AskModel` is `ask_model`, and [format.md](format.md) has the bytes.
 
 ```
 wants = core.start()                 # once, after opening

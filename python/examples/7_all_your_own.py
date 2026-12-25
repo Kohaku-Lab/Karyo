@@ -4,11 +4,23 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Session, ToolCall, VaultStorage
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    Session,
+    ToolCall,
+    VaultStorage,
+)
 from models import scripted
 
 model = scripted(  # or ``service("...")``
-    ["I look. ", ToolCall("a", "water", {"litres": 1}), ToolCall("b", "water", {"litres": 90})],
+    [
+        "I look. ",
+        ToolCall("a", "water", {"litres": 1}),
+        ToolCall("b", "water", {"litres": 90}),
+    ],
     ["The fern had its litre.\n"],
     ["Evening: all is well.\n"],
 )
@@ -33,7 +45,10 @@ def plugin(want):
 
 async def output(pieces):
     async for piece in pieces:
-        print(piece if isinstance(piece, str) else f"[{piece.name} {piece.args}]\n", end="")
+        print(
+            piece if isinstance(piece, str) else f"[{piece.name} {piece.args}]\n",
+            end="",
+        )
         yield piece
 
 

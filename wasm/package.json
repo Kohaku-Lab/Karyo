@@ -1,0 +1,20 @@
+{
+  "name": "karyo-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The kernel of an agent: what happened goes in, a list of what it wants done comes out",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/KohakuBlueleaf/Karyo.git", "directory": "wasm" },
+  "type": "module",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./karyo.wasm": "./dist/karyo.wasm"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\""
+  },
+  "devDependencies": { "@types/node": "^24.0.0", "typescript": "^5.9.0" }
+}

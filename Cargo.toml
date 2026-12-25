@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust", "vault", "python"]
+members = ["rust", "vault", "python", "c"]
 default-members = ["rust"]
 
 [workspace.package]

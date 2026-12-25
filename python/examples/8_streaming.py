@@ -3,13 +3,28 @@ finished its sentence, and it answers a second message while that tool still run
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Session, ToolCall, TurnOver
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    Session,
+    ToolCall,
+    TurnOver,
+)
 
 watered, answered = asyncio.Event(), asyncio.Event()
 thought = {"type": "thinking", "thinking": "First the water.", "signature": "c2lnbmVk"}
 answers = iter(
     [
-        [thought, "I water ", "it ", ToolCall("a", "water", {"it": "fern"}), "right ", "now."],
+        [
+            thought,
+            "I water ",
+            "it ",
+            ToolCall("a", "water", {"it": "fern"}),
+            "right ",
+            "now.",
+        ],
         ["Yes, ", "the water ", "is still ", "running."],
         ["The fern ", "has ", "its water."],
     ]

@@ -48,7 +48,9 @@ what came of them back, and decides nothing. A plugin is plain Python on the bus
 
 Each can be used alone, from Rust and from Python (`python/examples/5_parts_alone.py`). `core.Core` is the kernel without asyncio;
 [docs/host.md](docs/host.md) has all its
-words, and says what whoever drives it has to do, also in another language.
+words, and says what whoever drives it has to do.
+
+From C, and from TypeScript over WebAssembly, the same core takes and gives MessagePack: [docs/format.md](docs/format.md).
 
 ## More
 

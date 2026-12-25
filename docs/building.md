@@ -5,6 +5,9 @@
 | `rust/` | the crate `karyo`: the kernel. It depends on nothing and knows no other folder |
 | `vault/` | a session in a KohakuVault file, a crate of its own that is not published |
 | `python/` | the package `karyo` for Python: the binding in `src/`, and `Kernel` for asyncio in `karyo/creature/aio.py` |
+| `c/` | the C door: `include/karyo.h`, a handful of functions over MessagePack, and `include/karyo_pack.h`, which packs and reads for programs without a library for it. The same crate is built as WebAssembly |
+| `wasm/` | the package for TypeScript and JavaScript over that |
+| `courses/` | what goes in and what has to come out, as files that Rust, Python, C and TypeScript all pass |
 
 All have one version, in `Cargo.toml`. What is one agent lies below `creature` in every one of them.
 
@@ -19,6 +22,23 @@ python -m unittest discover -s tests    # with PYTHONPATH=.
 python examples/8_streaming.py          # with PYTHONPATH=.
 python scripts/measure.py               # what each part costs
 maturin build --release --out ../dist   # a wheel for every Python from 3.10 on
+
+# C, from the root. The library is target/release/karyo_c, shared and static
+cargo build --release -p karyo-c
+python courses/pack.py courses target/courses.bin
+cc -std=c11 -Ic/include c/tests/courses.c -o target/courses -Ltarget/release -lkaryo_c
+target/courses target/courses.bin       # with a number behind it, what a step costs
+cc -std=c11 -Ic/include c/examples/smallest.c -o target/smallest -Ltarget/release -lkaryo_c
+
+cd wasm                                 # needs the target wasm32-unknown-unknown of Rust
+npm install
+npm run build                           # dist/: karyo.wasm, and the face as JavaScript with types
+npm run check
+npm test
+node examples/smallest.ts               # Node 24 or later runs TypeScript as it is
+node scripts/measure.ts
 ```
+
+A new input or want gets a row in `docs/format.md` and a place in a course: a test of the crate `karyo` compares both with the names that it has seen.
 
 The examples run with answers written down before. `examples/with_a_real_model.py` asks a service with the API of OpenAI.

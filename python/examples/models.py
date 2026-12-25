@@ -30,7 +30,11 @@ def service(name, tools=()):
 
     def read(messages, give, is_over):
         """In a thread: give each piece of the answer as the service sends it."""
-        body = {"model": name, "stream": True, "messages": [_plain(one) for one in messages]}
+        body = {
+            "model": name,
+            "stream": True,
+            "messages": [_plain(one) for one in messages],
+        }
         if tools:
             body["tools"] = [{"type": "function", "function": tool} for tool in tools]
         request = urllib.request.Request(url, json.dumps(body).encode(), head)
@@ -47,7 +51,11 @@ def service(name, tools=()):
             give(fault)
 
     async def model(messages):
-        loop, pieces, is_over = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
+        loop, pieces, is_over = (
+            asyncio.get_running_loop(),
+            asyncio.Queue(),
+            threading.Event(),
+        )
 
         def give(piece):
             if not is_over.is_set():
@@ -65,7 +73,12 @@ def service(name, tools=()):
                     if call is None or part.get("index", 0) != call["index"]:
                         if call is not None:
                             yield _called(call)  # whole, for the next one begins
-                        call = {"index": part.get("index", 0), "id": "", "name": "", "args": ""}
+                        call = {
+                            "index": part.get("index", 0),
+                            "id": "",
+                            "name": "",
+                            "args": "",
+                        }
                     wants = part.get("function", {})
                     call["id"] = part.get("id") or call["id"]
                     call["name"] += wants.get("name") or ""

@@ -130,7 +130,16 @@ class MayCall(_Want):
         self.extra = one.call.extra
         self._question = one.question
 
-    def run(self, name=None, args=None, *, ordered=False, background=False, notify=True, after=()):
+    def run(
+        self,
+        name=None,
+        args=None,
+        *,
+        ordered=False,
+        background=False,
+        notify=True,
+        after=(),
+    ):
         """It runs, perhaps as another one. What the model wrote behind it waits for this.
 
         ``ordered``: not beside other such calls of the answer. ``after``: the ids of earlier calls

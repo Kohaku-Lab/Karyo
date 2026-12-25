@@ -34,7 +34,10 @@ async def main():
             ToolCall("d", "water", {"it": "moss"}),
         ],
         ["Both have water."],
-        ["It grows, I tell you when it is done.", ToolCall("e", "grow", {"it": "leaf"})],
+        [
+            "It grows, I tell you when it is done.",
+            ToolCall("e", "grow", {"it": "leaf"}),
+        ],
         ["There is a new leaf."],
         [ToolCall("f", "look", {"at": "far away"})],
         ["Yes, I hear you. I am still looking."],

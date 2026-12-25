@@ -1,4 +1,5 @@
-//! MessagePack, as far as rows need it. So every program can read them.
+//! MessagePack, as far as rows and doors need it: everything but its kinds of its own. Numbers
+//! and lengths are written in the shortest form, so one value has one row of bytes.
 
 /// Writes values, one behind the other.
 pub struct Packer<'a>(pub &'a mut Vec<u8>);
@@ -13,28 +14,30 @@ impl Packer<'_> {
     }
 
     pub fn uint(&mut self, value: u64) {
+        let bytes = value.to_be_bytes();
         match value {
             0..=0x7f => self.0.push(value as u8),
-            _ => {
-                self.0.push(0xcf);
-                self.0.extend(value.to_be_bytes());
-            }
+            0x80..=0xff => self.0.extend([0xcc, value as u8]),
+            0x100..=0xffff => self.mark(0xcd, &bytes[6..]),
+            0x1_0000..=0xffff_ffff => self.mark(0xce, &bytes[4..]),
+            _ => self.mark(0xcf, &bytes),
         }
     }
 
     pub fn int(&mut self, value: i64) {
-        match u64::try_from(value) {
-            Ok(value) => self.uint(value),
-            Err(_) => {
-                self.0.push(0xd3);
-                self.0.extend(value.to_be_bytes());
-            }
+        let bytes = value.to_be_bytes();
+        match value {
+            0.. => self.uint(value as u64),
+            -0x20..0 => self.0.push(value as u8),
+            -0x80..-0x20 => self.mark(0xd0, &bytes[7..]),
+            -0x8000..-0x80 => self.mark(0xd1, &bytes[6..]),
+            -0x8000_0000..-0x8000 => self.mark(0xd2, &bytes[4..]),
+            _ => self.mark(0xd3, &bytes),
         }
     }
 
     pub fn float(&mut self, value: f64) {
-        self.0.push(0xcb);
-        self.0.extend(value.to_be_bytes());
+        self.mark(0xcb, &value.to_be_bytes());
     }
 
     pub fn str(&mut self, value: &str) {
@@ -55,6 +58,11 @@ impl Packer<'_> {
     /// `count` pairs of values follow.
     pub fn map(&mut self, count: usize) {
         self.head(count, Some((0x80, 16)), None, 0xde);
+    }
+
+    fn mark(&mut self, mark: u8, bytes: &[u8]) {
+        self.0.push(mark);
+        self.0.extend(bytes);
     }
 
     /// A length in the shortest form. The mark for four bytes follows that for two.
@@ -196,12 +204,12 @@ impl<'a> Reader<'a> {
     /// The bytes of the next value, whatever it is.
     pub fn value(&mut self) -> Option<&'a [u8]> {
         let begins = self.0;
-        let mut left = 1;
+        let mut left = 1u64;
         while left > 0 {
             left = left - 1
                 + match self.any()? {
-                    Value::List(count) => count,
-                    Value::Map(count) => 2 * count,
+                    Value::List(count) => count as u64,
+                    Value::Map(count) => 2 * count as u64,
                     _ => 0,
                 };
         }

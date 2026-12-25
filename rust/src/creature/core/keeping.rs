@@ -88,8 +88,8 @@ impl<C: Content> Keeping<C> {
     /// The disk refused these rows. What waits for them waits on, until they are on disk after
     /// all or the host decides.
     pub fn not_committed(&mut self, row: RowNo) {
-        if self.asked == Some(row) {
-            (self.asked, self.refused) = (None, Some(row));
+        if self.asked.is_some_and(|asked| asked <= row) {
+            self.refused = self.asked.take();
         }
     }
 

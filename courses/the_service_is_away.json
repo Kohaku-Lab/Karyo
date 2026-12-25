@@ -1,0 +1,75 @@
+{
+  "about": "A request fails, the host waits, and the model goes on behind half an answer.",
+  "steps": [
+    {
+      "open": {"wait": true, "wrap_up": true},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Tell me of the fern.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tell me of the fern."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "text": "The fern"},
+        {"type": "model_failed", "request": 1, "temporary": true}
+      ],
+      "out": [{"type": "wait_for_model", "request": 1}]
+    },
+    {
+      "step": [{"type": "wait_over", "request": 1}],
+      "out": [
+        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": true, "line": 1, "messages": [{"role": "user", "content": "Tell me of the fern."}, {"role": "assistant", "content": "The fern"}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 2, "text": " is green."},
+        {"type": "model_failed", "request": 2, "temporary": true}
+      ],
+      "out": [{"type": "wait_for_model", "request": 2}]
+    },
+    {
+      "step": [{"type": "event", "content": "Go on.", "tag": "b"}],
+      "out": [
+        {"type": "cancel", "wait": 2},
+        {"type": "ask_model", "request": 3, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tell me of the fern."}, {"role": "assistant", "content": "The fern"}, {"role": "assistant", "content": " is green."}, {"role": "user", "content": "Go on."}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_failed", "request": 3, "temporary": true}],
+      "out": [{"type": "wait_for_model", "request": 3}]
+    },
+    {
+      "step": [{"type": "wait_over", "request": 3, "why": "gave_up"}],
+      "out": [{"type": "wrap_up_turn", "ticket": 3, "how": "failed", "background": []}]
+    },
+    {
+      "step": [{"type": "turn_wrapped_up", "ticket": 3}],
+      "out": [
+        {"type": "turn_over", "how": "failed"},
+        {"type": "event_settled", "tag": "a", "how": "failed"},
+        {"type": "event_settled", "tag": "b", "how": "failed"}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Again."}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 4, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tell me of the fern."}, {"role": "assistant", "content": "The fern"}, {"role": "assistant", "content": " is green."}, {"role": "user", "content": "Go on."}, {"role": "user", "content": "Again."}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_failed", "request": 4}],
+      "out": [{"type": "wrap_up_turn", "ticket": 5, "how": "failed", "background": []}]
+    },
+    {
+      "step": [{"type": "turn_wrapped_up", "ticket": 9}],
+      "fails": "misuse",
+      "out": []
+    }
+  ]
+}

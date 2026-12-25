@@ -1,0 +1,79 @@
+{
+  "about": "What cannot have happened changes nothing, and what cannot be read is not taken in at all.",
+  "steps": [
+    {
+      "open": {"format": 2},
+      "fails": "unreadable"
+    },
+    {
+      "open": {"wait": "yes"},
+      "fails": "unreadable"
+    },
+    {
+      "open": null,
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [
+        {"type": "event", "content": "Hello.", "tag": "a"},
+        {"type": "tool_result", "call": 7, "content": "nobody ran this"},
+        {"type": "event", "content": "Not heard.", "tag": "c"}
+      ],
+      "fails": "misuse",
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Hello."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "event", "content": "Not taken in.", "tag": "d"},
+        {"type": "model_said", "request": 1}
+      ],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": {"type": "ask_again"},
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": [{"type": "dance"}],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "x", "kind": "cat"}],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a"]}}}
+      ],
+      "fails": "misuse",
+      "out": []
+    },
+    {
+      "step": [{"type": "a_name_of_a_later_version"}],
+      "fails": "unreadable",
+      "out": []
+    },
+    {
+      "start": null,
+      "fails": "misuse"
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "text": "Hello.", "a_field_of_a_later_version": [1, {"x": 2}]},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [{"type": "turn_over", "how": "ok"}, {"type": "event_settled", "tag": "a", "how": "ok"}]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Hello."}, {"role": "assistant", "content": "Hello."}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

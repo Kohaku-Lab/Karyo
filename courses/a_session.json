@@ -1,0 +1,68 @@
+{
+  "about": "Rows go to the host, which refuses once; the program ends, and another goes on from the rows.",
+  "steps": [
+    {
+      "open": {"rows": [], "name": "gardener"},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Ask me something.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Ask me something.", "source_rows": [1]}]},
+        {"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "gardener", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Ask me something."}}}, {"no": 2, "name": "gardener", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "gardener", "bytes": {"$packed": {"type": "turn_began"}}}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "call": {"id": "q", "name": "ask", "args": {"what": "red?"}}, "decision": {"run": {"name": "ask", "args": {"what": "red?"}}}},
+        {"type": "model_called", "request": 1, "call": {"id": "w", "name": "water", "args": {"litres": 300}}, "decision": {"run": {"name": "water", "args": {"litres": 300}, "ordered": true}}}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "rows_not_committed", "up_to": 1}],
+      "out": []
+    },
+    {
+      "step": [{"type": "commit_again"}],
+      "out": [
+        {"type": "commit_rows", "up_to": 6, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "gardener", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Ask me something."}}}, {"no": 2, "name": "gardener", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "gardener", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 5, "name": "gardener", "bytes": {"$packed": {"type": "call", "call": {"id": "q", "name": "ask", "args": {"what": "red?"}}, "run": {"name": "ask", "args": {"what": "red?"}, "ordered": false, "background": false, "notify": true}}}}, {"no": 6, "name": "gardener", "bytes": {"$packed": {"type": "call", "call": {"id": "w", "name": "water", "args": {"litres": 300}}, "run": {"name": "water", "args": {"litres": 300}, "ordered": true, "background": false, "notify": true}}}}]}
+      ]
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 6}],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "q", "run": {"name": "ask", "args": {"what": "red?"}, "ordered": false, "background": false, "notify": true}},
+        {"type": "call_tool", "call": 2, "id": "w", "run": {"name": "water", "args": {"litres": 300}, "ordered": true, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "And the moss?", "tag": "b", "sender": "bob"}],
+      "out": [
+        {"type": "commit_rows", "up_to": 7, "rows": [{"no": 7, "name": "gardener", "bytes": {"$packed": {"type": "event", "sender": "bob", "kind": "other", "when": "shared", "content": "And the moss?"}}}]}
+      ]
+    },
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "gardener", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Ask me something."}}}, {"no": 2, "name": "gardener", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "gardener", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 5, "name": "gardener", "bytes": {"$packed": {"type": "call", "call": {"id": "q", "name": "ask", "args": {"what": "red?"}}, "run": {"name": "ask", "args": {"what": "red?"}, "ordered": false, "background": false, "notify": true}}}}, {"no": 6, "name": "gardener", "bytes": {"$packed": {"type": "call", "call": {"id": "w", "name": "water", "args": {"litres": 300}}, "run": {"name": "water", "args": {"litres": 300}, "ordered": true, "background": false, "notify": true}}}}, {"no": 7, "name": "gardener", "bytes": {"$packed": {"type": "event", "sender": "bob", "kind": "other", "when": "shared", "content": "And the moss?"}}}], "name": "gardener", "lost_text": "(cut off)"},
+      "out": {"type": "resume_point", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Ask me something.", "source_rows": [1]}], "open_calls": [{"row": 5, "name": "ask", "run": {"name": "ask", "args": {"what": "red?"}, "ordered": false, "background": false, "notify": true}, "background": false}, {"row": 6, "name": "water", "run": {"name": "water", "args": {"litres": 300}, "ordered": true, "background": false, "notify": true}, "background": false}], "unread_events": [{"row": 7, "content": "And the moss?", "sender": "bob", "kind": "other", "when": "shared"}]}
+    },
+    {
+      "start": {"rerun": [5], "tags": [[7, "b"]]},
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "q", "run": {"name": "ask", "args": {"what": "red?"}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "blue"}],
+      "out": [
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Ask me something.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "q", "name": "ask", "args": {"what": "red?"}}, {"id": "w", "name": "water", "args": {"litres": 300}}], "call_rows": [5, 6]}, {"role": "tool", "content": "(cut off)", "tool_call_id": "w", "source_rows": [6]}, {"role": "tool", "content": "blue", "tool_call_id": "q", "source_rows": [10]}, {"role": "user", "content": "[bob] And the moss?", "source_rows": [7]}]},
+        {"type": "commit_rows", "up_to": 10, "rows": [{"no": 8, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "assistant", "calls": [{"id": "q", "name": "ask", "args": {"what": "red?"}}, {"id": "w", "name": "water", "args": {"litres": 300}}], "call_rows": [5, 6]}}}, {"no": 9, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "tool", "content": "(cut off)", "tool_call_id": "w", "source_rows": [6]}}}, {"no": 10, "name": "gardener", "bytes": {"$packed": {"type": "call_ended", "call": 5, "how": "ok", "content": "blue"}}}, {"no": 11, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "tool", "content_row": 10, "tool_call_id": "q", "source_rows": [10]}}}, {"no": 12, "name": "gardener", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content": "[bob] And the moss?", "source_rows": [7]}}}]}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Ask me something.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "q", "name": "ask", "args": {"what": "red?"}}, {"id": "w", "name": "water", "args": {"litres": 300}}], "call_rows": [5, 6]}, {"role": "tool", "content": "(cut off)", "tool_call_id": "w", "source_rows": [6]}, {"role": "tool", "content": "blue", "tool_call_id": "q", "source_rows": [10]}, {"role": "user", "content": "[bob] And the moss?", "source_rows": [7]}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

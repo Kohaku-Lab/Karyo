@@ -160,7 +160,10 @@ class MessagesComposed:
     messages: list[Content]
     background_texts: list[Content]
     def __init__(
-        self, ticket: int, messages: list[Content], background_texts: list[Content] = ...
+        self,
+        ticket: int,
+        messages: list[Content],
+        background_texts: list[Content] = ...,
     ) -> None: ...
 
 class EventsChosen:

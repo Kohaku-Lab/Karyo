@@ -116,7 +116,11 @@ def parts(folder):
     for _ in range(4):
         line = line.grow(slice(None), slice(None))
     many_messages = f"conversation: a line of {len(line):,} messages grown"
-    each(many_messages, 10, lambda: [line.grow(summary, slice(2, None)) for _ in range(10)])
+    each(
+        many_messages,
+        10,
+        lambda: [line.grow(summary, slice(2, None)) for _ in range(10)],
+    )
 
     fact = {"text": RESULT}
     for storage in (MemoryStorage(), VaultStorage(Path(folder) / "one")):
@@ -149,7 +153,11 @@ def main():
     machine = core.Core()
     machine.step(core.Event("x"))
     piece = core.ModelSaid(1, "a word ")
-    each("core: a piece of text", 20_000, lambda: [machine.step(piece) for _ in range(20_000)])
+    each(
+        "core: a piece of text",
+        20_000,
+        lambda: [machine.step(piece) for _ in range(20_000)],
+    )
     asyncio.run(whole())
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

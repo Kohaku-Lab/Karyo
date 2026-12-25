@@ -49,7 +49,10 @@ class Agent:
                 case AskModel() if self.results and all(self.results) and not want.new_input:
                     want.skip()
                 case AskModel():
-                    self.results, self.whole = [], asyncio.get_running_loop().create_future()
+                    self.results, self.whole = (
+                        [],
+                        asyncio.get_running_loop().create_future(),
+                    )
                     want.start(self.ask(want, self.whole))
                 case MayCall():
                     want.start(self.decide(want, self.whole))

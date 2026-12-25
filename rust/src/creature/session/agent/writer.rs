@@ -4,7 +4,8 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
 
-use super::rows::{packed, Said};
+use super::rows::packed;
+use crate::creature::packed::write::Said;
 use crate::creature::protocol::{Recorder, Row};
 use crate::creature::session::log::{Kept, Session};
 use crate::creature::vocab::{Content, RowNo};

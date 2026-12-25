@@ -17,6 +17,8 @@ pub trait Content: Clone {
     /// Take in the next piece of an answer, or give it back when it is something else and
     /// stands by itself, such as text behind a thought.
     fn append(&mut self, more: Self) -> Result<(), Self>;
+    /// The same with a few words in front, such as who says it.
+    fn headed(&self, head: &str) -> Self;
     /// Add it to `to` as one value of MessagePack.
     fn pack(&self, to: &mut Vec<u8>);
     fn unpack(from: &[u8]) -> Option<Self>;
@@ -27,6 +29,10 @@ impl Content for String {
     fn append(&mut self, more: Self) -> Result<(), Self> {
         self.push_str(&more);
         Ok(())
+    }
+
+    fn headed(&self, head: &str) -> Self {
+        format!("{head} {self}")
     }
 
     fn pack(&self, to: &mut Vec<u8>) {

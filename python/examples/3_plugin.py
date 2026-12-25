@@ -2,11 +2,22 @@
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Message, ToolCall, TurnOver
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    Message,
+    ToolCall,
+    TurnOver,
+)
 from models import scripted, show
 
 model = scripted(
-    [ToolCall("a", "delete", {"all": True}), ToolCall("b", "search_old", {"for": "moss"})],
+    [
+        ToolCall("a", "delete", {"all": True}),
+        ToolCall("b", "search_old", {"for": "moss"}),
+    ],
     [ToolCall("c", "search", {"for": "fern"})],
     ["never reached"],
 )

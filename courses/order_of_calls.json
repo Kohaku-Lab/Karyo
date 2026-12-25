@@ -1,0 +1,97 @@
+{
+  "about": "Ordered calls run one after the other, others wait for those that they name; a refused call, one in the background, one that is unblocked.",
+  "steps": [
+    {
+      "open": {"background_on_message": false},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Tidy up.", "tag": "t"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tidy up."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "write", "args": {"n": 1}}, "decision": {"run": {"name": "write", "args": {"n": 1}, "ordered": true}}},
+        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "write", "args": {"n": 2}}, "decision": {"run": {"name": "write", "args": {"n": 2}, "ordered": true}}},
+        {"type": "model_called", "request": 1, "call": {"id": "c", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}, "after": ["a", "b"]}}},
+        {"type": "model_called", "request": 1, "call": {"id": "d", "name": "burn", "args": {}}, "decision": {"refuse": "Not here."}},
+        {"type": "model_called", "request": 1, "call": {"id": "e", "name": "sweep", "args": {}}, "decision": {"run": {"name": "sweep", "args": {}, "background": true}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "write", "args": {"n": 1}, "ordered": true, "background": false, "notify": true}},
+        {"type": "call_waits", "call": 2, "behind": 1},
+        {"type": "call_waits", "call": 3, "behind": 1},
+        {"type": "call_tool", "call": 5, "id": "e", "run": {"name": "sweep", "args": {}, "ordered": false, "background": true, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Are you there?", "tag": "u"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "unblock_behind", "call": 1}],
+      "out": [
+        {"type": "call_tool", "call": 2, "id": "b", "run": {"name": "write", "args": {"n": 2}, "ordered": true, "background": false, "notify": true}},
+        {"type": "call_waits", "call": 3, "behind": 2}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 2, "content": "two"}],
+      "out": [
+        {"type": "call_tool", "call": 3, "id": "c", "run": {"name": "look", "args": {}, "ordered": false, "background": false, "notify": true, "after": ["a", "b"]}}
+      ]
+    },
+    {
+      "step": [{"type": "move_to_background", "call": 1}],
+      "out": [{"type": "call_in_background", "call": 1, "still_blocks": false}]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 3, "content": "clean"}],
+      "out": [
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tidy up."}, {"role": "assistant", "calls": [{"id": "a", "name": "write", "args": {"n": 1}}, {"id": "b", "name": "write", "args": {"n": 2}}, {"id": "c", "name": "look", "args": {}}, {"id": "d", "name": "burn", "args": {}}, {"id": "e", "name": "sweep", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "tool", "content": "two", "tool_call_id": "b"}, {"role": "tool", "content": "clean", "tool_call_id": "c"}, {"role": "tool", "content": "Not here.", "tool_call_id": "d"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "e"}, {"role": "user", "content": "Are you there?"}]}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 5, "content": "swept"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "model_done", "request": 2, "instead": "Tidy.", "ask_again": false}],
+      "out": [
+        {"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tidy up."}, {"role": "assistant", "calls": [{"id": "a", "name": "write", "args": {"n": 1}}, {"id": "b", "name": "write", "args": {"n": 2}}, {"id": "c", "name": "look", "args": {}}, {"id": "d", "name": "burn", "args": {}}, {"id": "e", "name": "sweep", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "tool", "content": "two", "tool_call_id": "b"}, {"role": "tool", "content": "clean", "tool_call_id": "c"}, {"role": "tool", "content": "Not here.", "tool_call_id": "d"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "e"}, {"role": "user", "content": "Are you there?"}, {"role": "assistant", "content": "Tidy."}, {"role": "user", "content": "[sweep has ended] swept"}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_done", "request": 3}],
+      "out": [
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "t", "how": "ok"},
+        {"type": "event_settled", "tag": "u", "how": "ok"}
+      ]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "one"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 4, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Tidy up."}, {"role": "assistant", "calls": [{"id": "a", "name": "write", "args": {"n": 1}}, {"id": "b", "name": "write", "args": {"n": 2}}, {"id": "c", "name": "look", "args": {}}, {"id": "d", "name": "burn", "args": {}}, {"id": "e", "name": "sweep", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "tool", "content": "two", "tool_call_id": "b"}, {"role": "tool", "content": "clean", "tool_call_id": "c"}, {"role": "tool", "content": "Not here.", "tool_call_id": "d"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "e"}, {"role": "user", "content": "Are you there?"}, {"role": "assistant", "content": "Tidy."}, {"role": "user", "content": "[sweep has ended] swept"}, {"role": "user", "content": "[write has ended] one"}]}
+      ]
+    },
+    {
+      "step": [{"type": "stop_call", "call": 9}],
+      "fails": "misuse",
+      "out": []
+    },
+    {
+      "step": [{"type": "model_done", "request": 4}],
+      "out": [{"type": "turn_over", "how": "ok"}]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Tidy up."}, {"role": "assistant", "calls": [{"id": "a", "name": "write", "args": {"n": 1}}, {"id": "b", "name": "write", "args": {"n": 2}}, {"id": "c", "name": "look", "args": {}}, {"id": "d", "name": "burn", "args": {}}, {"id": "e", "name": "sweep", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "tool", "content": "two", "tool_call_id": "b"}, {"role": "tool", "content": "clean", "tool_call_id": "c"}, {"role": "tool", "content": "Not here.", "tool_call_id": "d"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "e"}, {"role": "user", "content": "Are you there?"}, {"role": "assistant", "content": "Tidy."}, {"role": "user", "content": "[sweep has ended] swept"}, {"role": "user", "content": "[write has ended] one"}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

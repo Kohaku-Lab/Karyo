@@ -18,7 +18,11 @@ SAID = {
         "tool      [stopped]",
         "assistant Awake again.",
     ],
-    "3_plugin": ["the turn ended: refused", "The user does not want that.", "'limit': 5"],
+    "3_plugin": [
+        "the turn ended: refused",
+        "The user does not want that.",
+        "'limit': 5",
+    ],
     "4_again": [
         "[cut off: it may have done some of its work]",
         "assistant Shall I dig again?",
@@ -86,7 +90,12 @@ class Examples(unittest.TestCase):
         for name, expected in SAID.items():
             with self.subTest(name):
                 ran = subprocess.run(
-                    [sys.executable, "-W", "error", str(DOOR / "examples" / f"{name}.py")],
+                    [
+                        sys.executable,
+                        "-W",
+                        "error",
+                        str(DOOR / "examples" / f"{name}.py"),
+                    ],
                     env={**os.environ, "PYTHONPATH": str(DOOR), "PYTHONUTF8": "1"},
                     check=False,
                     capture_output=True,
