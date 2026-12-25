@@ -40,4 +40,4 @@ assert!(wants.iter().any(|want| matches!(want, Want::AskModel { .. })));
 | `session`, `storage` | rows of many writers in one order, and where their bytes are |
 | `protocol` | what goes in, what comes out, what is written down |
 
-What a program around it has to do is in [docs/host.md](https://github.com/KohakuBlueleaf/Karyo/blob/main/docs/host.md).
+What a program around it has to do is in [docs/host.md](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/host.md).

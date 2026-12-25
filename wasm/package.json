@@ -4,7 +4,7 @@
   "private": true,
   "description": "The kernel of an agent: what happened goes in, a list of what it wants done comes out",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "git+https://github.com/KohakuBlueleaf/Karyo.git", "directory": "wasm" },
+  "repository": { "type": "git", "url": "git+https://github.com/Kohaku-Lab/Karyo.git", "directory": "wasm" },
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },

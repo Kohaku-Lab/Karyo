@@ -3,8 +3,10 @@
 python scripts/release.py may-publish REF [--asked]   the version, and whether REF publishes it
 python scripts/release.py readme FILE COMMIT          whole addresses in this README
 python scripts/release.py check FOLDER                the wheels and the source distribution in it
+python scripts/release.py plan [--every] [--private]  what CI builds and tries, and where
 """
 
+import json
 import re
 import subprocess
 import sys
@@ -132,6 +134,37 @@ def check(folder: Path) -> None:
         sys.exit("\n".join(faults))
 
 
+MACHINES = {
+    "ubuntu-latest": "3.10 3.11 3.12 3.13 3.14",
+    "windows-latest": "3.10 3.11 3.12 3.13 3.14",
+    "macos-latest": "3.10 3.11 3.12 3.13 3.14",
+    "ubuntu-24.04-arm": "3.10 3.11 3.12 3.13 3.14",
+    "windows-11-arm": "3.11 3.12 3.13 3.14",  # there is no 3.10 for it
+    "macos-15-intel": "3.10 3.11 3.12 3.13 3.14",
+}
+
+
+def plan(every: bool, private: bool) -> None:
+    """Prints machines=, tries= and whole= for the workflows.
+
+    ``every``: one machine of each kind that is published. ``private``: the minutes are counted,
+    those of Windows twice and those of macOS tenfold. Then a push tries Linux alone, and beside
+    Linux only the oldest and the newest Python are tried.
+    """
+    whole = every or not private
+    count = len(MACHINES) if every else 3 if whole else 1
+    machines = list(MACHINES)[:count]
+    tries = []
+    for machine in machines:
+        pythons = MACHINES[machine].split()
+        if private and not (every and machine == "ubuntu-latest"):
+            pythons = [pythons[0], pythons[-1]]
+        tries += [{"os": machine, "python": python} for python in pythons]
+    print(f"machines={json.dumps(machines)}")
+    print(f"tries={json.dumps(tries)}")
+    print(f"whole={json.dumps(whole)}")
+
+
 def main() -> None:
     match sys.argv[1:]:
         case ["may-publish", ref]:
@@ -142,6 +175,8 @@ def main() -> None:
             readme(Path(file), commit)
         case ["check", folder]:
             check(Path(folder))
+        case ["plan", *asked] if set(asked) <= {"--every", "--private"}:
+            plan("--every" in asked, "--private" in asked)
         case _:
             sys.exit(__doc__)
 

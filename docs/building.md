@@ -47,6 +47,14 @@ What a step costs, on a desktop of 2026: a piece of text 0.3 microseconds in Pyt
 which are 1,500 messages, that step takes 0.2 ms in C when each result has 100 bytes, 1.5 ms with 2 KB each and 14 ms with 20 KB each, 15 MB in all. To open such a
 session takes 4, 8 and 36 ms. WebAssembly needs about 1.3 times as long, with the reading of the message in JavaScript.
 
+## On GitHub
+
+`ci.yml` runs with every push to main, and `scripts/release.py plan` says where. While the repository is private its minutes are counted, those of macOS tenfold: a push
+then tries everything on one Linux, with the oldest and the newest Python. All six machines come with `release.yml`, also as a dry run, and with `ci.yml` started by hand.
+A public repository gets Linux, Windows and macOS with every push. A push to main stops the run of the one before.
+
+## Adding to it
+
 A new input or want gets a row in `docs/format.md` and a place in a course: a test of the crate `karyo` compares both with the names that it has seen.
 
 The examples run with answers written down before. `examples/with_a_real_model.py` asks a service with the API of OpenAI.

@@ -131,6 +131,25 @@ class Release(unittest.TestCase):
         found = {package["version"], lock["version"], lock["packages"][""]["version"]}
         self.assertEqual(found, {version})
 
+    def test_a_push_to_a_private_repository_needs_linux_alone(self):
+        def planned(*asked: str) -> tuple[list, dict, bool]:
+            code, text = self.ask("plan", *asked)
+            self.assertEqual(code, 0)
+            said = {k: json.loads(v) for k, v in (x.split("=", 1) for x in text.split("\n") if x)}
+            tries = {}
+            for one in said["tries"]:
+                tries.setdefault(one["os"], []).append(one["python"])
+            return said["machines"], tries, said["whole"]
+
+        linux, ends = "ubuntu-latest", ["3.10", "3.14"]
+        self.assertEqual(planned("--private"), ([linux], {linux: ends}, False))
+        machines, tries, whole = planned("--private", "--every")
+        self.assertEqual((len(machines), len(tries[linux]), whole), (6, 5, True))
+        self.assertEqual(tries["macos-latest"], ends)
+        self.assertEqual(tries["windows-11-arm"], ["3.11", "3.14"])
+        self.assertEqual(sum(map(len, planned()[1].values())), 15)
+        self.assertEqual(sum(map(len, planned("--every")[1].values())), 29)
+
     def test_files_that_do_not_fit_are_named(self):
         def pack(wheel: str, body: str, version: str = "1.2.3") -> tuple[int, str]:
             head = f"Name: a\nVersion: {version}\nProject-URL: Repository, https://github.com/a/b"

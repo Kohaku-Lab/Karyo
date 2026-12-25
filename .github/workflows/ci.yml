@@ -5,11 +5,16 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['site/**']
+    paths-ignore: ['site/**', 'pictures/**']
   pull_request:
     branches: [main]
-    paths-ignore: ['site/**']
+    paths-ignore: ['site/**', 'pictures/**']
   workflow_dispatch:
+    inputs:
+      every_target:
+        description: On every platform that is published, not on Linux alone
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       every_target:
@@ -19,7 +24,8 @@ on:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A later push makes an earlier one needless. A release and a run by hand go to their end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -31,22 +37,17 @@ jobs:
     timeout-minutes: 5
     outputs:
       machines: ${{ steps.plan.outputs.machines }}
+      tries: ${{ steps.plan.outputs.tries }}
+      whole: ${{ steps.plan.outputs.whole }}
     steps:
-      # A release needs one of each kind. Else the three systems, but Linux alone for a push while
-      # the repository is private and its minutes are counted.
+      - uses: actions/checkout@v7
       - id: plan
         env:
-          EVERY: ${{ inputs.every_target || false }}
-          SPARING: ${{ github.event.repository.private && github.event_name != 'workflow_dispatch' }}
+          EVERY: ${{ inputs.every_target && '--every' || '' }}
+          PRIVATE: ${{ github.event.repository.private && '--private' || '' }}
         run: |
-          if [ "$EVERY" = true ]; then
-            machines='["ubuntu-latest", "windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm", "macos-15-intel"]'
-          elif [ "$SPARING" = true ]; then
-            machines='["ubuntu-latest"]'
-          else
-            machines='["ubuntu-latest", "windows-latest", "macos-latest"]'
-          fi
-          echo "machines=$machines" | tee -a "$GITHUB_OUTPUT"
+          set -o pipefail
+          python3 scripts/release.py plan $EVERY $PRIVATE | tee -a "$GITHUB_OUTPUT"
 
   style:
     name: Style
@@ -88,25 +89,8 @@ jobs:
       - run: cargo run --locked --release --example smallest
       - run: cargo test --locked --release -p karyo-vault -p karyo-c
 
-  oldest-rust:
-    name: The oldest Rust of Cargo.toml
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - id: oldest
-        run: echo "rust=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.oldest.outputs.rust }}
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo check --locked --workspace
-
   crate:
-    name: The crate as it is published
+    name: The crate as it is published, and the oldest Rust
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -114,6 +98,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo publish --dry-run --locked -p karyo
+      - id: oldest
+        run: echo "rust=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.oldest.outputs.rust }}
+      - run: cargo "+$OLDEST" check --locked --workspace
+        env:
+          OLDEST: ${{ steps.oldest.outputs.rust }}
 
   python:
     name: Python
@@ -121,6 +113,8 @@ jobs:
     uses: ./.github/workflows/door-python.yml
     with:
       machines: ${{ needs.plan.outputs.machines }}
+      tries: ${{ needs.plan.outputs.tries }}
+      from_source: ${{ needs.plan.outputs.whole == 'true' }}
 
   c:
     name: C

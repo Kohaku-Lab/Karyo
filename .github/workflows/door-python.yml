@@ -5,9 +5,17 @@ on:
   workflow_call:
     inputs:
       machines:
-        description: The machines to build and try on, a list in JSON
+        description: The machines to build on, a list in JSON
         type: string
         required: true
+      tries:
+        description: Where to try it with which Python, a list of maps with os and python in JSON
+        type: string
+        required: true
+      from_source:
+        description: Install the source distribution too, as pip does where no wheel fits
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -101,11 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.machines) }}
-        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
-        exclude:
-          # There is no Python 3.10 for Windows on ARM.
-          - {os: windows-11-arm, python: '3.10'}
+        include: ${{ fromJSON(inputs.tries) }}
     steps:
       - uses: actions/checkout@v7
       # What is tried is the package that was installed.
@@ -127,6 +131,7 @@ jobs:
   try-source:
     name: Install from source
     needs: source
+    if: inputs.from_source
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
