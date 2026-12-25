@@ -26,10 +26,14 @@ impl<C: Content> Core<C> {
             run: run.as_ref(),
         });
         let call = match &run {
-            Some(run) => self
-                .course
-                .called(run.ordered, run.background, run.notify, false),
-            None => self.course.called(false, false, true, true),
+            Some(run) => {
+                let named = |id: &String| self.wrote.iter().find(|(.., one)| one.id == *id);
+                let after = run.after.iter().filter_map(named).map(|(call, ..)| *call);
+                let after = after.collect();
+                self.course
+                    .called(run.ordered, run.background, run.notify, false, after)
+            }
+            None => self.course.called(false, false, true, true, Vec::new()),
         };
         let result = why.map(|content| {
             let end =

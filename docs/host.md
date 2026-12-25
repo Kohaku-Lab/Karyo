@@ -25,12 +25,15 @@ has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
 | `Cancel(call=)` | tell the tool to stop | its `ToolResult` all the same: `stopped`, or `ok` if it was quicker | no other turn begins |
 | `CommitRows(up_to)` | put the rows up to this one on disk, beside everything else | `RowsCommitted(up_to)` or `RowsNotCommitted(up_to)` | calls whose rows wait never begin |
 | `ComposeMessages(ticket, ...)`, only with `compose` | make the messages for these events | `MessagesComposed`: at least one message if there were events, and one text for each of `now_in_background` | the turn stands still |
+| `ChooseEvents(ticket, at, events)`, only with `choose` | say which of these the turn takes in: the calls of an answer are over (`calls`), the turn would end (`end`), or none runs (`idle`) | once `EventsChosen(ticket, numbers)`, also with none; a turn goes on or ends then | the turn stands still, and none opens |
 | `WrapUpTurn(ticket, ...)`, only with `wrap_up` | what belongs to the end of a turn | `TurnWrappedUp(ticket)` | no other turn begins |
-| `WaitForModel(request)`, only with `wait` | wait until the service is there again | `WaitOver(request, why)` | the turn stands still, until a person says something or it is stopped |
+| `WaitForModel(request)`, only with `wait` | wait until the service is there again | `WaitOver(request, why)` | the turn stands still, until a person says something (not with `retry_on_message=False`) or it is stopped |
 
 These only say what goes on, and nobody has to answer: `TurnBegan`, `TurnOver(how)`, `CallWaits(call, behind)`,
 `CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`. In Python all of these are in
 `karyo.creature.core`. Four of them have a namesake in `karyo.creature`, which `Kernel` gives and which has its answers on it.
+
+What each default is and how to have it otherwise stands in [choices.md](choices.md).
 
 ## What you may say at any time
 
@@ -74,7 +77,7 @@ These only say what goes on, and nobody has to answer: `TurnBegan`, `TurnOver(ho
 ## What comes too late, twice, or not at all
 
 - A number that is over is ignored: a piece of a request that was cancelled, a second `ToolResult`, a second `CallDecided`.
-- A number that never was, one id for two calls of an answer, a line that does not fit: `Misuse`. Nothing has changed by it, and
+- A number that never was, one id for two calls of an answer, a line that does not fit, a call `after` one that is not in the answer: `Misuse`. Nothing has changed by it, and
   it says what went in last. It is a fault of the host.
 - Several things in one step hold up to the one that does not fit. The error has the wants of those before it: carry them out.
 

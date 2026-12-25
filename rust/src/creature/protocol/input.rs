@@ -3,7 +3,7 @@
 use crate::creature::conversation::{Line, Piece};
 use crate::creature::vocab::{
     CallEnd, CallNo, Decision, EventKind, QuestionNo, RequestNo, RowNo, StopFor, Tag, TicketNo,
-    ToolCall, WaitEnd, When,
+    ToolCall, TurnEnd, WaitEnd, When,
 };
 
 /// One thing that happened.
@@ -54,10 +54,11 @@ pub enum Input<C> {
         request: RequestNo,
         temporary: bool,
     },
-    /// The model was not asked. `suspend`: the turn goes on in a later one.
+    /// The model was not asked, and the turn ends so: ok when there is nothing left to do,
+    /// refused, failed, or suspended when it goes on in a later one.
     ModelNotAsked {
         request: RequestNo,
-        suspend: bool,
+        how: TurnEnd,
     },
 
     // What comes of the other wants.
@@ -77,6 +78,11 @@ pub enum Input<C> {
         ticket: TicketNo,
         messages: Vec<C>,
         background_texts: Vec<C>,
+    },
+    /// The answer to a `ChooseEvents`: which events the turn takes in, in this order.
+    EventsChosen {
+        ticket: TicketNo,
+        events: Vec<u64>,
     },
     TurnWrappedUp(TicketNo),
     RowsCommitted(RowNo),
@@ -137,6 +143,7 @@ impl<C> Input<C> {
             Input::CallDecided { question, .. } => ("CallDecided", *question),
             Input::ToolResult { call, .. } => ("ToolResult", *call),
             Input::MessagesComposed { ticket, .. } => ("MessagesComposed", *ticket),
+            Input::EventsChosen { ticket, .. } => ("EventsChosen", *ticket),
             Input::TurnWrappedUp(ticket) => ("TurnWrappedUp", *ticket),
             Input::RowsCommitted(row) => ("RowsCommitted", *row),
             Input::RowsNotCommitted(row) => ("RowsNotCommitted", *row),

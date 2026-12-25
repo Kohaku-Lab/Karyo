@@ -6,7 +6,7 @@ use crate::creature::vocab::{CallEnd, CallNo};
 impl Calls {
     /// A call is over. Returns it as it was, or None when that is known already.
     pub fn end(&mut self, no: CallNo, how: CallEnd) -> Option<Call> {
-        let was = *self.get(no)?;
+        let was = self.get(no)?.clone();
         match was.stage {
             Stage::Abandoned => {
                 self.remove(no);

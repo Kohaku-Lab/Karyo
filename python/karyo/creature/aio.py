@@ -98,7 +98,11 @@ class AskModel(_Want):
         """The model is not asked and the turn ends. ``suspend``: it goes on in a later one."""
         if why is not None and self._is_open:
             _log.info("the model is not asked: %s", why)
-        self._finish(core.ModelNotAsked(self._request, suspend))
+        self._finish(core.ModelNotAsked(self._request, "suspended" if suspend else "refused"))
+
+    def skip(self):
+        """The model is not asked, for nothing is left to do: the turn ends as ``ok``."""
+        self._finish(core.ModelNotAsked(self._request, "ok"))
 
     def _finish(self, last):
         if not self._is_open:
@@ -126,14 +130,15 @@ class MayCall(_Want):
         self.extra = one.call.extra
         self._question = one.question
 
-    def run(self, name=None, args=None, *, ordered=False, background=False, notify=True):
+    def run(self, name=None, args=None, *, ordered=False, background=False, notify=True, after=()):
         """It runs, perhaps as another one. What the model wrote behind it waits for this.
 
-        ``ordered``: not beside other such calls of the answer. ``background``: the turn goes on
+        ``ordered``: not beside other such calls of the answer. ``after``: the ids of earlier calls
+        of the answer that it waits for. ``background``: the turn goes on
         without it. ``notify``: the model hears of its end then.
         """
         args = self.args if args is None else args
-        self._decide(Run(name or self.name, args, ordered, background, notify))
+        self._decide(Run(name or self.name, args, ordered, background, notify, list(after)))
 
     def refuse(self, why):
         """It does not run, and the model reads why."""
@@ -222,9 +227,9 @@ class Kernel:
     ``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to
     the disk when it takes them again.
 
-    ``options`` are those of ``Core``. With ``compose``, ``wrap_up`` or ``wait`` the wants
-    ``ComposeMessages``, ``WrapUpTurn`` and ``WaitForModel`` come too, and are answered with
-    ``step``.
+    ``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``
+    the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too,
+    and are answered with ``step``.
     """
 
     def __init__(
@@ -411,7 +416,12 @@ class Kernel:
                 self._start(self._commit(up_to), lambda task: None)
             case core.TurnOver(how=how):
                 self._give(TurnOver(how))
-            case core.ComposeMessages() | core.WrapUpTurn() | core.WaitForModel():
+            case (
+                core.ComposeMessages()
+                | core.WrapUpTurn()
+                | core.WaitForModel()
+                | core.ChooseEvents()
+            ):
                 self._give(one)
             case core.EventSettled(tag=over, how=how):
                 if isinstance(over, asyncio.Future) and not over.done():

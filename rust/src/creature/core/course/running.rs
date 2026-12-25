@@ -13,15 +13,18 @@ impl Course {
         background: bool,
         notify: bool,
         refused: bool,
+        after: Vec<CallNo>,
     ) -> CallNo {
-        let call = self.calls.add(self.request, ordered, notify, refused);
+        let call = self
+            .calls
+            .add(self.request, ordered, notify, refused, after);
         if !refused && background {
             self.goes_to_background(call, true);
             self.now_in_background.push(call);
         } else {
             self.answer.had_calls = true;
         }
-        match (refused, ordered) {
+        match (refused, self.calls.is_waiting(call)) {
             (true, _) => {}
             (false, true) => self.start_ready(self.request),
             (false, false) => self.acts.push(Act::Start(call)),
@@ -34,13 +37,13 @@ impl Course {
         self.phase = Phase::RunningCalls;
         self.answer.had_calls = true;
         (0..count)
-            .map(|_| self.calls.add(self.request, false, true, false))
+            .map(|_| self.calls.add(self.request, false, true, false, Vec::new()))
             .collect()
     }
 
     /// A call in the background from before the program began, whose end is still awaited.
     pub fn reopen_in_background(&mut self) -> CallNo {
-        let call = self.calls.add(self.request, false, true, false);
+        let call = self.calls.add(self.request, false, true, false, Vec::new());
         self.calls.move_to_background(call, true);
         call
     }
@@ -102,7 +105,7 @@ impl Course {
         {
             self.goes_to_background(call, false);
             self.now_in_background.push(call);
-            let still_blocks = self.calls.get(call).is_some_and(|call| call.ordered);
+            let still_blocks = self.calls.blocks(call);
             self.acts.push(Act::CallInBackground { call, still_blocks });
         }
     }

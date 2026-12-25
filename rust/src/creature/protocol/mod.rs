@@ -8,7 +8,7 @@ mod want;
 pub use input::Input;
 pub use resume::{HalfAnswer, OpenCall, ResumePoint, UnreadEvent};
 pub use row::{NoRecorder, Row};
-pub use want::{Notice, TurnEvent, Want};
+pub use want::{Notice, TurnEvent, WaitingEvent, Want};
 
 use crate::creature::vocab::{Content, RowNo};
 

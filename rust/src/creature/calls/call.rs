@@ -26,12 +26,14 @@ pub enum WaitedBy {
     Nobody,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Call {
     pub no: CallNo,
     /// The answer of the model that has it. Order counts within one answer.
     pub answer: u64,
     pub ordered: bool,
+    /// Calls of the same answer that go before it, whether they are ordered or not.
+    pub after: Vec<CallNo>,
     pub notify: bool,
     pub stage: Stage,
     pub waited_by: WaitedBy,

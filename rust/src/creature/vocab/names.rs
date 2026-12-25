@@ -35,6 +35,7 @@ names! {
         Ok = "ok", Stopped = "stopped", Failed = "failed", Refused = "refused", Suspended = "suspended",
         Dropped = "dropped",
     } else Failed
+    Boundary { Idle = "idle", Calls = "calls", End = "end" } else Calls
     WaitEnd { Time = "time", Person = "person", NewModel = "new_model", GaveUp = "gave_up" } else Time
 }
 
@@ -114,6 +115,17 @@ pub enum StopFor {
     NotNeeded,
 }
 
+/// Where a turn may take in what waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Boundary {
+    /// No turn runs; what is chosen opens one.
+    Idle,
+    /// The calls of an answer are over, and the model is asked next.
+    Calls,
+    /// The model has nothing left to do, and the turn ends unless something is chosen.
+    End,
+}
+
 /// What ended the wait for a service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WaitEnd {
@@ -160,12 +172,21 @@ pub struct Run<C> {
     pub background: bool,
     /// Its end is told to the model when it ran in the background.
     pub notify: bool,
+    /// The ids of earlier calls of the same answer that it waits for, `ordered` or not.
+    pub after: Vec<String>,
 }
 
 impl<C> Run<C> {
     /// It runs beside others, the turn waits for it, and the model hears of its end.
     pub fn new(name: impl Into<String>, args: C) -> Self {
-        Run { name: name.into(), args, ordered: false, background: false, notify: true }
+        Run {
+            name: name.into(),
+            args,
+            ordered: false,
+            background: false,
+            notify: true,
+            after: Vec::new(),
+        }
     }
 }
 

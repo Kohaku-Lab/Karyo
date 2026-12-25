@@ -19,6 +19,8 @@ const NAME: &str = "agent";
 /// What the host has seen of the present life of the program.
 #[derive(Default)]
 struct Seen {
+    /// The calls of each answer that were to run, in their order.
+    written: BTreeMap<RequestNo, Vec<String>>,
     alive: BTreeSet<Tag>,
     /// The ids of the calls by their numbers, as far as the kernel has given them.
     ids: BTreeMap<CallNo, String>,
@@ -56,6 +58,8 @@ struct Host {
     sent: BTreeMap<String, bool>,
     said_by: BTreeMap<Tag, (String, EventKind)>,
     closed: bool,
+    /// Everything is to come to its end.
+    closing: bool,
     log: Vec<String>,
 }
 
@@ -73,7 +77,9 @@ impl Host {
         let (compose, wrap_up) = (dice.one_in(2), dice.one_in(2));
         let refuses = dice.of(&[0, 0, 1, 5, 10]);
         let (wait, background_on_message) = (dice.one_in(2), !dice.one_in(4));
-        let options = Options { compose, wrap_up, wait, background_on_message };
+        let (choose, retry_on_message) = (dice.one_in(3), !dice.one_in(3));
+        let options =
+            Options { compose, wrap_up, wait, choose, background_on_message, retry_on_message };
         let storage = Arc::new(MemoryStorage::default());
         let (session, kernel) = opened(&storage, options);
         Host {
@@ -95,6 +101,7 @@ impl Host {
             sent: BTreeMap::new(),
             said_by: BTreeMap::new(),
             closed: false,
+            closing: false,
             log: Vec::new(),
         }
     }
@@ -203,11 +210,20 @@ impl Host {
                     if !self.running.insert(call) {
                         self.fail("a call runs twice");
                     }
+                    if label
+                        .after
+                        .iter()
+                        .any(|id| self.seen.in_the_way.contains(id))
+                    {
+                        self.fail("a call starts before one that it names");
+                    }
                     if let (true, Some((request, at))) = (label.ordered, self.seen.ordered.get(&id))
                     {
                         let before = |other: &String| {
-                            let (of, place) = self.seen.ordered[other];
-                            of == *request && place < *at
+                            let Some((of, place)) = self.seen.ordered.get(other) else {
+                                return false;
+                            };
+                            of == request && place < at
                         };
                         if self.seen.in_the_way.iter().any(before) {
                             self.fail("a call starts before the one it has to wait for");
@@ -246,6 +262,19 @@ impl Host {
                         messages,
                         background_texts: answers,
                     });
+                }
+                Want::ChooseEvents { ticket, events, .. } => {
+                    if events.is_empty() {
+                        self.fail("nothing to choose from");
+                    }
+                    let all = self.closing || self.dice.one_in(3);
+                    let mut chosen: Vec<u64> = events.iter().map(|one| one.event).collect();
+                    chosen.retain(|_| all || self.dice.one_in(2));
+                    if self.dice.one_in(4) {
+                        chosen.reverse();
+                    }
+                    self.owes
+                        .push(Input::EventsChosen { ticket, events: chosen });
                 }
                 Want::WrapUpTurn { ticket, .. } => self.owes.push(Input::TurnWrappedUp(ticket)),
                 Want::WaitForModel(request) => {
@@ -378,13 +407,23 @@ impl Host {
                     self.seen
                         .ordered
                         .insert(id.clone(), (request, self.next_id));
-                    if !background {
-                        self.seen.in_the_way.insert(id.clone());
-                    }
+                }
+                let before = self.seen.written.entry(request).or_default();
+                let after: Vec<String> = match self.dice.one_in(3) {
+                    true => before
+                        .iter()
+                        .filter(|_| self.dice.one_in(2))
+                        .cloned()
+                        .collect(),
+                    false => Vec::new(),
+                };
+                before.push(id.clone());
+                if !background {
+                    self.seen.in_the_way.insert(id.clone());
                 }
                 let (name, args) = (said.name.clone(), text("args"));
                 let notify = !self.dice.one_in(4);
-                Decision::Run(Run { name, args, ordered, background, notify })
+                Decision::Run(Run { name, args, ordered, background, notify, after })
             }
         };
         if unsure {
@@ -543,6 +582,7 @@ impl Host {
 
     /// Let everything come to its end.
     fn finish(&mut self) {
+        self.closing = true;
         if self.dice.one_in(4) {
             let stop = self.dice.one_in(2);
             self.closed = true;

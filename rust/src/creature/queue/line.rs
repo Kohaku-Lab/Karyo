@@ -156,6 +156,25 @@ impl Queue {
         self.take(&ages)
     }
 
+    /// Whether the next turn is for one event that was put before all others.
+    pub fn has_first(&self) -> bool {
+        self.line
+            .front()
+            .is_some_and(|one| one.alone || one.when == When::First)
+    }
+
+    /// Whether this event waits without opening a turn.
+    pub fn is_aside(&self, no: u64) -> bool {
+        self.aside.iter().any(|one| one.no == no)
+    }
+
+    /// Take out these events, in the order in which they are named.
+    pub fn pick(&mut self, nos: &[u64]) -> Vec<QueuedEvent> {
+        let mut found = self.remove(|one| nos.contains(&one.no));
+        found.sort_by_key(|one| nos.iter().position(|no| *no == one.no));
+        found
+    }
+
     pub(super) fn opens_own_turn(&self) -> bool {
         self.line
             .front()

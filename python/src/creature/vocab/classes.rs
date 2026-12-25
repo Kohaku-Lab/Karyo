@@ -23,6 +23,7 @@ macro_rules! classes {
 
                 #[new]
                 #[pyo3(signature = ($($sign)*))]
+                #[allow(clippy::too_many_arguments)]
                 fn new($($field: $kind),*) -> Self {
                     $name { $($field),* }
                 }
@@ -56,10 +57,12 @@ classes! {
         id: String, name: String, args: PyObject, extra: Option<PyObject>,
     } (id, name, args, extra = None);
     /// A call as it runs. `ordered`: not beside other such calls of the answer. `background`:
-    /// the turn does not wait for it. `notify`: the model hears of its end.
+    /// the turn does not wait for it. `notify`: the model hears of its end. `after`: the ids of
+    /// earlier calls of the answer that it waits for, whether they are ordered or not.
     Run {
         name: String, args: PyObject, ordered: bool, background: bool, notify: bool,
-    } (name, args, ordered = false, background = false, notify = true);
+        after: Vec<String>,
+    } (name, args, ordered = false, background = false, notify = true, after = Vec::new());
     /// Why a call does not run.
     Refuse { why: PyObject } (why);
 
@@ -113,11 +116,12 @@ impl Run {
     pub fn read(&self, py: Python<'_>) -> PyResult<vocab::Run<PyContent>> {
         let (ordered, background, notify) = (self.ordered, self.background, self.notify);
         let args = self.args.extract(py)?;
-        Ok(vocab::Run { name: self.name.clone(), args, ordered, background, notify })
+        let after = self.after.clone();
+        Ok(vocab::Run { name: self.name.clone(), args, ordered, background, notify, after })
     }
 
     pub fn of(py: Python<'_>, one: vocab::Run<PyContent>) -> PyResult<Py<Self>> {
-        let vocab::Run { name, args, ordered, background, notify } = one;
-        Py::new(py, Run { name, args: args.object(py), ordered, background, notify })
+        let vocab::Run { name, args, ordered, background, notify, after } = one;
+        Py::new(py, Run { name, args: args.object(py), ordered, background, notify, after })
     }
 }

@@ -248,8 +248,9 @@ impl Course {
         if !self.closed {
             // A wish to answer the old line once more has nothing left to answer.
             let is_wish = |one: &QueuedEvent| one.sender.is_none() && one.when == When::First;
+            let waits = |one: &QueuedEvent| !is_wish(one) && !unheard.contains(&one.no);
             self.queue
-                .put_back(unwritten.into_iter().filter(|one| !is_wish(one)).collect());
+                .put_back(unwritten.into_iter().filter(waits).collect());
         }
         self.turn.stopped = true;
         self.end(TurnEnd::Stopped);
@@ -257,6 +258,7 @@ impl Course {
 
     pub fn close(&mut self, stop: bool) {
         self.closed = true;
+        self.offered = None;
         if stop {
             for call in self
                 .calls

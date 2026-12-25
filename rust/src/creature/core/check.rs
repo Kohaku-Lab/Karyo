@@ -5,7 +5,7 @@ use std::fmt;
 use super::course::Phase;
 use super::Core;
 use crate::creature::protocol::Input;
-use crate::creature::vocab::Content;
+use crate::creature::vocab::{Content, Decision, Named, QuestionNo, TurnEnd};
 
 /// The host reported what cannot have happened. The core is as it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,21 +38,41 @@ impl<C: Content> Core<C> {
             | Input::ModelDone { request, .. }
             | Input::ModelFailed { request, .. }
             | Input::WaitOver { request, .. } => self.known_request(*request),
-            Input::ModelNotAsked { request, .. } => {
+            Input::ModelNotAsked { request, how } => {
                 self.known_request(*request)?;
+                let no_end = matches!(how, TurnEnd::Stopped | TurnEnd::Dropped);
+                refuse(no_end, &|| format!("a turn does not end as {} so", how.name()))?;
                 let begun =
                     self.course.phase() == Phase::Answering && *request == self.course.request();
                 refuse(begun, &|| format!("the answer to {request} has begun"))
             }
-            Input::ModelCalled { request, call: said, .. } => {
+            Input::ModelCalled { request, call: said, decision } => {
                 self.known_request(*request)?;
                 let twice = self.course.is_current(*request)
                     && (self.asking.has_call(&said.id)
                         || self.wrote.iter().any(|(.., other)| other.id == said.id));
-                refuse(twice, &|| format!("the answer has a call {:?} already", said.id))
+                refuse(twice, &|| format!("the answer has a call {:?} already", said.id))?;
+                match decision {
+                    Some(decision) if self.course.is_current(*request) => {
+                        self.check_after(decision, None)
+                    }
+                    _ => Ok(()),
+                }
             }
-            Input::CallDecided { question, .. } => {
-                known(*question <= self.asking.last, "question about a call", *question)
+            Input::CallDecided { question, decision } => {
+                known(*question <= self.asking.last, "question about a call", *question)?;
+                match self.asking.waits(*question) {
+                    true => self.check_after(decision, Some(*question)),
+                    false => Ok(()),
+                }
+            }
+            Input::EventsChosen { ticket, events } => {
+                self.known_ticket(*ticket)?;
+                let last = self.course.last_event();
+                match events.iter().find(|event| **event > last) {
+                    Some(event) => known(false, "event", *event),
+                    None => Ok(()),
+                }
             }
             Input::ToolResult { call, .. } => {
                 self.known_call(*call)?;
@@ -86,6 +106,25 @@ impl<C: Content> Core<C> {
                     .map_err(|why| why.to_string())
             }
             _ => Ok(()),
+        }
+    }
+
+    /// The calls that a call waits for stand before it in the same answer.
+    fn check_after(
+        &self,
+        decision: &Decision<C>,
+        question: Option<QuestionNo>,
+    ) -> Result<(), String> {
+        let Decision::Run(run) = decision else {
+            return Ok(());
+        };
+        let is_there = |id: &String| {
+            self.wrote.iter().any(|(.., one)| one.id == *id)
+                || self.asking.calls_before(question).any(|one| one == id)
+        };
+        match run.after.iter().find(|id| !is_there(id)) {
+            Some(id) => Err(format!("the answer has no call {id:?} before this one")),
+            None => Ok(()),
         }
     }
 

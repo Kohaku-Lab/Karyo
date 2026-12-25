@@ -1,7 +1,8 @@
 //! What comes out.
 
 use crate::creature::vocab::{
-    CallEnd, CallNo, QuestionNo, RequestNo, RowNo, Run, Tag, TicketNo, ToolCall, TurnEnd, Work,
+    Boundary, CallEnd, CallNo, EventKind, QuestionNo, RequestNo, RowNo, Run, Tag, TicketNo,
+    ToolCall, TurnEnd, When, Work,
 };
 
 /// One thing that the kernel wants done. The list of a step is carried out in its order.
@@ -37,6 +38,12 @@ pub enum Want<C> {
         cut_requests: Vec<C>,
         busy: bool,
     },
+    /// Which of these are taken in here? What is not chosen waits on.
+    ChooseEvents {
+        ticket: TicketNo,
+        at: Boundary,
+        events: Vec<WaitingEvent<C>>,
+    },
     /// Everything up to this row is to be on disk.
     CommitRows(RowNo),
     /// The turn is about to end. `background`: calls in the background whose end the model
@@ -64,6 +71,16 @@ pub struct TurnEvent<C> {
     /// Who sent it, or the name of the call.
     pub sender: String,
     pub content: C,
+}
+
+/// An event that no turn has taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingEvent<C> {
+    /// Its number, for `EventsChosen`.
+    pub event: u64,
+    pub kind: EventKind,
+    pub when: When,
+    pub what: TurnEvent<C>,
 }
 
 /// What may be shown. Nobody has to answer it.

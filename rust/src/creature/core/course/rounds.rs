@@ -13,13 +13,12 @@ impl Course {
         }
     }
 
-    pub fn not_asked(&mut self, request: RequestNo, suspend: bool) {
+    pub fn not_asked(&mut self, request: RequestNo, how: TurnEnd) {
         if self.phase == Phase::Asked && request == self.request {
-            self.go(Then::End(if suspend {
-                TurnEnd::Suspended
-            } else {
-                TurnEnd::Refused
-            }));
+            if how == TurnEnd::Ok {
+                self.has_answered();
+            }
+            self.go(Then::End(how));
         }
     }
 
@@ -72,7 +71,7 @@ impl Course {
 
     /// Go on once the turn waits for no call any more.
     pub(super) fn after_calls(&mut self) {
-        if self.background_on_message && self.queue.has_words_of_person() {
+        if self.options.background_on_message && self.queue.has_words_of_person() {
             self.move_all();
         }
         if self.calls.blocks_turn() {
@@ -82,18 +81,27 @@ impl Course {
         let answer = &self.answer;
         let asks_again = answer.had_calls || answer.ask_again || answer.woken.is_some();
         if !asks_again {
-            if self.turn.answered == 0 && !self.turn.owed.is_empty() {
-                self.acts.push(Act::Cut);
-            }
-            self.turn.answered = self.turn.events.len();
+            self.has_answered();
         }
-        if !self.claim_more(!asks_again, false) {
+        let joins = match self.options.choose {
+            true => self.offer_more(asks_again),
+            false => self.claim_more(!asks_again, false),
+        };
+        if !joins {
             self.go(if asks_again {
                 Then::Ask
             } else {
                 Then::End(TurnEnd::Ok)
             });
         }
+    }
+
+    /// Nobody waits for an answer to what the turn has taken in any more.
+    fn has_answered(&mut self) {
+        if self.turn.answered == 0 && !self.turn.owed.is_empty() {
+            self.acts.push(Act::Cut);
+        }
+        self.turn.answered = self.turn.events.len();
     }
 
     /// Give the conversation the answers that are there, in the order of the calls.
@@ -119,6 +127,7 @@ impl Course {
             return;
         }
         self.phase = Phase::Idle;
+        self.is_news = true;
         self.acts.push(Act::TurnOver(how));
         let turn = std::mem::take(&mut self.turn);
         for one in &turn.events {

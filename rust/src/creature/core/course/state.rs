@@ -1,5 +1,6 @@
 //! What is known of the running turn.
 
+use super::super::step::Options;
 use super::Act;
 use crate::creature::calls::Calls;
 use crate::creature::queue::{JoinLimits, Queue, QueuedEvent};
@@ -21,6 +22,10 @@ pub enum Phase {
     Composing {
         opening: bool,
         then: Then,
+    },
+    /// The word which events the turn takes. `asks_again`: the model is asked in any case.
+    Choosing {
+        asks_again: bool,
     },
     /// The first piece of the answer, or the word that the model is not asked.
     Asked,
@@ -74,7 +79,11 @@ pub struct Answer {
 
 #[derive(Clone, Debug)]
 pub struct Course {
-    pub(super) background_on_message: bool,
+    pub(super) options: Options,
+    /// The host was asked with this ticket what the next turn opens with.
+    pub(super) offered: Option<TicketNo>,
+    /// Whether there may be something to open a turn with that the host was not asked about.
+    pub(super) is_news: bool,
     pub(super) phase: Phase,
     pub(super) turn: Turn,
     pub(super) answer: Answer,
@@ -100,9 +109,11 @@ pub struct Course {
 }
 
 impl Course {
-    pub fn new(background_on_message: bool) -> Self {
+    pub fn new(options: Options) -> Self {
         Course {
-            background_on_message,
+            options,
+            offered: None,
+            is_news: true,
             phase: Phase::Idle,
             turn: Turn::default(),
             answer: Answer::default(),
@@ -143,6 +154,15 @@ impl Course {
         &self.calls
     }
 
+    /// Whether a turn runs, or the host chooses what one opens with.
+    pub fn in_turn(&self) -> bool {
+        self.phase != Phase::Idle || self.offered.is_some()
+    }
+
+    pub fn last_event(&self) -> u64 {
+        self.last_event
+    }
+
     pub fn is_closed(&self) -> bool {
         self.closed
     }
@@ -163,6 +183,7 @@ impl Course {
 
     pub fn wake_for(&mut self, events: &[u64]) {
         self.queue.wake_for(events);
+        self.is_news = true;
     }
 
     pub fn dont_wake_for(&mut self, events: &[u64]) {
@@ -178,6 +199,7 @@ impl Course {
 
     pub fn release(&mut self) {
         (self.holds_all, self.holds_new) = (false, None);
+        self.is_news = true;
     }
 
     pub fn pause(&mut self, paused: bool) {
@@ -185,6 +207,7 @@ impl Course {
     }
 
     pub(super) fn new_event(&mut self) -> u64 {
+        self.is_news = true;
         self.last_event += 1;
         self.last_event
     }

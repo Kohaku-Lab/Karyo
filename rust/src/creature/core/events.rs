@@ -5,8 +5,11 @@ use std::sync::Arc;
 use super::step::Source;
 use super::Core;
 use crate::creature::conversation::{Message, Role};
-use crate::creature::protocol::{Notice, Row, TurnEvent, Want};
-use crate::creature::vocab::{Content, EventKind, RowNo, StopFor, Tag, TicketNo, TurnEnd, When};
+use crate::creature::protocol::{Notice, Row, TurnEvent, WaitingEvent, Want};
+use crate::creature::queue::QueuedEvent;
+use crate::creature::vocab::{
+    Boundary, Content, EventKind, RowNo, StopFor, Tag, TicketNo, TurnEnd, When,
+};
 
 impl<C: Content> Core<C> {
     /// The numbers of the events that these tags name.
@@ -69,6 +72,19 @@ impl<C: Content> Core<C> {
                 ask_again: Vec::new(),
             },
         );
+    }
+
+    /// Ask the host which of these the turn takes.
+    pub(super) fn offer(&mut self, ticket: TicketNo, at: Boundary, waiting: Vec<QueuedEvent>) {
+        let offered = |one: QueuedEvent| {
+            let source = self.events.get(&one.no)?;
+            let (tag, call, how) = (source.tag, source.call, source.how);
+            let (sender, content) = (source.sender.clone(), source.content.clone()?);
+            let what = TurnEvent { tag, call, how, sender, content };
+            Some(WaitingEvent { event: one.no, kind: one.kind, when: one.when, what })
+        };
+        let events = waiting.into_iter().filter_map(offered).collect();
+        self.wants.push(Want::ChooseEvents { ticket, at, events });
     }
 
     /// The turn takes these events, and these calls go on in the background.

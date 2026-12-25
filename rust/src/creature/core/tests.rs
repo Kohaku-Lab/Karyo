@@ -5,13 +5,19 @@ use crate::creature::conversation::{Block, Message, Piece, Role};
 use crate::creature::protocol::{Input, NoRecorder, Notice, ResumePoint, Want};
 use crate::creature::vocab::testing::{text, Text};
 use crate::creature::vocab::{
-    CallEnd, Decision, EventKind, Run, StopFor, ToolCall, TurnEnd, WaitEnd, When, Work,
+    CallEnd, Decision, EventKind, Named, Run, StopFor, ToolCall, TurnEnd, WaitEnd, When, Work,
 };
 
 use Input::*;
 
-const ALL: Options =
-    Options { compose: true, wrap_up: true, wait: true, background_on_message: true };
+const ALL: Options = Options {
+    compose: true,
+    wrap_up: true,
+    wait: true,
+    choose: false,
+    background_on_message: true,
+    retry_on_message: true,
+};
 
 struct Turn(Core<Text>);
 
@@ -41,6 +47,10 @@ fn short(want: Want<Text>) -> String {
             let events: Vec<_> = events.into_iter().map(|one| one.content.0).collect();
             let cut: Vec<_> = cut.into_iter().map(|one| one.0).collect();
             format!("write {events:?} moved {moved:?} cut {cut:?}")
+        }
+        Want::ChooseEvents { at, events, .. } => {
+            let events: Vec<_> = events.iter().map(|one| one.event).collect();
+            format!("choose {} {events:?}", at.name())
         }
         Want::CommitRows(row) => format!("commit {row}"),
         Want::WrapUpTurn { how, background: owes, .. } => format!("finish {how:?} owes {owes:?}"),
@@ -112,7 +122,14 @@ fn said(request: u64, words: &str) -> Input<Text> {
 fn wrote(request: u64, id: &str, how: &str) -> Input<Text> {
     let said = ToolCall::new(id, "tool", text(""));
     let (ordered, background) = (how.contains("ordered"), how.contains("background"));
-    let run = Run { name: "tool".into(), args: text(""), ordered, background, notify: true };
+    let run = Run {
+        name: "tool".into(),
+        args: text(""),
+        ordered,
+        background,
+        notify: true,
+        after: vec![],
+    };
     ModelCalled { request, call: said, decision: Some(Decision::Run(run)) }
 }
 
@@ -390,13 +407,29 @@ fn a_broken_answer_goes_on_where_it_broke() {
 }
 
 #[test]
-fn a_model_that_is_not_asked_ends_the_turn() {
-    for (held, how) in [(false, TurnEnd::Refused), (true, TurnEnd::Suspended)] {
+fn a_model_that_is_not_asked_ends_the_turn_as_the_host_says() {
+    for how in [
+        TurnEnd::Ok,
+        TurnEnd::Refused,
+        TurnEnd::Failed,
+        TurnEnd::Suspended,
+    ] {
         let mut turn = turn(Options::default());
         let (over, event) = (format!("over {how:?}"), format!("event 1 {how:?}"));
         turn.step([says(1)], &["began", "ask 1 heard"])
-            .step([ModelNotAsked { request: 1, suspend: held }], &[&over, &event]);
+            .step([ModelNotAsked { request: 1, how }], &[&over, &event]);
     }
+}
+
+#[test]
+fn a_host_that_says_so_waits_on_when_a_person_speaks() {
+    let options = Options { wait: true, retry_on_message: false, ..Options::default() };
+    let mut turn = turn(options);
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([ModelFailed { request: 1, temporary: true }], &["wait 1"])
+        .step([says(2)], &[])
+        .step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2 heard"]);
+    turn.reads(&["user: event 1", "user: event 2"]);
 }
 
 #[test]
@@ -516,7 +549,8 @@ fn what_cannot_have_happened_changes_nothing() {
         result(2),
         result(3),
         wrote(1, "a", ""),
-        ModelNotAsked { request: 1, suspend: false },
+        ModelNotAsked { request: 1, how: TurnEnd::Refused },
+        ModelNotAsked { request: 1, how: TurnEnd::Dropped },
         TurnWrappedUp(9),
     ];
     for one in faults {
@@ -591,4 +625,98 @@ fn what_was_cut_off_is_named_by_the_next_message_that_is_written() {
         )
         .step([whole(3)], &["over Ok", "event 2 Ok"])
         .step([says(4)], &["write [\"event 4\"] moved [] cut [\"event 3\"]"]);
+}
+
+fn chosen(ticket: u64, events: &[u64]) -> Input<Text> {
+    EventsChosen { ticket, events: events.to_vec() }
+}
+
+#[test]
+fn the_host_chooses_what_a_turn_takes_and_when() {
+    let mut turn =
+        turn(Options { choose: true, background_on_message: false, ..Options::default() });
+    turn.step([says(1), says(2)], &["choose idle [1, 2]"])
+        // What comes meanwhile is not among them, and nothing opens without the host.
+        .step([says(3)], &[])
+        .step([chosen(1, &[])], &["choose idle [1, 2, 3]"])
+        .step([chosen(2, &[2])], &["began", "ask 1 heard"]);
+    turn.step([wrote(1, "a", "")], &["call 1"])
+        .step([whole(1), result(1)], &["choose calls [1, 3]"])
+        // Too late, and twice.
+        .step([chosen(2, &[1])], &[])
+        .step([chosen(4, &[3, 1])], &["ask 2 heard"])
+        .step([chosen(4, &[1])], &[]);
+    // At the end of a turn nothing is offered that was to wake nobody.
+    turn.step(
+        [comes(4, When::NoWake), comes(5, When::OwnTurn), whole(2)],
+        &["choose end [4, 5]"],
+    );
+    turn.step([DropEvent { tag: 5, stop_turn: false }], &["event 5 Dropped"])
+        .step([chosen(6, &[5])], &["over Ok", "event 2 Ok", "event 3 Ok", "event 1 Ok"]);
+    turn.reads(&[
+        "user: event 2",
+        "model: +a",
+        "tool: result 1 for a",
+        "user: event 3",
+        "user: event 1",
+    ]);
+}
+
+#[test]
+fn a_choice_that_is_owed_holds_up_no_stop_no_edit_and_no_end() {
+    let options = Options { choose: true, ..Options::default() };
+    let mut one = turn(options);
+    one.step([says(1)], &["choose idle [1]"])
+        .step([comes(2, When::First)], &["began", "ask 1 heard"]);
+    one.step([said(1, "yes"), whole(1)], &["choose end [1]"])
+        .step(
+            [StopTurn(StopFor::Nothing)],
+            &["over Stopped", "event 2 Stopped", "choose idle [1]"],
+        )
+        .step([PauseTurns, chosen(5, &[1])], &[])
+        .step([ResumeTurns], &["choose idle [1]"]);
+    assert!(one.0.in_turn());
+    one.step([Close { stop: true }], &["event 1 Dropped"]);
+    assert!(!one.0.in_turn());
+}
+
+#[test]
+fn a_call_names_those_it_waits_for() {
+    let behind = |id: &str, after: &[&str]| {
+        let after = after.iter().map(|id| id.to_string()).collect();
+        let run = Run { after, ..Run::new("tool", text("")) };
+        ModelCalled {
+            request: 1,
+            call: ToolCall::new(id, "tool", text("")),
+            decision: Some(Decision::Run(run)),
+        }
+    };
+    let mut turn = turn(Options { background_on_message: false, ..Options::default() });
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([wrote(1, "a", ""), wrote(1, "b", "")], &["call 1", "call 2"]);
+    turn.step([behind("c", &["a", "b"])], &["3 behind 1"])
+        .step([behind("d", &["c"])], &["4 behind 3"]);
+    assert!(turn.0.step(behind("e", &["d", "x"])).is_err(), "there is no such call");
+    turn.step([whole(1), result(1)], &["3 behind 2"])
+        .step([result(2)], &["call 3"])
+        .step([result(3)], &["call 4"])
+        .step([result(4)], &["ask 2"]);
+}
+
+#[test]
+fn an_edit_while_the_end_of_a_left_call_is_written_down_opens_no_turn_for_it() {
+    let mut turn = turn(Options { compose: true, ..Options::default() });
+    turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
+        .step([wrote_down(1, &["event 1"])], &["began", "ask 1 heard"]);
+    turn.step([wrote(1, "a", "background")], &["call 1"])
+        .step([whole(1)], &["write [] moved [1] cut []"]);
+    let moved =
+        MessagesComposed { ticket: 2, messages: vec![], background_texts: vec![text("goes on")] };
+    turn.step([moved], &["over Ok", "event 1 Ok"])
+        .step([result(1)], &["write [\"result 1\"] moved [] cut []"]);
+    let from = turn.0.line().clone();
+    let pieces = vec![Piece::Old { from: 0, to: Some(1) }];
+    turn.step([SwitchLine { from, pieces, any_origin: false }], &["over Stopped", "line"]);
+    turn.step([wrote_down(3, &["result 1"])], &[]);
+    assert!(!turn.0.in_turn());
 }

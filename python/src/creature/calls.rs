@@ -18,12 +18,20 @@ impl PyCalls {
     }
 
     /// Returns the number of the call. One that is refused has ended with that.
-    #[pyo3(signature = (answer = 0, *, ordered = false, notify = true, refused = false))]
-    fn add(&mut self, answer: u64, ordered: bool, notify: bool, refused: bool) -> u64 {
-        self.0.add(answer, ordered, notify, refused)
+    /// `after`: earlier calls of this answer that it waits for, whether they are ordered or not.
+    #[pyo3(signature = (answer = 0, *, ordered = false, notify = true, refused = false, after = Vec::new()))]
+    fn add(
+        &mut self,
+        answer: u64,
+        ordered: bool,
+        notify: bool,
+        refused: bool,
+        after: Vec<u64>,
+    ) -> u64 {
+        self.0.add(answer, ordered, notify, refused, after)
     }
 
-    /// The ordered calls of an answer that run from now on, and pairs of those that wait and
+    /// The calls of an answer that waited and run from now on, and pairs of those that wait and
     /// what they wait for, as far as that is new.
     #[pyo3(signature = (answer = 0))]
     fn start_ready(&mut self, answer: u64) -> (Vec<u64>, Vec<(u64, u64)>) {

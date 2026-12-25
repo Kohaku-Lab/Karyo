@@ -98,7 +98,7 @@ fn called<C: Content>(to: &mut Packer<'_>, one: &ToolCall<C>) {
 }
 
 fn packed_run<C: Content>(to: &mut Packer<'_>, one: &Run<C>) {
-    to.map(5);
+    to.map(5 + !one.after.is_empty() as usize);
     to.str("name");
     to.str(&one.name);
     to.str("args");
@@ -110,6 +110,11 @@ fn packed_run<C: Content>(to: &mut Packer<'_>, one: &Run<C>) {
     ] {
         to.str(name);
         to.bool(value);
+    }
+    if !one.after.is_empty() {
+        to.str("after");
+        to.list(one.after.len());
+        one.after.iter().for_each(|id| to.str(id));
     }
 }
 

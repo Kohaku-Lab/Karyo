@@ -19,9 +19,17 @@ pub struct Calls {
 
 impl Calls {
     /// A call that the model wrote in `answer`. One that is refused has ended with that.
-    pub fn add(&mut self, answer: u64, ordered: bool, notify: bool, refused: bool) -> CallNo {
+    /// `after`: earlier calls of this answer that it waits for.
+    pub fn add(
+        &mut self,
+        answer: u64,
+        ordered: bool,
+        notify: bool,
+        refused: bool,
+        after: Vec<CallNo>,
+    ) -> CallNo {
         self.last += 1;
-        let stage = match (refused, ordered) {
+        let stage = match (refused, ordered || !after.is_empty()) {
             (true, _) => Stage::Ended(CallEnd::Refused),
             // Whose turn it is, `start_ready` says.
             (false, true) => Stage::Waiting(self.last),
@@ -32,6 +40,7 @@ impl Calls {
             no,
             answer,
             ordered,
+            after,
             notify,
             stage,
             waited_by: WaitedBy::Turn,
@@ -47,12 +56,12 @@ impl Calls {
             |call: &&Call| call.waited_by == WaitedBy::Nobody && call.ordered && !call.passed;
         let mut first = self.all.iter().rfind(in_the_way).map(|call| call.no);
         let mut turned = Vec::new();
-        let of_it = |call: &&mut Call| {
-            call.ordered && call.answer == answer && call.waited_by != WaitedBy::Nobody
-        };
+        let open: Vec<CallNo> = self.select(|call| !call.passed);
+        let of_it = |call: &&mut Call| call.answer == answer && call.waited_by != WaitedBy::Nobody;
         for call in self.all.iter_mut().filter(of_it) {
             if let Stage::Waiting(behind) = call.stage {
-                match first {
+                let named = || call.after.iter().copied().find(|no| open.contains(no));
+                match first.filter(|_| call.ordered).or_else(named) {
                     None => {
                         call.stage = Stage::Running;
                         turned.push(Started::Runs(call.no));
@@ -64,7 +73,7 @@ impl Calls {
                     Some(_) => {}
                 }
             }
-            if !call.passed && first.is_none() {
+            if call.ordered && !call.passed && first.is_none() {
                 first = Some(call.no);
             }
         }
@@ -84,6 +93,14 @@ impl Calls {
         if let Some(call) = self.get_mut(no) {
             call.passed = true;
         }
+    }
+
+    /// Whether other calls have to wait for this one until it is over.
+    pub fn blocks(&self, no: CallNo) -> bool {
+        let waits =
+            |call: &Call| matches!(call.stage, Stage::Waiting(_)) && call.after.contains(&no);
+        self.get(no)
+            .is_some_and(|call| !call.passed && (call.ordered || self.all.iter().any(waits)))
     }
 
     pub fn get(&self, no: CallNo) -> Option<&Call> {

@@ -30,8 +30,9 @@ classes! {
     } (request, instead = None, ask_again = false);
     /// The request failed. `temporary`: waiting may help.
     ModelFailed { request: u64, temporary: bool } (request, temporary = false);
-    /// `suspend`: the turn goes on in a later one.
-    ModelNotAsked { request: u64, suspend: bool } (request, suspend = false);
+    /// The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when
+    /// it goes on in a later one.
+    ModelNotAsked { request: u64, how: String } (request, how = "refused".into());
     /// `how`: ok, error, stopped or ignored_stop.
     ToolResult {
         call: u64, content: PyObject, how: String,
@@ -41,6 +42,8 @@ classes! {
     MessagesComposed {
         ticket: u64, messages: Vec<PyObject>, background_texts: Vec<PyObject>,
     } (ticket, messages, background_texts = Vec::new());
+    /// The answer to a `ChooseEvents`: the numbers of the events that are taken in, in this order.
+    EventsChosen { ticket: u64, events: Vec<u64> } (ticket, events = Vec::new());
     TurnWrappedUp { ticket: u64 } (ticket);
     RowsCommitted { up_to: u64 } (up_to);
     /// The disk refused, and `why`. Calls wait until `CommitAgain` or `SkipCommit`.
@@ -90,6 +93,12 @@ classes! {
         ticket: u64, events: Vec<Py<TurnEvent>>, now_in_background: Vec<u64>,
         cut_requests: Vec<PyObject>, busy: bool,
     } (ticket, events, now_in_background, cut_requests, busy);
+    /// Which of these are taken in here? What is not chosen waits on. `at`: idle, when no turn
+    /// runs; calls, when those of an answer are over and the model is asked next; end, when the
+    /// turn would end.
+    ChooseEvents {
+        ticket: u64, at: String, events: Vec<Py<WaitingEvent>>,
+    } (ticket, at, events);
     /// Have the rows up to this one written.
     CommitRows { up_to: u64 } (up_to);
     /// The turn is about to end. `background`: calls in the background that have not ended.
@@ -107,6 +116,13 @@ classes! {
     EventSettled { tag: Option<PyObject>, how: String } (tag, how);
     /// Another line is in use.
     LineSwitched { line: u64 } (line);
+
+    /// An event that no turn has taken. `event`: its number, for `EventsChosen`. `when`: shared,
+    /// own_turn or no_wake.
+    WaitingEvent {
+        event: u64, content: PyObject, sender: String, tag: Option<PyObject>, call: Option<u64>,
+        how: Option<String>, kind: String, when: String,
+    } (event, content, sender, tag, call, how, kind, when);
 
     /// An event as a turn takes it. `call` and `how`: the end of a call, whose name is `sender`.
     TurnEvent {

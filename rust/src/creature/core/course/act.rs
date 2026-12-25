@@ -1,6 +1,7 @@
 //! What a decision leads to.
 
-use crate::creature::vocab::{CallEnd, CallNo, RequestNo, TicketNo, TurnEnd, Work};
+use crate::creature::queue::QueuedEvent;
+use crate::creature::vocab::{Boundary, CallEnd, CallNo, RequestNo, TicketNo, TurnEnd, Work};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -11,6 +12,12 @@ pub enum Act {
         now_in_background: Vec<CallNo>,
         cut_requests: Vec<u64>,
         busy: bool,
+    },
+    /// Which of these does it take?
+    Choose {
+        ticket: TicketNo,
+        at: Boundary,
+        events: Vec<QueuedEvent>,
     },
     TurnBegan,
     AskModel {

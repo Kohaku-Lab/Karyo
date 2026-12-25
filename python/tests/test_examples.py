@@ -57,6 +57,27 @@ SAID = {
         "ToolCall(id='a'",
         "right now.",
     ],
+    "in_the_way_of_pi": [
+        "look at the moss\nseen: the fern",
+        "seen: the soil\ndig\ndug\nthe end: ok",
+        "user      The moss before the fern!\n   assistant The moss first.",
+        "user      And be quick.\n   assistant Then the fern.",
+        "user      Also sum it up.\n   assistant In short: two dry plants.",
+        "tool      Written down.",
+    ],
+    "in_the_way_of_claude_code": [
+        "begins: read fern\nbegins: grep moss",
+        "begins: edit fern\nends: edit fern\nbegins: read fern",
+        "the turn: ok\nthe command: ok\nends: bash tests",
+        "tool      read: done\n   user      Mind the roots.",
+        "told later]\n   user      How far are you?",
+        "user      /review\n   assistant Reviewed.",
+    ],
+    "in_the_way_of_agy": [
+        "user      A small one!\n   assistant It is built, and small.",
+        "user      Then plant flowers.\n   assistant Now the flowers.",
+        "user      [subagent has ended] subagent: done",
+    ],
 }
 
 

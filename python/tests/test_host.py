@@ -9,10 +9,13 @@ from karyo.creature.core import (
     AskModel,
     CallDecided,
     CallTool,
+    CallWaits,
     Cancel,
+    ChooseEvents,
     ComposeMessages,
     Core,
     Event,
+    EventsChosen,
     MayCall,
     MessagesComposed,
     Misuse,
@@ -26,6 +29,7 @@ from karyo.creature.core import (
     ToolCall,
     ToolResult,
     TurnBegan,
+    TurnOver,
     TurnWrappedUp,
     WaitForModel,
     WrapUpTurn,
@@ -42,7 +46,7 @@ def kinds(wants):
 class Words(unittest.TestCase):
     def test_every_name_in_the_docs_is_there(self):
         root = Path(__file__).parents[2]
-        for page in ("docs/host.md", "README.md"):
+        for page in ("docs/host.md", "docs/choices.md", "README.md"):
             text = (root / page).read_text("utf-8")
             names = set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text)) - {"KohakuVault"}
             missing = {
@@ -124,6 +128,30 @@ class Host(unittest.TestCase):
         self.assertIsInstance(finish, WrapUpTurn)
         self.assertEqual(machine.step(Event("And now?")), [])
         self.assertIn(ComposeMessages, kinds(machine.step(TurnWrappedUp(finish.ticket))))
+
+    def test_a_turn_takes_what_the_host_chooses(self):
+        machine = Core(choose=True)
+        asked = machine.step(Event("Look.", tag="first"), Event("Go.", "timer", kind="other"))[0]
+        self.assertIsInstance(asked, ChooseEvents)
+        first, second = asked.events
+        self.assertEqual((asked.at, first.tag, first.content), ("idle", "first", "Look."))
+        self.assertEqual((second.sender, second.kind, second.when), ("timer", "other", "shared"))
+        with self.assertRaises(Misuse):
+            machine.step(EventsChosen(asked.ticket, [second.event + 1]))
+        begun = machine.step(EventsChosen(asked.ticket, [second.event]))
+        self.assertEqual(kinds(begun), [TurnBegan, AskModel])
+        end = machine.step(ModelDone(1))[0]
+        self.assertEqual((end.at, [one.tag for one in end.events]), ("end", ["first"]))
+        self.assertIn(TurnOver, kinds(machine.step(EventsChosen(end.ticket))))
+
+    def test_a_call_waits_for_those_that_it_names(self):
+        other = ToolCall("b", "look", {})
+        with self.assertRaises(Misuse):
+            self.machine.step(ModelCalled(1, LOOK, Run("look", {}, after=["b"])))
+        self.machine.step(ModelCalled(1, LOOK, RUNS))
+        wants = self.machine.step(ModelCalled(1, other, Run("look", {}, after=["a"])))
+        self.assertEqual(kinds(wants), [CallWaits])
+        self.assertEqual(kinds(self.machine.step(ToolResult(1, "green"))), [CallTool])
 
 
 if __name__ == "__main__":

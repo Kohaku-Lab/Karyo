@@ -7,8 +7,8 @@ pub(crate) mod testing;
 
 pub(crate) use names::names;
 pub use names::{
-    CallEnd, CallNo, Decision, EventKind, Named, QuestionNo, RequestNo, RowNo, Run, StopFor, Tag,
-    TicketNo, ToolCall, TurnEnd, WaitEnd, When, Work,
+    Boundary, CallEnd, CallNo, Decision, EventKind, Named, QuestionNo, RequestNo, RowNo, Run,
+    StopFor, Tag, TicketNo, ToolCall, TurnEnd, WaitEnd, When, Work,
 };
 pub use pack::{Packer, Reader, Value};
 

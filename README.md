@@ -52,5 +52,6 @@ words, and says what whoever drives it has to do, also in another language.
 
 ## More
 
-`python/examples/` has eight small programs that run without a key. [docs/building.md](docs/building.md) says how to build and test.
+`python/examples/` has eight small programs that run without a key, and three that work in the way of pi, Claude Code and agy.
+[docs/choices.md](docs/choices.md) says what Karyo decides by itself and how to choose otherwise. [docs/building.md](docs/building.md) says how to build and test.
 A program that has another SQLite in the same process must not open the file of a `VaultStorage` with it too.

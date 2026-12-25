@@ -14,7 +14,7 @@ use super::session::{PyResumePoint, PySession, PyWriter};
 use super::vocab::{small, PyContent, Run as PyRun, ToolCall as PyToolCall};
 use karyo::creature::core::{Core, Misuse as Fault, Options, Texts};
 use karyo::creature::protocol::{
-    Input, NoRecorder, Notice, Recorder, ResumePoint, TurnEvent, Want,
+    Input, NoRecorder, Notice, Recorder, ResumePoint, TurnEvent, WaitingEvent, Want,
 };
 use karyo::creature::vocab::{Decision, Named, StopFor, Work};
 
@@ -66,8 +66,8 @@ impl Tags {
 
 /// The core of one agent. What happened goes in, what it wants done comes out, in order.
 ///
-/// `compose`, `wrap_up`, `wait`: whether the host carries out `ComposeMessages`, `WrapUpTurn` and
-/// `WaitForModel`. Without `compose` an event is said as it is, with its sender in front unless that is `user`.
+/// `compose`, `wrap_up`, `wait`, `choose`: whether the host carries out `ComposeMessages`,
+/// `WrapUpTurn`, `WaitForModel` and `ChooseEvents`. Without `compose` an event is said as it is, with its sender in front unless that is `user`.
 #[pyclass(name = "Core", module = "karyo.creature.core")]
 pub(crate) struct PyCore {
     inner: Core<PyContent>,
@@ -81,8 +81,8 @@ pub(crate) struct PyCore {
 impl PyCore {
     #[new]
     #[pyo3(signature = (
-        resume = None, writer = None, *, compose = false, wrap_up = false, wait = false,
-        background_on_message = true, background_text = None, stopped_text = None,
+        resume = None, writer = None, *, compose = false, wrap_up = false, wait = false, choose = false,
+        background_on_message = true, retry_on_message = true, background_text = None, stopped_text = None,
         lost_text = None,
     ))]
     #[allow(clippy::too_many_arguments)]
@@ -93,7 +93,9 @@ impl PyCore {
         compose: bool,
         wrap_up: bool,
         wait: bool,
+        choose: bool,
         background_on_message: bool,
+        retry_on_message: bool,
         background_text: Option<PyContent>,
         stopped_text: Option<PyContent>,
         lost_text: Option<PyContent>,
@@ -125,7 +127,14 @@ impl PyCore {
             None => Box::new(NoRecorder),
         };
         // The words of the events are always made out here.
-        let options = Options { compose: true, wrap_up, wait, background_on_message };
+        let options = Options {
+            compose: true,
+            wrap_up,
+            wait,
+            choose,
+            background_on_message,
+            retry_on_message,
+        };
         Ok(PyCore {
             inner: Core::new(from, to, texts, options),
             tags,
@@ -276,12 +285,13 @@ impl PyCore {
                 Input::ModelDone { request: one.request, instead, ask_again: one.ask_again }
             },
             ModelFailed => Input::ModelFailed { request: one.request, temporary: one.temporary },
-            ModelNotAsked => Input::ModelNotAsked { request: one.request, suspend: one.suspend },
+            ModelNotAsked => Input::ModelNotAsked { request: one.request, how: small("end of a turn", &one.how)? },
             MessagesComposed => Input::MessagesComposed {
                 ticket: one.ticket,
                 messages: contents(&one.messages)?,
                 background_texts: contents(&one.background_texts)?,
             },
+            EventsChosen => Input::EventsChosen { ticket: one.ticket, events: one.events.clone() },
             TurnWrappedUp => Input::TurnWrappedUp(one.ticket),
             WaitOver => Input::WaitOver { request: one.request, why: small("end of a wait", &one.why)? },
             StopTurn => Input::StopTurn(match (&one.for_event, one.for_waiting, one.not_needed) {
@@ -376,6 +386,30 @@ impl PyCore {
                 let events = events.into_iter().map(heard).collect::<PyResult<_>>()?;
                 let cut_requests = cut_requests.iter().map(|one| one.object(py)).collect();
                 object!(ComposeMessages { ticket, events, now_in_background, cut_requests, busy })
+            }
+            Want::ChooseEvents { ticket, at, events } => {
+                let waiting = |one: WaitingEvent<PyContent>| {
+                    let WaitingEvent { event, kind, when, what } = one;
+                    let (tag, content) = (self.tags.name(py, what.tag), what.content.object(py));
+                    let how = what.how.map(|how| how.name().to_string());
+                    let (kind, when) = (kind.name().into(), when.name().into());
+                    let (sender, call) = (what.sender, what.call);
+                    Py::new(
+                        py,
+                        classes::WaitingEvent {
+                            event,
+                            content,
+                            sender,
+                            tag,
+                            call,
+                            how,
+                            kind,
+                            when,
+                        },
+                    )
+                };
+                let events = events.into_iter().map(waiting).collect::<PyResult<_>>()?;
+                object!(ChooseEvents { ticket, at: at.name().into(), events })
             }
             Want::CommitRows(up_to) => object!(CommitRows { up_to }),
             Want::WrapUpTurn { ticket, how, background } => {

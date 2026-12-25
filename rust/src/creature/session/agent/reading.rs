@@ -63,6 +63,16 @@ impl<'a> Fields<'a> {
         self.at(name).and_then(nos).unwrap_or_default()
     }
 
+    /// A list of texts; empty when there is none.
+    fn strs(&self, name: &str) -> Vec<String> {
+        let read = |mut from: Reader<'_>| -> Option<Vec<String>> {
+            (0..from.list()?)
+                .map(|_| from.str().map(str::to_string))
+                .collect()
+        };
+        self.at(name).and_then(read).unwrap_or_default()
+    }
+
     /// None when it has no such field. A word of a later version means the next best.
     fn word<T: Named>(&self, name: &str) -> Option<T> {
         Some(T::named(self.str(name)?).unwrap_or(T::ELSE))
@@ -102,6 +112,7 @@ impl<'a> Fields<'a> {
             ordered: self.is("ordered"),
             background: self.is("background"),
             notify: self.is("notify"),
+            after: self.strs("after"),
         })
     }
 

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use super::asking::{Asking, Piece};
-use super::course::{Course, Phase, Stops};
+use super::course::{Course, Stops};
 use super::keeping::Keeping;
 use super::Misuse;
 use crate::creature::conversation::{Line, Message};
@@ -26,14 +26,26 @@ pub struct Options {
     pub wrap_up: bool,
     /// `WaitForModel`; without it a broken answer ends the turn.
     pub wait: bool,
+    /// `ChooseEvents`; without it a turn takes all that may join it, and one that keeps its
+    /// own turn alone.
+    pub choose: bool,
     /// Whether the words of a person move the running calls to the background. A sub-agent has
     /// nobody who would wait.
     pub background_on_message: bool,
+    /// Whether the words of a person end a `WaitForModel`, and the model is asked again.
+    pub retry_on_message: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { compose: false, wrap_up: false, wait: false, background_on_message: true }
+        Options {
+            compose: false,
+            wrap_up: false,
+            wait: false,
+            choose: false,
+            background_on_message: true,
+            retry_on_message: true,
+        }
     }
 }
 
@@ -150,7 +162,7 @@ impl<C: Content> Core<C> {
         options: Options,
     ) -> Self {
         Core {
-            course: Course::new(options.background_on_message),
+            course: Course::new(options),
             line: resume.line.clone(),
             options,
             texts,
@@ -218,9 +230,9 @@ impl<C: Content> Core<C> {
         self.line.add(one, self.keeping.record())
     }
 
-    /// Whether a turn runs. Without one, calls may still run in the background.
+    /// Whether a turn runs, or the host chooses what one opens with. Without one, calls may still run in the background.
     pub fn in_turn(&self) -> bool {
-        self.course.phase() != Phase::Idle
+        self.course.in_turn()
     }
 
     /// The tags of the events that no turn has taken, oldest first. What was there before the
@@ -292,11 +304,12 @@ impl<C: Content> Core<C> {
             | Input::ModelCalled { .. }
             | Input::ModelDone { .. }
             | Input::ModelFailed { .. } => {}
-            Input::ModelNotAsked { request, suspend: held } => self.course.not_asked(request, held),
+            Input::ModelNotAsked { request, how } => self.course.not_asked(request, how),
             Input::ToolResult { call, content, how } => self.ended(call, content, how),
             Input::MessagesComposed { ticket, messages, background_texts: answers } => {
                 self.composed(ticket, messages, answers)
             }
+            Input::EventsChosen { ticket, events } => self.course.chosen(ticket, &events),
             Input::TurnWrappedUp(ticket) => self.course.wrapped_up(ticket),
             Input::RowsCommitted(row) => {
                 let ready = self.keeping.committed(row);

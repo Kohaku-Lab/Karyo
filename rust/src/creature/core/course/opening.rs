@@ -3,7 +3,9 @@
 use super::state::{Answer, Course, Phase, Then, Turn};
 use super::Act;
 use crate::creature::queue::QueuedEvent;
-use crate::creature::vocab::{EventKind, RequestNo, TicketNo, TurnEnd, WaitEnd, When, Work};
+use crate::creature::vocab::{
+    Boundary, EventKind, RequestNo, TicketNo, TurnEnd, WaitEnd, When, Work,
+};
 
 impl Course {
     /// Returns the number of the event.
@@ -17,7 +19,7 @@ impl Course {
             .put(QueuedEvent::new(event, kind, Some(sender), when));
         if kind == EventKind::Person {
             match self.phase {
-                Phase::WaitingForModel => {
+                Phase::WaitingForModel if self.options.retry_on_message => {
                     self.acts.push(Act::Cancel(Work::Wait(self.request)));
                     self.wait_over(self.request, WaitEnd::Person);
                 }
@@ -46,19 +48,35 @@ impl Course {
 
     /// Open the next turn if one can.
     pub fn open_next(&mut self) {
-        let shut = self.paused || self.closed || self.holds_all || self.holds_new.is_some();
-        // A model cannot read on behind a call without an answer.
-        let opens = self.phase == Phase::Idle && !shut && !self.calls.blocks_line();
-        if !opens || self.queue.is_empty() {
+        if !self.can_open() || self.queue.is_empty() {
+            return;
+        }
+        if self.options.choose && !self.queue.has_first() {
+            if self.is_news && self.offered.is_none() {
+                self.is_news = false;
+                self.offer(Boundary::Idle);
+                self.offered = Some(self.ticket);
+            }
             return;
         }
         let events = self.queue.claim();
+        self.open_with(events);
+    }
+
+    fn can_open(&self) -> bool {
+        let shut = self.paused || self.closed || self.holds_all || self.holds_new.is_some();
+        // A model cannot read on behind a call without an answer.
+        self.phase == Phase::Idle && !shut && !self.calls.blocks_line()
+    }
+
+    fn open_with(&mut self, events: Vec<QueuedEvent>) {
+        self.offered = None;
         let Some(first) = events.first() else {
             return;
         };
         let mut turn = Turn {
             shares_opening: !first.alone && !first.own_turn(),
-            shut: first.kind == EventKind::Startup,
+            shut: first.kind == EventKind::Startup && !self.options.choose,
             ..Turn::default()
         };
         if first.when == When::First {
@@ -112,6 +130,11 @@ impl Course {
         if events.is_empty() {
             return false;
         }
+        self.join(events, opening);
+        true
+    }
+
+    fn join(&mut self, events: Vec<QueuedEvent>, opening: bool) {
         let busy = !opening && self.turn.answered < self.turn.events.len();
         let cut = match opening && !self.cut.is_empty() && self.turn.after == 0 {
             true => self.tell_cut(&events),
@@ -120,7 +143,66 @@ impl Course {
         self.answer.joined = true;
         let now_in_background = std::mem::take(&mut self.now_in_background);
         self.take(events, now_in_background, cut, busy, opening, Then::Ask);
+    }
+
+    fn offer(&mut self, at: Boundary) {
+        self.ticket += 1;
+        let newest = self.holds_new.unwrap_or(u64::MAX);
+        let events = self.queue.waiting().into_iter();
+        let events = events.filter(|one| one.when != When::First && one.age <= newest);
+        let events = events.cloned().collect();
+        self.acts
+            .push(Act::Choose { ticket: self.ticket, at, events });
+    }
+
+    /// Ask the host what joins the running turn; false when nothing could.
+    pub(super) fn offer_more(&mut self, asks_again: bool) -> bool {
+        let newest = self.holds_new.unwrap_or(u64::MAX);
+        let waiting = self.queue.waiting().into_iter();
+        // What wakes nobody does not prolong a turn that would end.
+        let joins = |one: &QueuedEvent| {
+            one.when != When::First
+                && one.age <= newest
+                && (asks_again || !self.queue.is_aside(one.no))
+        };
+        if self.turn.stopped || self.holds_all || !waiting.clone().any(joins) {
+            return false;
+        }
+        self.phase = Phase::Choosing { asks_again };
+        self.offer(if asks_again {
+            Boundary::Calls
+        } else {
+            Boundary::End
+        });
         true
+    }
+
+    /// The host has chosen.
+    pub fn chosen(&mut self, ticket: TicketNo, events: &[u64]) {
+        if self.offered == Some(ticket) {
+            self.offered = None;
+            if !self.can_open() {
+                self.is_news = true;
+                return;
+            }
+            let events = self.queue.pick(events);
+            return self.open_with(events);
+        }
+        let Phase::Choosing { asks_again } = self.phase else {
+            return;
+        };
+        if ticket != self.ticket {
+            return;
+        }
+        let events = self.queue.pick(events);
+        if events.is_empty() {
+            return self.go(if asks_again {
+                Then::Ask
+            } else {
+                Then::End(TurnEnd::Ok)
+            });
+        }
+        self.join(events, false);
     }
 
     /// Go on, but have the calls that go to the background answered before.
@@ -152,7 +234,7 @@ impl Course {
         }
         self.turn.composed = self.turn.events.len();
         let ends_well = then == Then::End(TurnEnd::Ok);
-        let shares = !opening || self.turn.shares_opening;
+        let shares = !self.options.choose && (!opening || self.turn.shares_opening);
         if shares && (then == Then::Ask || ends_well) && self.claim_more(ends_well, opening) {
             return;
         }

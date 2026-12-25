@@ -46,6 +46,24 @@ impl<C: Content> Asking<C> {
             .any(|one| matches!(one, Piece::Called { said, .. } if said.id == id))
     }
 
+    /// Whether this question has no answer yet.
+    pub fn waits(&self, no: QuestionNo) -> bool {
+        let is_it = |one: &Piece<C>| matches!(one, Piece::Called { question, decision: None, .. } if *question == no);
+        self.left.iter().any(is_it)
+    }
+
+    /// The ids of the calls that wait here before the one that this question is about; of all
+    /// without one.
+    pub fn calls_before(&self, no: Option<QuestionNo>) -> impl Iterator<Item = &str> {
+        let called = self.left.iter().filter_map(|one| match one {
+            Piece::Called { question, said, .. } => Some((*question, said.id.as_str())),
+            _ => None,
+        });
+        called
+            .take_while(move |(question, _)| Some(*question) != no)
+            .map(|(_, id)| id)
+    }
+
     fn decide(&mut self, no: QuestionNo, how: Decision<C>) {
         for one in &mut self.left {
             match one {

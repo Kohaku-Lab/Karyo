@@ -215,11 +215,14 @@ class Steps(unittest.TestCase):
         machine = core.Core.open(Session(storage), "a")
         ask = only(machine.step(core.Event("choose")), core.AskModel)[0].request
         said = ToolCall("x", "ask", {"what": "red or blue?"})
-        machine.step(core.ModelCalled(ask, said, core.Run("ask", said.args)), core.ModelDone(ask))
+        machine.step(core.ModelCalled(ask, said, core.Run("ask", said.args)))
+        look = core.Run("look", {}, after=["x"])
+        machine.step(core.ModelCalled(ask, ToolCall("y", "look", {}), look), core.ModelDone(ask))
         machine.writer.commit()
 
         session = Session(storage)
         point = session.resume_point("a")
+        self.assertEqual([one.run.after for one in point.open_calls], [[], ["x"]])
         for one in point.open_calls:
             one.rerun = one.run.name == "ask"
         machine = core.Core(point, session.writer("a"))
@@ -227,7 +230,9 @@ class Steps(unittest.TestCase):
         self.assertEqual((call.id, call.run.args), ("x", {"what": "red or blue?"}))
         wants = machine.step(core.ToolResult(call.call, "blue"))
         self.assertEqual(len(only(wants, core.AskModel)), 1)
-        self.assertEqual(machine.line[-1].content, "blue")
+        answers = {one.tool_call_id: one.content for one in machine.line[-2:]}
+        lost = "[cut off: it may have done some of its work]"
+        self.assertEqual(answers, {"x": "blue", "y": lost})
 
     def test_a_call_begins_when_it_is_on_disk(self):
         machine = core.Core.open(Session(), "a")

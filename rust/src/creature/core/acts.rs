@@ -31,6 +31,7 @@ impl<C: Content> Core<C> {
             Act::Compose { ticket, events, now_in_background, cut_requests: cut, busy } => {
                 self.compose(ticket, events, now_in_background, cut, busy);
             }
+            Act::Choose { ticket, at, events } => self.offer(ticket, at, events),
             Act::TurnBegan => {
                 self.keeping.note(Row::TurnBegan);
                 self.tell(Notice::TurnBegan);

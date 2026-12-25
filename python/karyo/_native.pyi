@@ -29,6 +29,7 @@ class Run:
     ordered: bool
     background: bool
     notify: bool
+    after: list[str]
     def __init__(
         self,
         name: str,
@@ -36,6 +37,7 @@ class Run:
         ordered: bool = False,
         background: bool = False,
         notify: bool = True,
+        after: Sequence[str] = ...,
     ) -> None: ...
 
 class Refuse:
@@ -133,11 +135,13 @@ class ModelFailed:
     def __init__(self, request: int, temporary: bool = False) -> None: ...
 
 class ModelNotAsked:
-    """``suspend``: the turn goes on in a later one."""
+    """The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when it
+    goes on in a later one.
+    """
 
     request: int
-    suspend: bool
-    def __init__(self, request: int, suspend: bool = False) -> None: ...
+    how: str
+    def __init__(self, request: int, how: str = "refused") -> None: ...
 
 class ToolResult:
     """``how``: ok, error, stopped or ignored_stop."""
@@ -158,6 +162,13 @@ class MessagesComposed:
     def __init__(
         self, ticket: int, messages: list[Content], background_texts: list[Content] = ...
     ) -> None: ...
+
+class EventsChosen:
+    """The answer to a ``ChooseEvents``: the events that are taken in, in this order."""
+
+    ticket: int
+    events: list[int]
+    def __init__(self, ticket: int, events: Sequence[int] = ...) -> None: ...
 
 class TurnWrappedUp:
     ticket: int
@@ -309,6 +320,44 @@ class ComposeMessages:
         busy: bool,
     ) -> None: ...
 
+class WaitingEvent:
+    """An event that no turn has taken. ``event``: its number, for ``EventsChosen``.
+
+    ``when``: shared, own_turn or no_wake.
+    """
+
+    event: int
+    content: Content
+    sender: str
+    tag: Any
+    call: int | None
+    how: str | None
+    kind: str
+    when: str
+    def __init__(
+        self,
+        event: int,
+        content: Content,
+        sender: str,
+        tag: Any,
+        call: int | None,
+        how: str | None,
+        kind: str,
+        when: str,
+    ) -> None: ...
+
+class ChooseEvents:
+    """Which of these are taken in here? What is not chosen waits on.
+
+    ``at``: idle, when no turn runs; calls, when those of an answer are over and the model is
+    asked next; end, when the turn would end.
+    """
+
+    ticket: int
+    at: str
+    events: list[WaitingEvent]
+    def __init__(self, ticket: int, at: str, events: list[WaitingEvent]) -> None: ...
+
 class CommitRows:
     """Have the rows up to this one written."""
 
@@ -391,7 +440,9 @@ class Core:
         compose: bool = False,
         wrap_up: bool = False,
         wait: bool = False,
+        choose: bool = False,
         background_on_message: bool = True,
+        retry_on_message: bool = True,
         background_text: Content = None,
         stopped_text: Content = None,
         lost_text: Content = None,
@@ -441,7 +492,13 @@ class Queue:
 class Calls:
     def __init__(self) -> None: ...
     def add(
-        self, answer: int = 0, *, ordered: bool = False, notify: bool = True, refused: bool = False
+        self,
+        answer: int = 0,
+        *,
+        ordered: bool = False,
+        notify: bool = True,
+        refused: bool = False,
+        after: Sequence[int] = ...,
     ) -> int: ...
     def start_ready(self, answer: int = 0) -> tuple[list[int], list[tuple[int, int]]]: ...
     def move_to_background(self, call: int, unblock: bool = True) -> None: ...
