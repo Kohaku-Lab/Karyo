@@ -110,6 +110,25 @@ impl<C: Content> Core<C> {
         self.add_answers();
     }
 
+    /// Whether the line may end with calls that the core does not know: no turn runs, and
+    /// no call that it still has to answer.
+    pub(super) fn is_at_rest(&self) -> bool {
+        !self.in_turn() && !self.running.values().any(|one| one.unanswered)
+    }
+
+    /// Answer calls that came with another line and that nobody runs.
+    pub(super) fn close_forgotten_calls(&mut self) {
+        let runs = |id: &String| {
+            self.running
+                .values()
+                .any(|one| one.unanswered && one.id == *id)
+                || self.answers.iter().any(|(_, answered, ..)| answered == id)
+        };
+        if self.line.open_calls().iter().any(|id| !runs(id)) {
+            self.close_named_calls();
+        }
+    }
+
     fn close_named_calls(&mut self) {
         let Some(last) = self
             .line

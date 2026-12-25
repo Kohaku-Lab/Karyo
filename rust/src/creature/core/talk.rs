@@ -10,6 +10,9 @@ impl<C: Content> Core<C> {
     /// Put a message behind the line. The rules of calls and those of the line agree, so it
     /// fits.
     pub(super) fn say(&mut self, one: Message<C>) {
+        if one.role == Role::User {
+            self.close_forgotten_calls();
+        }
         if let Err(why) = self.line.add(one, self.keeping.record()) {
             panic!("a message does not fit: {why}; {:?}", self.lately);
         }

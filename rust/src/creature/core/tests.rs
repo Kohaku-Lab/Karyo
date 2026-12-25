@@ -931,6 +931,17 @@ fn a_line_that_the_host_shortens_keeps_the_turn_that_asks() {
 }
 
 #[test]
+fn a_line_at_rest_may_bring_calls_that_nobody_runs() {
+    let mut turn = turn(Options::default());
+    let from = turn.0.line().clone();
+    let call = ToolCall { id: "a".into(), name: "look".into(), args: text(""), extra: None };
+    let pieces = vec![Piece::New(Message::of_model(vec![], vec![(0, call)]))];
+    turn.step([SwitchLine { from, pieces, any_origin: false, keep_turn: true }], &["line"])
+        .step([says(1)], &["began", "ask 1 heard"]);
+    turn.reads(&["model: +a", "tool: cut off for a", "user: event 1"]);
+}
+
+#[test]
 fn what_stays_of_a_failed_answer_is_what_the_host_says() {
     let mut turn = turn(Options::default());
     let failed = ModelFailed { request: 1, temporary: false, instead: Some(text("half")) };

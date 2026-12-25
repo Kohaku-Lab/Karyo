@@ -54,6 +54,7 @@ impl<C: Content> Core<C> {
     }
 
     pub(super) fn ask_again(&mut self) {
+        self.close_forgotten_calls();
         let event = self.course.ask_again();
         self.source(event, String::new(), None, 0, None);
     }

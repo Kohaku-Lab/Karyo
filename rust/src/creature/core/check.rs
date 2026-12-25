@@ -112,7 +112,8 @@ impl<C: Content> Core<C> {
                 let new = base
                     .grow_unrecorded(pieces)
                     .map_err(|why| why.to_string())?;
-                let other = *keep_turn && new.open_calls() != self.line.open_calls();
+                let other =
+                    *keep_turn && !self.is_at_rest() && new.open_calls() != self.line.open_calls();
                 refuse(other, &|| "the turn waits for other calls than this line".into())
             }
             _ => Ok(()),
