@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img"><title>Karyo</title><rect x="3" y="3" width="58" height="58" rx="18" fill="#1d1a30" stroke="#8f85ec" stroke-width="2.6"/>
+<rect x="8" y="8" width="48" height="48" rx="13" fill="none" stroke="#8f85ec" stroke-width="1.2" stroke-opacity=".5"/>
+<polygon points="37.51,12.77 42.77,20.38 38.31,18.62" fill="#cf8f10" stroke="#cf8f10" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="34.76,22.39 38.31,18.62 37.39,26.19" fill="#e9b852" stroke="#e9b852" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="37.51,12.77 38.31,18.62 34.76,22.39 33.73,17.31" fill="#eaba56" stroke="#eaba56" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="42.77,20.38 45.46,35.86 42.53,28.73" fill="#714a03" stroke="#714a03" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="37.39,26.19 42.53,28.73 38.73,33.93" fill="#c68403" stroke="#c68403" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="42.77,20.38 42.53,28.73 37.39,26.19 38.31,18.62" fill="#cd8c0c" stroke="#cd8c0c" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="45.46,35.86 37.62,48.32 40.16,40.63" fill="#5f3d02" stroke="#5f3d02" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="38.73,33.93 40.16,40.63 34.81,40.16" fill="#986604" stroke="#986604" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="45.46,35.86 40.16,40.63 38.73,33.93 42.53,28.73" fill="#754d03" stroke="#754d03" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="37.62,48.32 26.49,51.23 32.04,47.20" fill="#5f3d02" stroke="#5f3d02" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="34.81,40.16 32.04,47.20 29.24,41.61" fill="#a56f04" stroke="#a56f04" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="37.62,48.32 32.04,47.20 34.81,40.16 40.16,40.63" fill="#634002" stroke="#634002" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="26.49,51.23 18.59,42.87 23.91,44.87" fill="#916204" stroke="#916204" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="29.24,41.61 23.91,44.87 25.29,37.43" fill="#d39315" stroke="#d39315" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="26.49,51.23 23.91,44.87 29.24,41.61 32.04,47.20" fill="#8f6004" stroke="#8f6004" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="18.59,42.87 18.54,28.14 20.51,35.00" fill="#dc9f24" stroke="#dc9f24" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="25.29,37.43 20.51,35.00 25.27,30.07" fill="#eec36a" stroke="#eec36a" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="18.59,42.87 20.51,35.00 25.29,37.43 23.91,44.87" fill="#d7991c" stroke="#d7991c" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="18.54,28.14 29.02,16.43 24.80,23.65" fill="#f1ca77" stroke="#f1ca77" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="25.27,30.07 24.80,23.65 30.51,24.22" fill="#f8e0ac" stroke="#f8e0ac" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="18.54,28.14 24.80,23.65 25.27,30.07 20.51,35.00" fill="#f4cf84" stroke="#f4cf84" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="29.02,16.43 37.51,12.77 33.73,17.31" fill="#e8b64f" stroke="#e8b64f" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="30.51,24.22 33.73,17.31 34.76,22.39" fill="#f4d188" stroke="#f4d188" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="29.02,16.43 33.73,17.31 30.51,24.22 24.80,23.65" fill="#f6d99d" stroke="#f6d99d" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="34.76,22.39 37.39,26.19 38.73,33.93 34.81,40.16 29.24,41.61 25.29,37.43 25.27,30.07 30.51,24.22" fill="#f3cd7e" stroke="#f3cd7e" stroke-width="0.30" stroke-linejoin="round"/>
+<circle cx="4.4" cy="32" r="3.4" fill="#1d1a30" stroke="#4c9989" stroke-width="2"/>
+<polygon points="59.6,27.6 64,32 59.6,36.4 55.2,32" fill="#1d1a30" stroke="#8f85ec" stroke-width="2" stroke-linejoin="round"/></svg>
