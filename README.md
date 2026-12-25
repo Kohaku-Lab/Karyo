@@ -136,13 +136,13 @@ With a session, a call is in the file before its tool begins. When the program i
 
 Karyo has no idea of its own of what an agent should be. When a message is heard, which calls run together, what a stop does and what the model is told are written by you. Where you write nothing, it does what this page describes.
 
-| | You write | Otherwise |
+| | You write | Default |
 |---|---|---|
-| When is a message read? | `Kernel(choose=True)`, and `ChooseEvents` asks you each time | At once; calls that run move aside |
-| Which calls run together? | `want.run(ordered=True)` or `want.run(after=[ids])` | All of them |
+| When is a message read? | `Kernel(choose=True)`, and `ChooseEvents` asks you | At once; calls that run move aside |
+| Which calls run side by side? | `ordered=True` or `after=[ids]` in `want.run()` | All of them |
 | When does a turn end? | `want.skip()` ends it sooner | After an answer without calls |
-| How long may a stopped tool take? | `want.start(work, patience=1)` | Five seconds |
-| What is the model told? | anything, in `messages` | The conversation as it is |
+| How long may a stopped tool take? | `patience=1` in `want.start()` | Five seconds |
+| What is the model told? | anything, in `messages` | All that was said |
 
 [Every decision, its default and how to have it otherwise](docs/choices.md) is one page. Little is fixed, and the page says why. The model is never asked while a call has no answer, for example, because its service refuses such a conversation.
 

@@ -141,7 +141,7 @@ Karyo 不預設 agent 該長什麼樣子。訊息何時讀取、哪些 tool call
 | 訊息何時讀取？ | `Kernel(choose=True)`，每次都由 `ChooseEvents` 詢問你 | 立刻讀取，執行中的 call 移到背景 |
 | 哪些 call 一起跑？ | `want.run(ordered=True)` 或 `want.run(after=[ids])` | 全部平行 |
 | 一輪何時結束？ | `want.skip()` 可以提早結束 | 模型回覆裡沒有 tool call 時 |
-| 停止時 tool 有多久收尾？ | `want.start(work, patience=1)` | 五秒 |
+| 停止後給 tool 多久？ | `want.start(work, patience=1)` | 五秒 |
 | 模型看到什麼？ | 直接改 `messages` | 對話原樣 |
 
 [所有決定點、預設值和改法](docs/choices.md)整理在一頁。固定不能改的很少，原因也寫在那裡。例如：還有 tool call 沒拿到結果時，不會呼叫模型，因為模型服務不接受這樣的對話。
