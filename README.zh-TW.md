@@ -138,7 +138,7 @@ Karyo 不預設 agent 該長什麼樣子。訊息何時讀取、哪些 tool call
 
 | | 寫法 | 預設 |
 |---|---|---|
-| 訊息何時讀取？ | `Kernel(choose=True)`，由 `ChooseEvents` 詢問你 | 立刻讀取，執行中的 call 移到背景 |
+| 訊息何時讀取？ | `Kernel(choose=True)`，由 `ChooseEvents` 問你 | 立刻讀取，執行中的 call 移到背景 |
 | 哪些 call 一起跑？ | `want.run()` 的 `ordered=True` 或 `after=[ids]` | 全部平行 |
 | 一輪何時結束？ | `want.skip()` 可以提早結束 | 模型回覆裡沒有 tool call 時 |
 | 停止後給 tool 多久？ | `want.start()` 的 `patience=1` | 五秒 |
@@ -216,7 +216,7 @@ Python 和 Rust 有各自的原生物件。能呼叫 C 的語言透過 [C 函式
 |---|---:|
 | 迴圈推進一步 | 0.7 到 1.5 µs |
 | 轉送模型串流的一小段文字 | 0.3 µs |
-| 含一個 tool call 的完整一輪，包括 asyncio | 0.11 ms |
+| 跑完一整輪（一次 tool call），含 asyncio | 0.11 ms |
 | 同上，加上存在記憶體的 session | 0.56 ms |
 | 把一筆 2.2 KB 的紀錄寫進 session 檔案 | 0.04 ms |
 | 從 32,000 則訊息的對話組出新的一條 | 0.8 ms |
