@@ -9,6 +9,10 @@ on:
         description: The machines to build and try on, a list in JSON
         type: string
         required: true
+      mac:
+        description: Label of a Mac of our own that takes the place of macos-latest; empty is GitHub's
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ permissions:
 jobs:
   library:
     name: Library on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && inputs.mac || matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -32,7 +36,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python
         with:
           python-version: '3.12'
       - run: echo "TARGET=${{ fromJSON(env.TARGETS)[matrix.os] }}" >> "$GITHUB_ENV"
@@ -40,6 +44,9 @@ jobs:
         with:
           targets: ${{ env.TARGET }}
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A release reads this cache: it holds only what GitHub's machines built.
+          save-if: ${{ !inputs.mac }}
       - if: runner.os != 'Linux'
         run: cargo build --locked --release -p karyo-c --target "$TARGET"
       # For the same Linux as the wheels: glibc 2.28.

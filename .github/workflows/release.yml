@@ -12,6 +12,10 @@ on:
         description: Build and try everything, publish nothing
         type: boolean
         default: true
+      mac:
+        description: Label of a Mac of our own that takes the place of macos-latest; for a dry run alone, empty is GitHub's
+        type: string
+        default: ''
 
 concurrency:
   group: release-${{ github.ref }}
@@ -46,6 +50,8 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       every_target: true
+      # What is published comes from GitHub's machines alone.
+      mac: ${{ inputs.dry_run && inputs.mac || '' }}
 
   crates-io:
     name: crates.io
