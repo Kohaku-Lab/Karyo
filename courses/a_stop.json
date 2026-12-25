@@ -20,9 +20,9 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 1, "text": "I "},
-        {"type": "model_called", "request": 1, "call": {"id": "x", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}, "ordered": true}}},
-        {"type": "model_called", "request": 1, "call": {"id": "y", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}, "ordered": true}}}
+        {"type": "model_said", "request": 1, "content": "I "},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "x", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}, "ordered": true}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "y", "name": "dig", "args": {}}, "decision": {"run": {"name": "dig", "args": {}, "ordered": true}}}
       ],
       "out": [
         {"type": "call_tool", "call": 1, "id": "x", "run": {"name": "dig", "args": {}, "ordered": true, "background": false, "notify": true}},
@@ -58,8 +58,8 @@
       ]
     },
     {
-      "step": [{"type": "model_called", "request": 2, "call": {"id": "z", "name": "water", "args": {}}}],
-      "out": [{"type": "may_call", "question": 1, "call": {"id": "z", "name": "water", "args": {}}}]
+      "step": [{"type": "model_called", "request": 2, "tool_call": {"id": "z", "name": "water", "args": {}}}],
+      "out": [{"type": "may_call", "question": 1, "tool_call": {"id": "z", "name": "water", "args": {}}}]
     },
     {
       "step": [{"type": "stop_turn"}],

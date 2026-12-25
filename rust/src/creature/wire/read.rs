@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use super::raw::Raw;
 use super::shelf::KeptRow;
-use crate::creature::conversation::{Line, Piece};
+use crate::creature::conversation::{Line, Piece, Role};
+use crate::creature::core::Core;
 use crate::creature::packed::read::Fields;
 use crate::creature::protocol::Input;
 use crate::creature::vocab::{
@@ -167,8 +168,8 @@ impl<'a> Given<'a> {
         Given::new(&format!("{}: {name}", self.what), value.0)
     }
 
-    fn call(&self) -> Result<ToolCall<Raw>, Why> {
-        let one = self.part("call")?;
+    fn tool_call(&self) -> Result<ToolCall<Raw>, Why> {
+        let one = self.part("tool_call")?;
         Ok(ToolCall {
             id: one.must_text("id")?.into(),
             name: one.must_text("name")?.into(),
@@ -177,15 +178,24 @@ impl<'a> Given<'a> {
         })
     }
 
-    fn decision(&self) -> Result<Decision<Raw>, Why> {
+    /// A run that has no `name` or no `args` takes those of the call as the model `wrote` it.
+    fn decision(&self, wrote: Option<&ToolCall<Raw>>) -> Result<Decision<Raw>, Why> {
         let one = self.part("decision")?;
         if one.fields.at("refuse").is_some() {
             return Ok(Decision::Refuse(one.content("refuse")?));
         }
         let run = one.part("run")?;
+        let name = match (run.at("name"), wrote) {
+            (None, Some(call)) => call.name.clone(),
+            _ => run.must_text("name")?.into(),
+        };
+        let args = match (run.fields.at("args"), wrote) {
+            (None, Some(call)) => call.args.clone(),
+            _ => run.content("args")?,
+        };
         Ok(Decision::Run(Run {
-            name: run.must_text("name")?.into(),
-            args: run.content("args")?,
+            name,
+            args,
             ordered: run.is("ordered", false)?,
             background: run.is("background", false)?,
             notify: run.is("notify", true)?,
@@ -241,18 +251,20 @@ fn piece(bytes: &[u8]) -> Result<Piece<Raw>, Why> {
             Ok(Piece::Old { from: begins, to: ends })
         }
         Some(Value::Map(_)) => {
-            let message = Fields::of(from).and_then(|fields| fields.message());
-            message.map(Piece::New).ok_or_else(wrong)
+            let fields = Fields::of(from).ok_or_else(wrong)?;
+            let role = fields.str("role").ok_or_else(wrong)?;
+            Role::named(role).ok_or_else(|| format!("nobody knows a role {role:?}"))?;
+            fields.message().map(Piece::New).ok_or_else(wrong)
         }
         _ => Err(wrong()),
     }
 }
 
-/// One thing that happened. `line` and `line_no`: the line in use.
+/// One thing that happened. `line_no`: the line in use.
 pub fn input(
     bytes: &[u8],
     tags: &mut Tags,
-    line: &Line<Raw>,
+    core: &Core<Raw>,
     line_no: u64,
 ) -> Result<Input<Raw>, Why> {
     let mut one = Given::new("an input", bytes)?;
@@ -298,13 +310,16 @@ pub fn input(
             stop_turn: one.is("stop_turn", false)?,
         },
         "model_said" => {
-            Input::ModelSaid { request: one.no("request")?, content: one.content("text")? }
+            Input::ModelSaid { request: one.no("request")?, content: one.content("content")? }
         }
-        "model_called" => Input::ModelCalled {
-            request: one.no("request")?,
-            tool_call: one.call()?,
-            decision: one.at("decision").map(|_| one.decision()).transpose()?,
-        },
+        "model_called" => {
+            let tool_call = one.tool_call()?;
+            let decision = match one.at("decision") {
+                Some(_) => Some(one.decision(Some(&tool_call))?),
+                None => None,
+            };
+            Input::ModelCalled { request: one.no("request")?, tool_call, decision }
+        }
         "model_done" => Input::ModelDone {
             request: one.no("request")?,
             instead: one.some_content("instead")?,
@@ -319,7 +334,11 @@ pub fn input(
             how: one.word("how", TurnEnd::Refused)?,
         },
         "call_decided" => {
-            Input::CallDecided { question: one.no("question")?, decision: one.decision()? }
+            let question = one.no("question")?;
+            // Of a call that is decided already the core does not take another decision.
+            let gone = ToolCall::new("", "", Raw::Text(String::new()));
+            let wrote = core.asked(question).map(|call| call.unwrap_or(&gone));
+            Input::CallDecided { question, decision: one.decision(wrote)? }
         }
         "tool_result" => Input::ToolResult {
             call: one.no("call")?,
@@ -358,7 +377,7 @@ pub fn input(
                 // Another number is a line that has been left: nothing happens.
                 from: match one.number("line")? {
                     Some(meant) if meant != line_no => Line::default(),
-                    _ => line.clone(),
+                    _ => core.line().clone(),
                 },
                 any_origin: false,
             }

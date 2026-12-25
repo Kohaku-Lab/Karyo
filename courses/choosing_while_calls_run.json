@@ -1,0 +1,64 @@
+{
+  "about": "A person speaks while a call runs. The host takes nothing at first, and the call goes on in front; then it takes a word, and the call goes to the background.",
+  "steps": [
+    {
+      "open": {"choose": true},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Dig.", "tag": "dig"}],
+      "out": [
+        {"type": "choose_events", "ticket": 1, "at": "idle", "events": [{"event": 1, "content": "Dig.", "sender": "user", "tag": "dig", "kind": "person", "when": "shared"}]}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 1, "events": [1]}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Dig."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "dig", "args": {}}, "decision": {"run": {}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "dig", "args": {}, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Not so important.", "tag": "low"}],
+      "out": [
+        {"type": "choose_events", "ticket": 3, "at": "running", "events": [{"event": 2, "content": "Not so important.", "sender": "user", "tag": "low", "kind": "person", "when": "shared"}]}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 3, "events": []}],
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "Stop digging there!", "tag": "high"}],
+      "out": [
+        {"type": "choose_events", "ticket": 4, "at": "running", "events": [{"event": 2, "content": "Not so important.", "sender": "user", "tag": "low", "kind": "person", "when": "shared"}, {"event": 3, "content": "Stop digging there!", "sender": "user", "tag": "high", "kind": "person", "when": "shared"}]}
+      ]
+    },
+    {
+      "step": [{"type": "events_chosen", "ticket": 4, "events": [3]}],
+      "out": [
+        {"type": "call_in_background", "call": 1, "still_blocks": false},
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Dig."}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Stop digging there!"}]}
+      ]
+    },
+    {
+      "step": [{"type": "model_said", "request": 2, "content": "Where then?"}, {"type": "model_done", "request": 2}],
+      "out": [
+        {"type": "choose_events", "ticket": 6, "at": "end", "events": [{"event": 2, "content": "Not so important.", "sender": "user", "tag": "low", "kind": "person", "when": "shared"}]}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Dig."}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": {}}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Stop digging there!"}, {"role": "assistant", "content": "Where then?"}], "open_calls": [{"call": 1, "id": "a", "name": "dig"}], "waiting_events": ["low"]}
+    }
+  ]
+}

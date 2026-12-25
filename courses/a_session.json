@@ -15,8 +15,8 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "q", "name": "ask", "args": {"what": "red?"}}, "decision": {"run": {"name": "ask", "args": {"what": "red?"}}}},
-        {"type": "model_called", "request": 1, "call": {"id": "w", "name": "water", "args": {"litres": 300}}, "decision": {"run": {"name": "water", "args": {"litres": 300}, "ordered": true}}}
+        {"type": "model_called", "request": 1, "tool_call": {"id": "q", "name": "ask", "args": {"what": "red?"}}, "decision": {"run": {"name": "ask", "args": {"what": "red?"}}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "w", "name": "water", "args": {"litres": 300}}, "decision": {"run": {"name": "water", "args": {"litres": 300}, "ordered": true}}}
       ],
       "out": []
     },

@@ -16,15 +16,15 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 1, "text": {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}},
-        {"type": "model_said", "request": 1, "text": "A "},
-        {"type": "model_said", "request": 1, "text": "fern: 羊歯 🌿"}
+        {"type": "model_said", "request": 1, "content": {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}},
+        {"type": "model_said", "request": 1, "content": "A "},
+        {"type": "model_said", "request": 1, "content": "fern: 羊歯 🌿"}
       ],
       "out": []
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}, "decision": {"run": {"name": "measure", "args": [1.25, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"]}}}
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}, "decision": {"run": {"name": "measure", "args": [1.25, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"]}}}
       ],
       "out": [
         {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "measure", "args": [1.25, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"], "ordered": false, "background": false, "notify": true}}

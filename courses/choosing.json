@@ -24,7 +24,7 @@
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "look", "args": {}}, "decision": {"run": {"name": "look", "args": {}}}},
         {"type": "model_done", "request": 1},
         {"type": "event", "content": "three", "tag": "3", "kind": "drive"}
       ],

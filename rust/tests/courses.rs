@@ -107,6 +107,45 @@ fn it_answers_as_the_courses_say() {
     assert!(seen > 100, "only {seen} steps");
 }
 
+/// What a packer of another language may make of the 1 in `"request": 1`.
+#[test]
+fn a_number_is_read_in_every_form() {
+    let step = |request: &[u8]| {
+        let (mut wire, _) = Wire::open(b"\xc0").unwrap();
+        wire.start(b"\xc0").unwrap();
+        let hello = br#"[{"type": "event", "content": "Hello."}]"#;
+        wire.step(&packed(&serde_json::from_slice(hello).unwrap()))
+            .1
+            .unwrap();
+        let done = [b"\x91\x82\xa4type\xaamodel_done\xa7request", request].concat();
+        wire.step(&done).1.map(|()| wire.look().contains(&0xc3))
+    };
+    for one in [
+        &b"\x01"[..],
+        b"\xcc\x01",
+        b"\xcd\0\x01",
+        b"\xce\0\0\0\x01",
+        b"\xcf\0\0\0\0\0\0\0\x01",
+        b"\xd0\x01",
+        b"\xd1\0\x01",
+        b"\xd2\0\0\0\x01",
+        b"\xd3\0\0\0\0\0\0\0\x01",
+        b"\xca\x3f\x80\0\0",
+        b"\xcb\x3f\xf0\0\0\0\0\0\0",
+    ] {
+        assert_eq!(step(one), Ok(false), "{one:x?}: the turn is not over");
+    }
+    for one in [
+        &b"\xff"[..],
+        b"\xd0\xff",
+        b"\xcb\x3f\xf8\0\0\0\0\0\0",
+        b"\xcb\x7f\xf8\0\0\0\0\0\0",
+        b"\xa11",
+    ] {
+        assert!(matches!(step(one), Err(WireError::Unreadable(_))), "{one:x?} was taken");
+    }
+}
+
 /// The names in `docs/format.md` behind this heading.
 fn names(heading: &str) -> BTreeSet<String> {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/format.md");

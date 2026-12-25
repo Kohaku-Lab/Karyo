@@ -24,8 +24,11 @@ def class_of(kind):
     return getattr(core, "".join(part.title() for part in kind.split("_")))
 
 
-def decision(one):
-    return core.Refuse(one["refuse"]) if "refuse" in one else core.Run(**one["run"])
+def decision(one, wrote):
+    """What a run does not say is as the model wrote it."""
+    if "refuse" in one:
+        return core.Refuse(one["refuse"])
+    return core.Run(**{"name": wrote.name, "args": wrote.args, **one["run"]})
 
 
 def message(one):
@@ -83,7 +86,7 @@ class Run:
 
     def __init__(self):
         self.core = self.session = self.point = self.storage = None
-        self.line_no, self.options = 1, {}
+        self.line_no, self.options, self.asked = 1, {}, {}
 
     def open(self, options):
         options = dict(options or {})
@@ -117,12 +120,11 @@ class Run:
     def input(self, one):
         one = dict(one)
         kind = class_of(one.pop("type"))
+        if "tool_call" in one:
+            one["tool_call"] = ToolCall(**one["tool_call"])
         if "decision" in one:
-            one["decision"] = decision(one["decision"])
-        if "call" in one and isinstance(one["call"], dict):
-            one["tool_call"] = ToolCall(**one.pop("call"))
-        if kind is core.ModelSaid:
-            one["content"] = one.pop("text")
+            wrote = one.get("tool_call") or self.asked[one["question"]]
+            one["decision"] = decision(one["decision"], wrote)
         if kind is core.SwitchLine:
             line = self.made().line
             if one.get("line", self.line_no) != self.line_no:
@@ -143,9 +145,9 @@ class Run:
         for want in wants:
             kind = "".join("_" * c.isupper() + c.lower() for c in type(want).__name__)[1:]
             one = {"type": kind, **shown(want)}
-            if "tool_call" in one:
-                one["call"] = one.pop("tool_call")
             match want:
+                case core.MayCall(question=question, tool_call=call):
+                    self.asked[question] = call
                 case core.LineSwitched():
                     self.line_no += 1
                     one["line"] = self.line_no

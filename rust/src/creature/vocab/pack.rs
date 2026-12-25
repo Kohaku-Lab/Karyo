@@ -161,11 +161,17 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// A counting number, in whatever form its writer has given it.
     pub fn uint(&mut self) -> Option<u64> {
-        if let Value::Uint(value) = self.any()? {
-            Some(value)
-        } else {
-            None
+        /// From here on a float does not tell one number from the next.
+        const INEXACT: f64 = (1u64 << 53) as f64;
+        match self.any()? {
+            Value::Uint(value) => Some(value),
+            Value::Int(value) => value.try_into().ok(),
+            Value::Float(value) if (0.0..INEXACT).contains(&value) && value.fract() == 0.0 => {
+                Some(value as u64)
+            }
+            _ => None,
         }
     }
 

@@ -18,21 +18,21 @@
     },
     {
       "step": [
-        {"type": "model_said", "request": 1, "text": "I look. "},
-        {"type": "model_said", "request": 1, "text": "Both."},
-        {"type": "model_called", "request": 1, "call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
+        {"type": "model_said", "request": 1, "content": "I look. "},
+        {"type": "model_said", "request": 1, "content": "Both."},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
       ],
       "out": [
-        {"type": "may_call", "question": 1, "call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
+        {"type": "may_call", "question": 1, "tool_call": {"id": "a", "name": "look", "args": {"at": "fern"}}}
       ]
     },
     {
       "step": [
-        {"type": "model_called", "request": 1, "call": {"id": "b", "name": "look", "args": {"at": "moss"}}},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "b", "name": "look", "args": {"at": "moss"}}},
         {"type": "model_done", "request": 1}
       ],
       "out": [
-        {"type": "may_call", "question": 2, "call": {"id": "b", "name": "look", "args": {"at": "moss"}}}
+        {"type": "may_call", "question": 2, "tool_call": {"id": "b", "name": "look", "args": {"at": "moss"}}}
       ]
     },
     {
@@ -62,7 +62,7 @@
       ]
     },
     {
-      "step": [{"type": "model_said", "request": 2, "text": "The fern is dry."}],
+      "step": [{"type": "model_said", "request": 2, "content": "The fern is dry."}],
       "out": []
     },
     {

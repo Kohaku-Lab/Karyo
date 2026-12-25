@@ -10,7 +10,8 @@ export type ToolCall = { id: string; name: string; args: Content; extra?: Conten
 /** How a call runs. `after`: the ids of earlier calls of the answer that it waits for. */
 export type Run = { name: string; args: Content; ordered?: boolean; background?: boolean; notify?: boolean; after?: string[] };
 
-export type Decision = { run: Run } | { refuse: Content };
+/** What a run does not say is as the model wrote it: `{ run: {} }` is a plain yes. */
+export type Decision = { run: Partial<Run> } | { refuse: Content };
 
 export type Message = {
   role: "system" | "user" | "assistant" | "tool";
@@ -48,8 +49,8 @@ export type Input =
   | { type: "ask_again" }
   | { type: "wake_for" | "dont_wake_for"; tags: string[] }
   | { type: "drop_event"; tag: string; stop_turn?: boolean }
-  | { type: "model_said"; request: number; text: Content }
-  | { type: "model_called"; request: number; call: ToolCall; decision?: Decision }
+  | { type: "model_said"; request: number; content: Content }
+  | { type: "model_called"; request: number; tool_call: ToolCall; decision?: Decision }
   | { type: "model_done"; request: number; instead?: Content; ask_again?: boolean }
   | { type: "model_failed"; request: number; temporary?: boolean }
   | { type: "model_not_asked"; request: number; how?: "ok" | "refused" | "failed" | "suspended" }
@@ -77,11 +78,11 @@ export type WaitingEvent = TurnEvent & { event: number; kind: EventKind; when: "
 
 export type Want =
   | { type: "ask_model"; request: number; new_input: boolean; half_answer: boolean; line: number; messages: Message[] }
-  | { type: "may_call"; question: number; call: ToolCall }
+  | { type: "may_call"; question: number; tool_call: ToolCall }
   | { type: "call_tool"; call: number; id: string; run: Required<Omit<Run, "after">> & { after?: string[] } }
   | { type: "cancel"; request?: number; call?: number; wait?: number; question?: number }
   | { type: "compose_messages"; ticket: number; events: TurnEvent[]; now_in_background: number[]; cut_requests: Content[]; busy: boolean }
-  | { type: "choose_events"; ticket: number; at: "idle" | "calls" | "end"; events: WaitingEvent[] }
+  | { type: "choose_events"; ticket: number; at: "idle" | "running" | "calls" | "end"; events: WaitingEvent[] }
   | { type: "commit_rows"; up_to: number; rows: KeptRow[] }
   | { type: "wrap_up_turn"; ticket: number; how: TurnEnd; background: number[] }
   | { type: "wait_for_model"; request: number }
