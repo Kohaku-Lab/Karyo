@@ -125,6 +125,15 @@ impl Course {
         });
     }
 
+    /// The turn has these too, whose words are written. Returns the numbers of those that waited.
+    pub fn takes_also(&mut self, events: &[u64]) -> Vec<u64> {
+        let taken = self.queue.pick(events);
+        let nos = taken.iter().map(|one| one.no).collect();
+        self.new_input |= taken.iter().any(|one| !Self::is_own(one));
+        self.turn.events.extend(taken);
+        nos
+    }
+
     /// Take what waits into the running turn; false when there is nothing.
     pub(super) fn claim_more(&mut self, not_only_aside: bool, opening: bool) -> bool {
         let events = self.claim(not_only_aside);

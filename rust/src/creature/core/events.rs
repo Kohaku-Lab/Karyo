@@ -150,6 +150,24 @@ impl<C: Content> Core<C> {
         }
     }
 
+    /// The host has written these events into the messages as well.
+    pub(super) fn takes_also(&mut self, ticket: TicketNo, tags: &[Tag]) {
+        if ticket != self.course.ticket() || self.composing_is_over() {
+            return;
+        }
+        for event in self.course.takes_also(&self.known(tags)) {
+            let Some(source) = self.events.get(&event) else {
+                continue;
+            };
+            if let Some(call) = source.call {
+                self.course.has_heard(call);
+            }
+            if source.content.is_some() && !source.written {
+                self.composing.events.push(event);
+            }
+        }
+    }
+
     pub(super) fn composed(&mut self, ticket: TicketNo, messages: Vec<C>, answers: Vec<C>) {
         if ticket != self.course.ticket() || self.composing_is_over() {
             return;

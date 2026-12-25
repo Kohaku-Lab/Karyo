@@ -264,14 +264,18 @@ class ComposeMessages(_Ticket):
         self.events, self.now_in_background = one.events, one.now_in_background
         self.cut_requests, self.busy = one.cut_requests, one.busy
 
-    def write(self, *messages, background_texts=(), drop_events=False):
+    def write(self, *messages, background_texts=(), drop_events=False, also=()):
         """One message for all events, or one for each.
+
+        ``also``: events that still wait, as ``put`` returned them, and that stand in the messages
+        too.
 
         ``drop_events``: they say nothing and get none. Then the model is asked only if the
         conversation owes an answer.
         """
         texts = list(background_texts)
-        self._answer(core.MessagesComposed(self._number, list(messages), texts, drop_events))
+        one = core.MessagesComposed(self._number, list(messages), texts, drop_events, list(also))
+        self._answer(one)
 
 
 class WrapUpTurn(_Ticket):
@@ -345,9 +349,6 @@ class Kernel:
     ``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to
     the disk when it takes them again.
 
-    ``on_want(want)`` gets each want in the step that wants it, for a host that needs them so. Then
-    nothing comes from ``async for``.
-
     ``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``
     the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.
     """
@@ -359,7 +360,6 @@ class Kernel:
         *,
         rerun=None,
         on_notice=None,
-        on_want=None,
         start=True,
         skip_commits=False,
         **options,
@@ -373,7 +373,6 @@ class Kernel:
             self._core = core.Core(point, session.writer(name), **options)
         self.session, self.name = session, name
         self._on_notice = on_notice or (lambda one: None)
-        self._on_want = on_want
         self._wants, self._at_work, self._tasks = asyncio.Queue(), {}, set()
         self._left, self._drains, self._ended = deque(), False, False
         self._skips, self._refused, self._pause = skip_commits, None, FIRST_PAUSE
@@ -520,11 +519,7 @@ class Kernel:
         raise StopAsyncIteration
 
     def _give(self, want):
-        if self._on_want is None:
-            return self._wants.put_nowait(want)
-        if isinstance(want, _Want):
-            want._given = True
-        self._on_want(want)
+        self._wants.put_nowait(want)
 
     def _take(self, wants):
         """What a step wants comes behind what the steps before it wanted."""

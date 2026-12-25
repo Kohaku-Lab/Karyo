@@ -249,6 +249,7 @@ fn the_words_of_a_person_move_the_running_calls() {
                 messages: vec![text("one")],
                 background_texts: vec![],
                 drop_events: false,
+                also: vec![],
             }],
             &["began", "ask 1 heard"],
         )
@@ -260,6 +261,7 @@ fn the_words_of_a_person_move_the_running_calls() {
                 messages: vec![text("two")],
                 background_texts: vec![text("runs")],
                 drop_events: false,
+                also: vec![],
             }],
             &["ask 2 heard"],
         )
@@ -276,6 +278,7 @@ fn a_moved_call_is_answered_at_its_place() {
             messages: vec![text("one")],
             background_texts: vec![],
             drop_events: false,
+            also: vec![],
         }],
         &["began", "ask 1 heard"],
     );
@@ -296,6 +299,7 @@ fn a_moved_call_is_answered_at_its_place() {
             messages: vec![],
             background_texts: vec![text("runs")],
             drop_events: false,
+            also: vec![],
         }],
         &["ask 2"],
     )
@@ -384,6 +388,7 @@ fn a_message_that_makes_way_names_what_it_cut() {
                 messages: vec![text("one")],
                 background_texts: vec![],
                 drop_events: false,
+                also: vec![],
             }],
             &["began", "ask 1 heard"],
         )
@@ -478,12 +483,14 @@ fn an_edit_puts_back_what_was_not_written_yet() {
         messages: vec![text(one)],
         background_texts: vec![],
         drop_events: false,
+        also: vec![],
     };
     let runs = MessagesComposed {
         ticket: 2,
         messages: vec![],
         background_texts: vec![text("runs")],
         drop_events: false,
+        also: vec![],
     };
     let again = |request| ModelDone { request, instead: None, ask_again: true };
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
@@ -592,6 +599,7 @@ fn wrote_down(ticket: u64, all: &[&str]) -> Input<Text> {
         messages: all.iter().map(|one| text(one)).collect(),
         background_texts: vec![],
         drop_events: false,
+        also: vec![],
     }
 }
 
@@ -738,6 +746,7 @@ fn an_edit_while_the_end_of_a_left_call_is_written_down_opens_no_turn_for_it() {
         messages: vec![],
         background_texts: vec![text("goes on")],
         drop_events: false,
+        also: vec![],
     };
     turn.step([moved], &["over Ok", "event 1 Ok"])
         .step([result(1)], &["write [\"result 1\"] moved [] cut []"]);
@@ -835,6 +844,7 @@ fn a_call_without_an_id_goes_to_the_background_in_the_words_of_the_host() {
         messages: vec![text("one ended, one goes on"), text("event 2")],
         background_texts: vec![text("")],
         drop_events: false,
+        also: vec![],
     };
     turn.step([words], &["ask 2 heard"]);
     turn.reads(&[
@@ -874,6 +884,7 @@ fn an_event_without_a_message_opens_no_request_unless_the_line_owes_an_answer() 
         messages: vec![],
         background_texts: vec![],
         drop_events: true,
+        also: vec![],
     };
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
         .step([says_nothing(1)], &["began", "over Ok", "event 1 Ok"]);

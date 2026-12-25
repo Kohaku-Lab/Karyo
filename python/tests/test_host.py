@@ -16,6 +16,7 @@ from karyo.creature.core import (
     Core,
     Event,
     EventsChosen,
+    EventSettled,
     LineSwitched,
     MayCall,
     MessagesComposed,
@@ -111,6 +112,19 @@ class Host(unittest.TestCase):
         wants = machine.step(MessagesComposed(ticket, [], drop_events=True))
         self.assertEqual(kinds(wants)[:2], [TurnBegan, TurnOver])
         self.assertEqual(len(machine.line), 0)
+
+    def test_what_came_while_the_messages_were_written_stands_in_them(self):
+        machine = Core(compose=True, choose=True)
+        asked = machine.step(Event("One.", tag="first"))[0]
+        write = machine.step(EventsChosen(asked.ticket, [asked.events[0].event]))[0]
+        machine.step(Event("Two.", tag="late"))
+        wants = machine.step(MessagesComposed(write.ticket, ["One. Two."], also=["late"]))
+        self.assertEqual(kinds(wants), [TurnBegan, AskModel])
+        self.assertEqual(machine.waiting_events, [])
+        settled = [
+            one.tag for one in machine.step(StopTurn(), ModelDone(1)) if type(one) is EventSettled
+        ]
+        self.assertEqual(settled, ["first", "late"])
 
     def test_the_ends_of_calls_in_the_text_make_one_message(self):
         machine = Core(compose=True)

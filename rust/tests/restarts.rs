@@ -56,6 +56,7 @@ impl Agent {
                         messages,
                         background_texts: vec![],
                         drop_events: false,
+                        also: vec![],
                     }
                 }
                 Want::WrapUpTurn { ticket, .. } if self.ends => TurnWrappedUp(ticket),

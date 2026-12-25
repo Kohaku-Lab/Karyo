@@ -99,12 +99,13 @@ impl<C: Content> Core<C> {
         let is_left = |one: &Running<C>| one.id.is_empty() && one.unanswered && stands(one);
         let left = self.running.iter().filter(|(_, one)| is_left(one));
         for call in left.map(|(call, _)| *call).collect::<Vec<_>>() {
-            let Some(one) = self.running.remove(&call) else {
+            let Some(one) = self.running.get_mut(&call) else {
                 continue;
             };
+            one.unanswered = false;
             let lost = || (self.texts.lost_text.clone(), one.row);
-            let (content, row) = one.result.unwrap_or_else(lost);
-            self.answers.push((call, one.id, content, row));
+            let (content, row) = one.result.take().unwrap_or_else(lost);
+            self.answers.push((call, String::new(), content, row));
         }
         self.add_answers();
     }

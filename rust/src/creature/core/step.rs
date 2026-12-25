@@ -310,7 +310,10 @@ impl<C: Content> Core<C> {
             | Input::ModelFailed { .. } => {}
             Input::ModelNotAsked { request, how } => self.course.not_asked(request, how),
             Input::ToolResult { call, content, how } => self.ended(call, content, how),
-            Input::MessagesComposed { ticket, messages, background_texts: answers, .. } => {
+            Input::MessagesComposed {
+                ticket, messages, background_texts: answers, also, ..
+            } => {
+                self.takes_also(ticket, &also);
                 self.composed(ticket, messages, answers)
             }
             Input::EventsChosen { ticket, events } => self.course.chosen(ticket, &events),

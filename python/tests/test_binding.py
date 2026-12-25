@@ -716,20 +716,6 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await kernel.put("one"), "failed")
         self.assertEqual(await kernel.put("two"), "ok")
 
-    async def test_a_host_gets_each_want_in_the_step_that_wants_it(self):
-        seen = []
-        kernel = Kernel(on_want=seen.append)
-        over = kernel.put("Look.")
-        (asked,) = seen
-        asked.answer(ToolCall("a", "look", {}))
-        seen[-1].run()
-        self.assertEqual([type(one).__name__ for one in seen], ["AskModel", "MayCall", "CallTool"])
-        seen[-1].done("green")
-        asked.end()
-        seen[-1].answer("It is green.")
-        seen[-1].end()
-        self.assertEqual((await over, seen[-1].how), ("ok", "ok"))
-
     def test_a_content_may_be_an_object_of_your_own(self):
         class Said:
             def __init__(self, text):

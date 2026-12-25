@@ -277,6 +277,7 @@ impl Host {
                         messages,
                         background_texts: answers,
                         drop_events,
+                        also: vec![],
                     });
                 }
                 Want::ChooseEvents { ticket, events, .. } => {
@@ -330,6 +331,27 @@ impl Host {
         }
     }
 
+    /// Write what waits into the messages too.
+    fn adds(&mut self, answer: &mut Input<Text>) {
+        let Input::MessagesComposed { messages, also, .. } = answer else {
+            return;
+        };
+        if messages.is_empty() || !self.dice.one_in(6) {
+            return;
+        }
+        *also = self.kernel.waiting_events();
+        // What a stop has put back stands in the conversation already.
+        let written = self.messages();
+        also.retain(|tag| !written.contains(&self.said_by[tag].0));
+        for tag in also {
+            let said = &self.said_by[tag].0;
+            match messages[0].0.contains('+') {
+                true => messages[0].0 += &format!("+{said}"),
+                false => messages.push(Text(said.clone())),
+            }
+        }
+    }
+
     /// Whether the host goes on although the row with this id is not on disk.
     fn is_skipped(&self, id: &[u8]) -> bool {
         let mut found = false;
@@ -352,7 +374,8 @@ impl Host {
         }
         let mut at = self.dice.roll(choices as u64) as usize;
         if at < self.owes.len() {
-            let one = self.owes.remove(at);
+            let mut one = self.owes.remove(at);
+            self.adds(&mut one);
             self.step(one);
             return true;
         }
@@ -702,8 +725,8 @@ impl Host {
         }
     }
 
-    /// What was sent stands in a message of some line, once, or was taken back.
-    fn nothing_is_lost(&self) {
+    /// All that stands in a message of any line.
+    fn messages(&self) -> String {
         let (mut messages, mut rows) = (String::new(), BTreeMap::<u64, String>::new());
         self.session
             .rows(None, 0, &mut |no, _, bytes| {
@@ -714,6 +737,12 @@ impl Host {
                 rows.insert(no, row);
             })
             .unwrap();
+        messages
+    }
+
+    /// What was sent stands in a message of some line, once, or was taken back.
+    fn nothing_is_lost(&self) {
+        let messages = self.messages();
         let unread = self
             .session
             .resume_point::<Text>(NAME)

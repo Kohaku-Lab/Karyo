@@ -157,18 +157,21 @@ class ToolResult:
 class MessagesComposed:
     """``messages`` for the events of a ``ComposeMessages``, ``background_texts`` for the calls that
     are in the background now. ``drop_events``: the events say nothing and get no message.
+    ``also``: the tags of events that still waited and that these messages hold too.
     """
 
     ticket: int
     messages: list[Content]
     background_texts: list[Content]
     drop_events: bool
+    also: list[Any]
     def __init__(
         self,
         ticket: int,
         messages: list[Content],
         background_texts: list[Content] = ...,
         drop_events: bool = False,
+        also: Sequence[Any] = ...,
     ) -> None: ...
 
 class EventsChosen:

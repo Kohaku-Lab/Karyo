@@ -88,13 +88,14 @@ impl<C: Content> Core<C> {
                 messages,
                 background_texts: answers,
                 drop_events,
+                also,
             } => {
                 self.known_ticket(*ticket)?;
                 if *ticket != self.course.ticket() || self.composing_is_over() {
                     return Ok(());
                 }
-                let missing =
-                    messages.is_empty() && !self.composing.events.is_empty() && !drop_events;
+                let has_events = !(self.composing.events.is_empty() && also.is_empty());
+                let missing = messages.is_empty() && has_events && !drop_events;
                 refuse(missing, &|| "events were taken, but no message holds them".into())?;
                 let wanted = self.composing.now_in_background.len();
                 refuse(answers.len() != wanted, &|| {
