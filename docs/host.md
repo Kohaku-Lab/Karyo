@@ -25,7 +25,7 @@ has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
 | `Cancel(request=)`, `Cancel(question=)`, `Cancel(wait=)` | end it | nothing | |
 | `Cancel(call=)` | tell the tool to stop | its `ToolResult` all the same: `stopped`, or `ok` if it was quicker | no other turn begins |
 | `CommitRows(up_to)` | put the rows up to this one on disk, beside everything else | `RowsCommitted(up_to)` or `RowsNotCommitted(up_to)` | calls whose rows wait never begin |
-| `ComposeMessages(ticket, ...)`, only with `compose` | make the messages for these events | `MessagesComposed`: at least one message if there were events, and one text for each of `now_in_background` | the turn stands still |
+| `ComposeMessages(ticket, ...)`, only with `compose` | make the messages for these events | `MessagesComposed`: at least one message if there were events, unless you say `drop_events` because they say nothing, and one text for each of `now_in_background` | the turn stands still |
 | `ChooseEvents(ticket, at, events)`, only with `choose` | say which of these the turn takes in: a person has spoken while calls run (`running`; they go to the background if something is taken), the calls of an answer are over (`calls`), the turn would end (`end`), or none runs (`idle`) | once `EventsChosen(ticket, numbers)`, also with none; a turn goes on or ends then | the turn stands still, and none opens; at `running` it goes on when the calls are over |
 | `WrapUpTurn(ticket, ...)`, only with `wrap_up` | what belongs to the end of a turn | `TurnWrappedUp(ticket)` | no other turn begins |
 | `WaitForModel(request)`, only with `wait` | wait until the service is there again | `WaitOver(request, why)` | the turn stands still, until a person says something (not with `retry_on_message=False`) or it is stopped |
@@ -47,7 +47,7 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 | `PauseTurns()`, `ResumeTurns()` | no turn opens until then; the running one goes on |
 | `StopTurn()`, `StopCall(call)` | end the turn, or one call. `for_event`, `for_waiting` and `not_needed` say for what |
 | `MoveToBackground(call)`, `UnblockBehind(call)` | the turn, or the calls behind it, wait for it no longer |
-| `SwitchLine(line)`, `AskAgain()` | go on with another line; have its end answered once more |
+| `SwitchLine(line)`, `AskAgain()` | go on with another line; have its end answered once more. With `keep_turn` the running turn goes on, as when you shorten the line for the request that is wanted |
 | `CommitAgain()`, `SkipCommit()` | what follows after a refused commit |
 | `Close(stop=)` | no turn opens any more |
 
@@ -63,6 +63,15 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 6. What belongs to one moment goes in with one step: `step(SwitchLine(line), Event("something else"))` is an edit. In two steps
    a turn can open between them with something that was waiting.
 
+## Calls in the text
+
+A model without calls of its own writes them into its answer, and you find them there. Give them in with an empty `id`:
+`ModelCalled(request, ToolCall("", name, args))`. The message of the model then says only its text. No message answers such
+a call by itself: when the turn has waited for all of them, their ends come with `ComposeMessages`, together with whatever
+else was said, and you write one message for all or one for each. A call that goes to the background is named in
+`now_in_background`; say so in a message, for its text among the `background_texts` is not used. What ends after a stop is a
+message of the user, in the words of its `ToolResult`.
+
 ## Never
 
 - **Never say `RowsCommitted` when it is not so.** Say `RowsNotCommitted(up_to)`. Then no call begins whose row is not on disk,
@@ -73,7 +82,7 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 - **Never run a call twice.** After a restart the core asks for a `CallTool` again only if you have set `rerun` for it in the
   `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost.
 - **Never have two cores write under one name.** `session.writer(name)` refuses the second.
-- **Never change a content that you have given in.** The core holds the object itself. In Python that may be an object of your
+- **Never change a content that you have given in.** Grow a line with `line[3].changed(content=...)` instead: it still counts as the same message. The core holds the object itself. In Python that may be an object of your
   own class: with a method `__content__()` it says what it is as text, numbers, lists and dicts, and a session keeps that.
 
 ## What comes too late, twice, or not at all

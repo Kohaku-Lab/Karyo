@@ -244,13 +244,12 @@ fn the_words_of_a_person_move_the_running_calls() {
     let mut turn = turn(ALL);
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
         .step(
-            [
-                MessagesComposed {
-                    ticket: 1,
-                    messages: vec![text("one")],
-                    background_texts: vec![],
-                },
-            ],
+            [MessagesComposed {
+                ticket: 1,
+                messages: vec![text("one")],
+                background_texts: vec![],
+                drop_events: false,
+            }],
             &["began", "ask 1 heard"],
         )
         .step([wrote(1, "a", ""), whole(1)], &["call 1"])
@@ -260,6 +259,7 @@ fn the_words_of_a_person_move_the_running_calls() {
                 ticket: 2,
                 messages: vec![text("two")],
                 background_texts: vec![text("runs")],
+                drop_events: false,
             }],
             &["ask 2 heard"],
         )
@@ -271,7 +271,12 @@ fn a_moved_call_is_answered_at_its_place() {
     let mut turn = turn(ALL);
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"]);
     turn.step(
-        [MessagesComposed { ticket: 1, messages: vec![text("one")], background_texts: vec![] }],
+        [MessagesComposed {
+            ticket: 1,
+            messages: vec![text("one")],
+            background_texts: vec![],
+            drop_events: false,
+        }],
         &["began", "ask 1 heard"],
     );
     turn.step(
@@ -286,7 +291,12 @@ fn a_moved_call_is_answered_at_its_place() {
     .step([result(1), result(3)], &[])
     .step([MoveToBackground(2)], &["2 moves", "write [] moved [2] cut []"])
     .step(
-        [MessagesComposed { ticket: 2, messages: vec![], background_texts: vec![text("runs")] }],
+        [MessagesComposed {
+            ticket: 2,
+            messages: vec![],
+            background_texts: vec![text("runs")],
+            drop_events: false,
+        }],
         &["ask 2"],
     )
     .reads(&[
@@ -314,7 +324,10 @@ fn the_end_of_a_call_is_told_as_long_as_its_message_stands() {
         let (of, note) = (turn.0.line().clone(), Message::new(Role::User, text("a note")));
         let to = if keeps == 2 { None } else { Some(1) };
         let pieces = vec![Piece::Old { from: 0, to }, Piece::New(note)];
-        turn.step([SwitchLine { from: of, pieces, any_origin: false }], &["line"]);
+        turn.step(
+            [SwitchLine { from: of, pieces, any_origin: false, keep_turn: false }],
+            &["line"],
+        );
         turn.step([ReleaseEvents], if keeps == 2 { &["began", "ask 2"] } else { &[] });
     }
 }
@@ -366,13 +379,12 @@ fn a_message_that_makes_way_names_what_it_cut() {
     let mut turn = turn(ALL);
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
         .step(
-            [
-                MessagesComposed {
-                    ticket: 1,
-                    messages: vec![text("one")],
-                    background_texts: vec![],
-                },
-            ],
+            [MessagesComposed {
+                ticket: 1,
+                messages: vec![text("one")],
+                background_texts: vec![],
+                drop_events: false,
+            }],
             &["began", "ask 1 heard"],
         )
         .step([says(2)], &[])
@@ -394,12 +406,12 @@ fn a_broken_answer_goes_on_where_it_broke() {
         .step(
             [
                 said(1, "half of"),
-                ModelFailed { request: 1, temporary: true },
+                ModelFailed { request: 1, temporary: true, instead: None },
             ],
             &["wait 1"],
         )
         .step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2 half"])
-        .step([ModelFailed { request: 2, temporary: true }], &["wait 2"])
+        .step([ModelFailed { request: 2, temporary: true, instead: None }], &["wait 2"])
         .step(
             [WaitOver { request: 2, why: WaitEnd::GaveUp }],
             &["over Failed", "event 1 Failed"],
@@ -426,7 +438,7 @@ fn a_host_that_says_so_waits_on_when_a_person_speaks() {
     let options = Options { wait: true, retry_on_message: false, ..Options::default() };
     let mut turn = turn(options);
     turn.step([says(1)], &["began", "ask 1 heard"])
-        .step([ModelFailed { request: 1, temporary: true }], &["wait 1"])
+        .step([ModelFailed { request: 1, temporary: true, instead: None }], &["wait 1"])
         .step([says(2)], &[])
         .step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2 heard"]);
     turn.reads(&["user: event 1", "user: event 2"]);
@@ -440,7 +452,7 @@ fn an_edit_begins_at_once_and_only_its_first_ordered_call_waits() {
     let (of, pieces) = (turn.0.line().clone(), vec![Piece::Old { from: 0, to: Some(0) }]);
     turn.step(
         [
-            SwitchLine { from: of, pieces, any_origin: false },
+            SwitchLine { from: of, pieces, any_origin: false, keep_turn: false },
             comes(2, When::First),
         ],
         &[
@@ -465,9 +477,14 @@ fn an_edit_puts_back_what_was_not_written_yet() {
         ticket,
         messages: vec![text(one)],
         background_texts: vec![],
+        drop_events: false,
     };
-    let runs =
-        MessagesComposed { ticket: 2, messages: vec![], background_texts: vec![text("runs")] };
+    let runs = MessagesComposed {
+        ticket: 2,
+        messages: vec![],
+        background_texts: vec![text("runs")],
+        drop_events: false,
+    };
     let again = |request| ModelDone { request, instead: None, ask_again: true };
     turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
         .step([written(1, "one")], &["began", "ask 1 heard"])
@@ -493,7 +510,7 @@ fn an_edit_puts_back_what_was_not_written_yet() {
     turn.step(
         [
             StopTurn(StopFor::NotNeeded),
-            SwitchLine { from: of, pieces, any_origin: false },
+            SwitchLine { from: of, pieces, any_origin: false, keep_turn: false },
         ],
         &wants,
     );
@@ -510,11 +527,16 @@ fn a_summary_leaves_the_running_turn_alone() {
     turn.step([wrote(2, "a", "")], &["call 1"]);
     let pieces = vec![Piece::New(short), Piece::Old { from: 2, to: None }];
     turn.step(
-        [SwitchLine { from: of.clone(), pieces: pieces.clone(), any_origin: false }],
+        [SwitchLine {
+            from: of.clone(),
+            pieces: pieces.clone(),
+            any_origin: false,
+            keep_turn: false,
+        }],
         &["line"],
     )
     // The line it was made for is left: a second one comes too late.
-    .step([SwitchLine { from: of, pieces, any_origin: false }], &[])
+    .step([SwitchLine { from: of, pieces, any_origin: false, keep_turn: false }], &[])
     .step([whole(2), result(1)], &["ask 3"])
     .reads(&[
         "user: in short",
@@ -531,7 +553,7 @@ fn going_back_between_a_call_and_its_answer_closes_it() {
         .step([wrote(1, "a", ""), whole(1), result(1)], &["call 1", "ask 2"]);
     let (of, pieces) = (turn.0.line().clone(), vec![Piece::Old { from: 0, to: Some(2) }]);
     turn.step(
-        [SwitchLine { from: of, pieces, any_origin: false }],
+        [SwitchLine { from: of, pieces, any_origin: false, keep_turn: false }],
         &["stop ask 2", "over Stopped", "event 1 Stopped", "line"],
     )
     .reads(&["user: event 1", "model: +a", "tool: cut off for a"]);
@@ -569,6 +591,7 @@ fn wrote_down(ticket: u64, all: &[&str]) -> Input<Text> {
         ticket,
         messages: all.iter().map(|one| text(one)).collect(),
         background_texts: vec![],
+        drop_events: false,
     }
 }
 
@@ -710,13 +733,20 @@ fn an_edit_while_the_end_of_a_left_call_is_written_down_opens_no_turn_for_it() {
         .step([wrote_down(1, &["event 1"])], &["began", "ask 1 heard"]);
     turn.step([wrote(1, "a", "background")], &["call 1"])
         .step([whole(1)], &["write [] moved [1] cut []"]);
-    let moved =
-        MessagesComposed { ticket: 2, messages: vec![], background_texts: vec![text("goes on")] };
+    let moved = MessagesComposed {
+        ticket: 2,
+        messages: vec![],
+        background_texts: vec![text("goes on")],
+        drop_events: false,
+    };
     turn.step([moved], &["over Ok", "event 1 Ok"])
         .step([result(1)], &["write [\"result 1\"] moved [] cut []"]);
     let from = turn.0.line().clone();
     let pieces = vec![Piece::Old { from: 0, to: Some(1) }];
-    turn.step([SwitchLine { from, pieces, any_origin: false }], &["over Stopped", "line"]);
+    turn.step(
+        [SwitchLine { from, pieces, any_origin: false, keep_turn: false }],
+        &["over Stopped", "line"],
+    );
     turn.step([wrote_down(3, &["result 1"])], &[]);
     assert!(!turn.0.in_turn());
 }
@@ -770,4 +800,130 @@ fn words_that_are_held_move_no_calls_until_they_are_released() {
         .step([wrote(1, "a", ""), whole(1)], &["call 1"])
         .step([HoldEvents { let_waiting_join: false }, says(2)], &[])
         .step([ReleaseEvents], &["1 moves", "ask 2 heard"]);
+}
+
+/// The calls of a model that writes them into its text have no ids.
+fn in_text(turn: &mut Turn) {
+    turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
+        .step([wrote_down(1, &["event 1"])], &["began", "ask 1 heard"])
+        .step([said(1, "I look"), wrote(1, "", ""), wrote(1, "", "")], &["call 1", "call 2"]);
+}
+
+#[test]
+fn the_ends_of_calls_without_an_id_make_one_message_with_what_joined() {
+    let mut turn = turn(Options { compose: true, ..Options::default() });
+    in_text(&mut turn);
+    turn.step([whole(1), result(2)], &[])
+        .step([result(1)], &["write [\"result 1\", \"result 2\"] moved [] cut []"])
+        .step([wrote_down(2, &["both"])], &["ask 2"]);
+    turn.reads(&["user: event 1", "model: I look", "user: both"]);
+}
+
+#[test]
+fn a_call_without_an_id_goes_to_the_background_in_the_words_of_the_host() {
+    let mut turn = turn(Options { compose: true, ..Options::default() });
+    in_text(&mut turn);
+    turn.step([whole(1), result(1)], &[]).step(
+        [says(2)],
+        &[
+            "2 moves",
+            "write [\"result 1\", \"event 2\"] moved [2] cut []",
+        ],
+    );
+    let words = MessagesComposed {
+        ticket: 2,
+        messages: vec![text("one ended, one goes on"), text("event 2")],
+        background_texts: vec![text("")],
+        drop_events: false,
+    };
+    turn.step([words], &["ask 2 heard"]);
+    turn.reads(&[
+        "user: event 1",
+        "model: I look",
+        "user: one ended, one goes on",
+        "user: event 2",
+    ]);
+}
+
+#[test]
+fn a_stop_tells_what_has_ended_and_later_what_ends_after_it() {
+    let mut turn = turn(Options { compose: true, ..Options::default() });
+    in_text(&mut turn);
+    turn.step([whole(1), result(1)], &[])
+        .step(
+            [StopTurn(StopFor::Nothing)],
+            &["stop call 2", "write [\"result 1\"] moved [] cut []"],
+        )
+        .step([wrote_down(2, &["result 1"])], &["over Stopped", "event 1 Stopped"])
+        // Nobody asks the model before the other one has ended.
+        .step([says(2)], &[])
+        .step([result(2)], &["write [\"event 2\"] moved [] cut []"]);
+    turn.reads(&[
+        "user: event 1",
+        "model: I look",
+        "user: result 1",
+        "user: result 2",
+    ]);
+}
+
+#[test]
+fn an_event_without_a_message_opens_no_request_unless_the_line_owes_an_answer() {
+    let mut turn = turn(Options { compose: true, ..Options::default() });
+    let says_nothing = |ticket| MessagesComposed {
+        ticket,
+        messages: vec![],
+        background_texts: vec![],
+        drop_events: true,
+    };
+    turn.step([says(1)], &["write [\"event 1\"] moved [] cut []"])
+        .step([says_nothing(1)], &["began", "over Ok", "event 1 Ok"]);
+    turn.0
+        .add(Message::new(Role::User, text("written before")))
+        .unwrap();
+    turn.step([says(2)], &["write [\"event 2\"] moved [] cut []"])
+        .step([says_nothing(3)], &["began", "ask 1 heard"]);
+}
+
+#[test]
+fn a_changed_message_still_has_its_calls() {
+    let mut turn = turn(Options::default());
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([wrote(1, "a", "background"), whole(1)], &["call 1", "over Ok", "event 1 Ok"]);
+    let from = turn.0.line().clone();
+    let called = &from.messages()[1];
+    let shorter = called.changed(vec![(0, text("shorter"))], called.calls.clone());
+    let pieces = vec![
+        Piece::Old { from: 0, to: Some(1) },
+        Piece::New(shorter),
+        Piece::Old { from: 2, to: None },
+    ];
+    turn.step([SwitchLine { from, pieces, any_origin: false, keep_turn: false }], &["line"])
+        .step([says(2)], &["began", "ask 2 heard"])
+        .step([said(2, "two"), whole(2)], &["over Ok", "event 2 Ok"]);
+    let from = turn.0.line().clone();
+    let pieces = vec![Piece::Old { from: 0, to: Some(3) }];
+    turn.step([SwitchLine { from, pieces, any_origin: false, keep_turn: false }], &["line"])
+        .step([result(1)], &["began", "ask 3"]);
+}
+
+#[test]
+fn a_line_that_the_host_shortens_keeps_the_turn_that_asks() {
+    let mut turn = turn(Options::default());
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([said(1, "one"), whole(1)], &["over Ok", "event 1 Ok"])
+        .step([says(2)], &["began", "ask 2 heard"]);
+    let from = turn.0.line().clone();
+    let pieces = vec![Piece::New(Message::new(Role::User, text("short")))];
+    turn.step([SwitchLine { from, pieces, any_origin: false, keep_turn: true }], &["line"])
+        .step([said(2, "two"), whole(2)], &["over Ok", "event 2 Ok"]);
+    turn.reads(&["user: short", "model: two"]);
+}
+
+#[test]
+fn what_stays_of_a_failed_answer_is_what_the_host_says() {
+    let mut turn = turn(Options::default());
+    let failed = ModelFailed { request: 1, temporary: false, instead: Some(text("half")) };
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([said(1, "ha"), failed], &["over Failed", "event 1 Failed"]);
+    turn.reads(&["user: event 1", "model: half"]);
 }

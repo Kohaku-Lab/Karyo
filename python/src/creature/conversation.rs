@@ -66,7 +66,40 @@ impl PyMessage {
             call_rows: Vec::new(),
             tool_call_id,
             source_rows,
+            mark: Default::default(),
         })))
+    }
+
+    /// The same message with another content or other calls: a turn that runs goes on when it
+    /// stands in the place of this one, and calls still belong to it. The calls keep their ids.
+    #[pyo3(signature = (*, content = None, calls = None))]
+    fn changed(
+        &self,
+        py: Python<'_>,
+        content: Option<PyContent>,
+        calls: Option<Vec<Py<PyToolCall>>>,
+    ) -> PyResult<Self> {
+        let said = content.map_or_else(|| self.0.said.clone(), |content| vec![(0, content)]);
+        let calls = match calls {
+            Some(calls) => calls
+                .iter()
+                .map(|one| one.borrow(py).read(py))
+                .collect::<PyResult<Vec<_>>>()?,
+            None => self.0.calls.clone(),
+        };
+        if !calls
+            .iter()
+            .map(|one| &one.id)
+            .eq(self.0.calls.iter().map(|one| &one.id))
+        {
+            return Err(PyValueError::new_err("the calls of a changed message keep their ids"));
+        }
+        Ok(PyMessage(Arc::new(self.0.changed(said, calls))))
+    }
+
+    /// Whether both are one message, whatever was changed on it since.
+    fn is_same(&self, other: &Self) -> bool {
+        self.0.mark.is(&other.0.mark)
     }
 
     #[getter]

@@ -143,6 +143,10 @@ impl Course {
         };
         self.answer.joined = true;
         let now_in_background = std::mem::take(&mut self.now_in_background);
+        let events = std::mem::take(&mut self.ended_apart)
+            .into_iter()
+            .chain(events)
+            .collect();
         self.take(events, now_in_background, cut, busy, opening, Then::Ask);
     }
 
@@ -216,11 +220,13 @@ impl Course {
         self.join(events, false);
     }
 
-    /// Go on, but have the calls that go to the background answered before.
+    /// Go on, but have the calls that go to the background answered before, and the ends told that
+    /// no answer tells.
     pub(super) fn go(&mut self, then: Then) {
-        if !self.now_in_background.is_empty() {
+        if !self.now_in_background.is_empty() || !self.ended_apart.is_empty() {
             let now_in_background = std::mem::take(&mut self.now_in_background);
-            return self.take(Vec::new(), now_in_background, Vec::new(), false, false, then);
+            let events = std::mem::take(&mut self.ended_apart);
+            return self.take(events, now_in_background, Vec::new(), false, false, then);
         }
         match then {
             Then::Ask => self.ask_model(),
@@ -235,11 +241,17 @@ impl Course {
             .retain(|background| *background != call);
     }
 
-    /// The words are in the conversation.
-    pub fn composed(&mut self, ticket: TicketNo) {
-        let Phase::Composing { opening, then } = self.phase else {
+    /// The words are in the conversation. `owes_answer`: they or something before them are to be
+    /// answered.
+    pub fn composed(&mut self, ticket: TicketNo, owes_answer: bool) {
+        let Phase::Composing { opening, mut then } = self.phase else {
             return;
         };
+        let answer = &self.answer;
+        let asks_again = answer.had_calls || answer.ask_again || answer.woken.is_some();
+        if then == Then::Ask && !owes_answer && !asks_again {
+            then = Then::End(TurnEnd::Ok);
+        }
         if ticket != self.ticket {
             return;
         }

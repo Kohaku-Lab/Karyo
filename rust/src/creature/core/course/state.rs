@@ -97,6 +97,9 @@ pub struct Course {
     pub(super) last_event: u64,
     /// Calls that went to the background and of which the model has not read so.
     pub(super) now_in_background: Vec<CallNo>,
+    /// Calls without an id, and the events of their ends that no message has yet.
+    pub(super) apart: Vec<CallNo>,
+    pub(super) ended_apart: Vec<QueuedEvent>,
     /// Whether something was said since the last request.
     pub(super) new_input: bool,
     pub(super) paused: bool,
@@ -127,6 +130,8 @@ impl Course {
             calls: Calls::default(),
             last_event: 0,
             now_in_background: Vec::new(),
+            apart: Vec::new(),
+            ended_apart: Vec::new(),
             new_input: false,
             paused: false,
             closed: false,

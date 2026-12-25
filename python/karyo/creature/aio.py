@@ -60,7 +60,7 @@ class _Want:
 class AskModel(_Want):
     """Ask the model for the next answer.
 
-    ``messages``: the conversation, a list of your own. ``new_input``: something was said since
+    ``messages``: the conversation, a new list each time. ``new_input``: something was said since
     the last request. ``half_answer``: the last message is half an answer that is to go on.
     """
 
@@ -68,9 +68,13 @@ class AskModel(_Want):
 
     def __init__(self, kernel, one):
         super().__init__(kernel, ("request", one.request))
-        self.line, self.messages = one.line, one.line[:]
+        self.line = one.line
         self.new_input, self.half_answer = one.new_input, one.half_answer
         self._request = one.request
+
+    @property
+    def messages(self):
+        return self.line[:]
 
     def answer(self, piece):
         """The next piece: a text, or a ``ToolCall``, about which ``MayCall`` asks then."""
@@ -88,11 +92,11 @@ class AskModel(_Want):
         """The answer is whole. ``instead`` replaces its text; ``ask_again``: ask once more."""
         self._finish(core.ModelDone(self._request, instead, ask_again))
 
-    def fail(self, why, *, temporary=False):
-        """The request failed. ``temporary``: waiting may help."""
+    def fail(self, why, *, temporary=False, instead=None):
+        """The request failed. ``temporary``: waiting may help. ``instead`` replaces its words."""
         if self._is_open:
             _log.warning("the model did not answer: %s", why)
-        self._finish(core.ModelFailed(self._request, temporary))
+        self._finish(core.ModelFailed(self._request, temporary, instead))
 
     def refuse(self, why=None, *, suspend=False):
         """The model is not asked and the turn ends. ``suspend``: it goes on in a later one."""
@@ -260,10 +264,14 @@ class ComposeMessages(_Ticket):
         self.events, self.now_in_background = one.events, one.now_in_background
         self.cut_requests, self.busy = one.cut_requests, one.busy
 
-    def write(self, *messages, background_texts=()):
-        """One message for all events, or one for each."""
+    def write(self, *messages, background_texts=(), drop_events=False):
+        """One message for all events, or one for each.
+
+        ``drop_events``: they say nothing and get none. Then the model is asked only if the
+        conversation owes an answer.
+        """
         texts = list(background_texts)
-        self._answer(core.MessagesComposed(self._number, list(messages), texts))
+        self._answer(core.MessagesComposed(self._number, list(messages), texts, drop_events))
 
 
 class WrapUpTurn(_Ticket):
@@ -337,6 +345,9 @@ class Kernel:
     ``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to
     the disk when it takes them again.
 
+    ``on_want(want)`` gets each want in the step that wants it, for a host that needs them so. Then
+    nothing comes from ``async for``.
+
     ``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``
     the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.
     """
@@ -348,6 +359,7 @@ class Kernel:
         *,
         rerun=None,
         on_notice=None,
+        on_want=None,
         start=True,
         skip_commits=False,
         **options,
@@ -361,6 +373,7 @@ class Kernel:
             self._core = core.Core(point, session.writer(name), **options)
         self.session, self.name = session, name
         self._on_notice = on_notice or (lambda one: None)
+        self._on_want = on_want
         self._wants, self._at_work, self._tasks = asyncio.Queue(), {}, set()
         self._left, self._drains, self._ended = deque(), False, False
         self._skips, self._refused, self._pause = skip_commits, None, FIRST_PAUSE
@@ -419,14 +432,24 @@ class Kernel:
             calls = [number for number, *_ in self.open_calls]
         self.step(*[core.MoveToBackground(call) for call in calls])
 
-    def switch(self, line, content=None, sender="user", *, ask_again=False, any_origin=False):
+    def switch(
+        self,
+        line,
+        content=None,
+        sender="user",
+        *,
+        ask_again=False,
+        any_origin=False,
+        keep_turn=False,
+    ):
         """Go on with another line, one that was grown from the present one.
 
         With ``content`` that is said there at once, before everything that waits; what is
         returned can be awaited then. With ``ask_again`` its end is answered once more.
-        ``any_origin``: whatever line it was grown from.
+        ``any_origin``: whatever line it was grown from. ``keep_turn``: the running turn goes on,
+        whatever the line ends with.
         """
-        switch = core.SwitchLine(line, any_origin)
+        switch = core.SwitchLine(line, any_origin, keep_turn)
         if content is None:
             self.step(switch, *([core.AskAgain()] if ask_again else []))
             return None
@@ -497,7 +520,11 @@ class Kernel:
         raise StopAsyncIteration
 
     def _give(self, want):
-        self._wants.put_nowait(want)
+        if self._on_want is None:
+            return self._wants.put_nowait(want)
+        if isinstance(want, _Want):
+            want._given = True
+        self._on_want(want)
 
     def _take(self, wants):
         """What a step wants comes behind what the steps before it wanted."""

@@ -1,5 +1,7 @@
 //! One message.
 
+use std::sync::Arc;
+
 use crate::creature::vocab::{names, RowNo, ToolCall};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -19,16 +21,42 @@ pub struct Message<C> {
     pub role: Role,
     /// What it says, each part with the number of its calls that stand before it.
     pub said: Vec<(usize, C)>,
-    /// The calls it makes, as the model wrote them.
+    /// The calls it makes, as the model wrote them. One without an id stands in its text.
     pub calls: Vec<ToolCall<C>>,
-    /// The rows of these calls, as far as they have one.
+    /// The rows of these calls, as far as they have one, and behind them those of calls without
+    /// an id.
     pub call_rows: Vec<RowNo>,
     /// The id of the call it answers.
     pub tool_call_id: Option<String>,
     /// The rows of what it holds: of events, or of the end of the call it answers. An answer
     /// that only says that the call goes on has none.
     pub source_rows: Vec<RowNo>,
+    /// What it has in common with the ones it was changed into.
+    pub mark: Mark,
 }
+
+/// Every new one is another; clones are the same.
+#[derive(Clone, Debug, Default)]
+pub struct Mark(Arc<()>);
+
+impl Mark {
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    pub(crate) fn place(&self) -> *const () {
+        Arc::as_ptr(&self.0)
+    }
+}
+
+/// Two messages may say the same without being one.
+impl PartialEq for Mark {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Mark {}
 
 impl<C> Message<C> {
     pub fn new(role: Role, content: C) -> Self {
@@ -39,6 +67,50 @@ impl<C> Message<C> {
             call_rows: Vec::new(),
             tool_call_id: None,
             source_rows: Vec::new(),
+            mark: Mark::default(),
+        }
+    }
+
+    /// What the model has said and called, each call with its row.
+    pub fn of_model(said: Vec<(usize, C)>, wrote: Vec<(RowNo, ToolCall<C>)>) -> Self {
+        // Counted are the calls that stand in the message.
+        let before = |at: usize| {
+            wrote
+                .iter()
+                .take(at)
+                .filter(|(_, one)| !one.id.is_empty())
+                .count()
+        };
+        let said = said
+            .into_iter()
+            .map(|(at, content)| (before(at), content))
+            .collect();
+        let (named, apart): (Vec<_>, Vec<_>) =
+            wrote.into_iter().partition(|(_, one)| !one.id.is_empty());
+        let rows = named.iter().chain(&apart).map(|(row, _)| *row);
+        let call_rows = rows.filter(|row| *row > 0).collect();
+        let calls = named.into_iter().map(|(_, one)| one).collect();
+        Message {
+            role: Role::Assistant,
+            said,
+            calls,
+            call_rows,
+            tool_call_id: None,
+            source_rows: Vec::new(),
+            mark: Mark::default(),
+        }
+    }
+
+    /// The same message with other words. Its calls keep their ids.
+    pub fn changed(&self, said: Vec<(usize, C)>, calls: Vec<ToolCall<C>>) -> Self {
+        Message {
+            role: self.role,
+            said,
+            calls,
+            call_rows: self.call_rows.clone(),
+            tool_call_id: self.tool_call_id.clone(),
+            source_rows: self.source_rows.clone(),
+            mark: self.mark.clone(),
         }
     }
 

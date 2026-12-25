@@ -237,6 +237,10 @@ impl Course {
                 self.acts.push(Act::Cancel(Work::Call(call)));
             }
         }
+        self.apart.retain(|call| self.calls.get(*call).is_some());
+        let ended = std::mem::take(&mut self.ended_apart).into_iter();
+        self.queue
+            .put_back(ended.filter(|one| !unheard.contains(&one.no)).collect());
         self.queue.remove(|one| unheard.contains(&one.no));
         self.turn.background.retain(|call| !gone.contains(call));
         if matches!(self.phase, Phase::Idle | Phase::WrappingUp(_)) {

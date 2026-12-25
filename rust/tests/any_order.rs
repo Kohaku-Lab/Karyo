@@ -231,6 +231,9 @@ impl Host {
                             self.fail("a call starts before the one it has to wait for");
                         }
                     }
+                    if id.is_empty() {
+                        continue;
+                    }
                     let (id, mut there) = (id.as_bytes(), false);
                     let mut look = |_, _: &str, row: &[u8]| {
                         there |= row.windows(id.len()).any(|part| part == id);
@@ -253,16 +256,27 @@ impl Host {
                 Want::Cancel(Work::Wait(_)) => {}
                 Want::ComposeMessages { ticket, events, now_in_background: moved, .. } => {
                     let said: Vec<String> = events.into_iter().map(|one| one.content.0).collect();
+                    let said_here = said.clone();
                     // One message for all, or one for each.
                     let messages = match self.dice.one_in(2) {
                         true if !said.is_empty() => vec![Text(said.join("+"))],
                         _ => said.into_iter().map(Text).collect(),
                     };
                     let answers = vec![text("beside"); moved.len()];
+                    let drop_events = self.dice.one_in(12);
+                    let messages = if drop_events { Vec::new() } else { messages };
+                    if drop_events {
+                        for one in &said_here {
+                            self.sent
+                                .entry(one.clone())
+                                .and_modify(|dropped| *dropped = true);
+                        }
+                    }
                     self.owes.push(Input::MessagesComposed {
                         ticket,
                         messages,
                         background_texts: answers,
+                        drop_events,
                     });
                 }
                 Want::ChooseEvents { ticket, events, .. } => {
@@ -350,7 +364,11 @@ impl Host {
                 CallEnd::Stopped,
                 CallEnd::IgnoredStop,
             ]);
-            let content = text(&format!("result {}", running[at]));
+            self.next_id += 1;
+            let said = format!("<end {}>", self.next_id);
+            // It is told once, or never when an edit has left it behind.
+            self.sent.insert(said.clone(), true);
+            let content = Text(said);
             self.step(Input::ToolResult { call: running[at], content, how });
         } else if at == choices - self.owes.len() - 1 && decides == 1 {
             let row = self.refused.take().unwrap();
@@ -386,8 +404,11 @@ impl Host {
                 return self.step(Input::ModelSaid { request, content });
             }
             3..=7 => return self.call(request),
-            8 => Input::ModelFailed { request, temporary: false },
-            9 => Input::ModelFailed { request, temporary: true },
+            8 => {
+                let instead = self.dice.one_in(2).then(|| text("what stays"));
+                Input::ModelFailed { request, temporary: false, instead }
+            }
+            9 => Input::ModelFailed { request, temporary: true, instead: None },
             10 => Input::ModelDone { request, instead: None, ask_again: true },
             11 => Input::ModelDone { request, instead: Some(text("other")), ask_again: false },
             _ => Input::ModelDone { request, instead: None, ask_again: false },
@@ -396,7 +417,22 @@ impl Host {
         self.step(one);
     }
 
+    /// A call that stands in the text of the answer and has no id.
+    fn call_in_text(&mut self, request: RequestNo) {
+        let (name, args, after) = ("tool".to_string(), text("args"), Vec::new());
+        let (background, notify) = (self.dice.one_in(4), !self.dice.one_in(4));
+        let decision = match self.dice.one_in(6) {
+            true => Decision::Refuse(text("no")),
+            false => Decision::Run(Run { name, args, ordered: false, background, notify, after }),
+        };
+        let tool_call = ToolCall::new("", "tool", text("args"));
+        self.step(Input::ModelCalled { request, tool_call, decision: Some(decision) });
+    }
+
     fn call(&mut self, request: RequestNo) {
+        if self.dice.one_in(4) {
+            return self.call_in_text(request);
+        }
         self.next_id += 1;
         let id = format!("id{};", self.next_id);
         let said = ToolCall::new(id.clone(), "tool", text("args"));
@@ -444,9 +480,9 @@ impl Host {
         self.next_tag += 1;
         let (tag, sender) = (self.next_tag, self.dice.of(&["a", "b"]).to_string());
         self.seen.alive.insert(tag);
-        self.sent.insert(format!("<{tag}>"), false);
-        self.said_by.insert(tag, (format!("<{tag}>"), kind));
-        let content = Text(format!("<{tag}>"));
+        self.sent.insert(format!("<no {tag}>"), false);
+        self.said_by.insert(tag, (format!("<no {tag}>"), kind));
+        let content = Text(format!("<no {tag}>"));
         Input::Event { tag, content, kind, sender, when }
     }
 
@@ -518,7 +554,8 @@ impl Host {
             .unwrap()
             .owes_answer();
         let pieces = vec![Piece::Old { from: 0, to: Some(to) }];
-        let mut all = vec![Input::SwitchLine { from: line, pieces, any_origin: false }];
+        let mut all =
+            vec![Input::SwitchLine { from: line, pieces, any_origin: false, keep_turn: false }];
         match self.dice.one_in(2) {
             true => all.push(self.message(EventKind::Person, When::First)),
             false if owes => all.push(Input::AskAgain),
@@ -532,6 +569,9 @@ impl Host {
 
     /// Put a summary in the place of the beginning, while the turn goes on.
     fn summary(&mut self) {
+        if self.dice.one_in(2) {
+            return self.other_words();
+        }
         let line = self.kernel.line().clone();
         let total = line.messages().len();
         let from = self.dice.roll(total as u64 + 1) as usize;
@@ -541,9 +581,34 @@ impl Host {
             return;
         }
         let asked = self.asking;
-        self.step(Input::SwitchLine { from: line, pieces, any_origin: false });
+        self.step(Input::SwitchLine { from: line, pieces, any_origin: false, keep_turn: false });
         if self.asking != asked {
             self.fail("a summary stopped the turn");
+        }
+    }
+
+    /// Change what some messages say, and perhaps take the last away, while the turn goes on.
+    fn other_words(&mut self) {
+        let line = self.kernel.line().clone();
+        let mut pieces = Vec::new();
+        for (at, one) in line.messages().iter().enumerate() {
+            pieces.push(match self.dice.one_in(4) {
+                true => Piece::New(one.changed(one.said.clone(), one.calls.clone())),
+                false => Piece::Old { from: at, to: Some(at + 1) },
+            });
+        }
+        let keep_turn = self.dice.one_in(2);
+        if keep_turn && self.dice.one_in(2) {
+            pieces.pop();
+        }
+        let new = line.grow_unrecorded(&pieces);
+        if new.is_err() || new.unwrap().open_calls() != line.open_calls() {
+            return;
+        }
+        let (asked, running) = (self.asking, self.running.clone());
+        self.step(Input::SwitchLine { from: line, pieces, any_origin: false, keep_turn });
+        if self.asking != asked || self.running != running {
+            self.fail("other words stopped the turn");
         }
     }
 
@@ -690,7 +755,7 @@ fn names(kernel: &mut Core<Text>) -> Option<BTreeSet<String>> {
     wants.unwrap().into_iter().find_map(|want| match want {
         Want::ComposeMessages { cut_requests: cut, .. } => {
             // A message of several events is named as it stands, by its rows only the events.
-            let is_event = |word: &&str| word.starts_with('<');
+            let is_event = |word: &&str| word.starts_with("<no");
             let words = cut.iter().flat_map(|one| match one.0.contains('+') {
                 true => one.0.split('+').filter(is_event).collect(),
                 false => vec![one.0.as_str()],
@@ -725,6 +790,7 @@ fn a_restart_forgets_no_request_that_was_cut_off() {
         if kernel.in_turn()
             || !kernel.waiting_events().is_empty()
             || !kernel.line().open_calls().is_empty()
+            || !host.running.is_empty()
         {
             continue;
         }

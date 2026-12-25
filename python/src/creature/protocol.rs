@@ -28,8 +28,10 @@ classes! {
     ModelDone {
         request: u64, instead: Option<PyObject>, ask_again: bool,
     } (request, instead = None, ask_again = false);
-    /// The request failed. `temporary`: waiting may help.
-    ModelFailed { request: u64, temporary: bool } (request, temporary = false);
+    /// The request failed. `temporary`: waiting may help. `instead` replaces what was said.
+    ModelFailed {
+        request: u64, temporary: bool, instead: Option<PyObject>,
+    } (request, temporary = false, instead = None);
     /// The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when
     /// it goes on in a later one.
     ModelNotAsked { request: u64, how: String } (request, how = "refused".into());
@@ -38,10 +40,10 @@ classes! {
         call: u64, content: PyObject, how: String,
     } (call, content, how = String::from("ok"));
     /// `messages` for the events of a `ComposeMessages`, `background_texts` for the calls that are
-    /// in the background now.
+    /// in the background now. `drop_events`: the events say nothing and get no message.
     MessagesComposed {
-        ticket: u64, messages: Vec<PyObject>, background_texts: Vec<PyObject>,
-    } (ticket, messages, background_texts = Vec::new());
+        ticket: u64, messages: Vec<PyObject>, background_texts: Vec<PyObject>, drop_events: bool,
+    } (ticket, messages, background_texts = Vec::new(), drop_events = false);
     /// The answer to a `ChooseEvents`: the numbers of the events that are taken in, in this order.
     EventsChosen { ticket: u64, events: Vec<u64> } (ticket, events = Vec::new());
     TurnWrappedUp { ticket: u64 } (ticket);
@@ -65,7 +67,10 @@ classes! {
     UnblockBehind { call: u64 } (call);
     /// Go on with this line: one that was grown from the present one, or with `any_origin` any
     /// line. When the core has left the line it was grown from, nothing happens.
-    SwitchLine { line: Py<PyLine>, any_origin: bool } (line, any_origin = false);
+    /// `keep_turn`: the running turn goes on, whatever the line ends with.
+    SwitchLine {
+        line: Py<PyLine>, any_origin: bool, keep_turn: bool,
+    } (line, any_origin = false, keep_turn = false);
     /// No turn opens. `let_waiting_join`: what is there may still join the running one.
     HoldEvents { let_waiting_join: bool } (let_waiting_join = false);
     ReleaseEvents {} ();

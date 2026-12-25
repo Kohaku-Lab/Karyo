@@ -7,7 +7,7 @@ mod pieces;
 mod tests;
 
 pub use line::{Line, LineError};
-pub use message::{Block, Message, Role};
+pub use message::{Block, Mark, Message, Role};
 pub use pieces::{rebase, Piece};
 
 use crate::creature::vocab::{Content, RowNo};

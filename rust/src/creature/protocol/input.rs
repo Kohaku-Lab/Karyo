@@ -49,10 +49,11 @@ pub enum Input<C> {
         instead: Option<C>,
         ask_again: bool,
     },
-    /// The request failed. `temporary`: waiting may help.
+    /// The request failed. `temporary`: waiting may help. `instead` replaces what was said.
     ModelFailed {
         request: RequestNo,
         temporary: bool,
+        instead: Option<C>,
     },
     /// The model was not asked, and the turn ends so: ok when there is nothing left to do,
     /// refused, failed, or suspended when it goes on in a later one.
@@ -73,11 +74,13 @@ pub enum Input<C> {
         how: CallEnd,
     },
     /// The messages that the events make, and a text for each call that is in the
-    /// background now.
+    /// background now; that of a call without an id is not used. `drop_events`: the events say
+    /// nothing and get no message. Then the model is asked only if the line owes an answer.
     MessagesComposed {
         ticket: TicketNo,
         messages: Vec<C>,
         background_texts: Vec<C>,
+        drop_events: bool,
     },
     /// The answer to a `ChooseEvents`: which events the turn takes in, in this order.
     EventsChosen {
@@ -106,11 +109,13 @@ pub enum Input<C> {
     /// The calls behind this one have waited long enough for it.
     UnblockBehind(CallNo),
     /// Go on with a line made of `pieces` of `from`. When the core has left `from` meanwhile,
-    /// nothing happens, unless it is `any_origin`.
+    /// nothing happens, unless it is `any_origin`. A running turn goes on when both lines end
+    /// with the same message, and always with `keep_turn`.
     SwitchLine {
         from: Line<C>,
         pieces: Vec<Piece<C>>,
         any_origin: bool,
+        keep_turn: bool,
     },
     /// No turn opens. `let_waiting_join`: what is there already may still join the running one.
     HoldEvents {

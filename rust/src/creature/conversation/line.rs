@@ -86,7 +86,7 @@ impl<C> Line<C> {
         } else if !open.is_empty() {
             return Err(LineError::OpenCalls(open.clone()));
         }
-        for call in &one.calls {
+        for call in one.calls.iter().filter(|call| !call.id.is_empty()) {
             if open.contains(&call.id) {
                 return Err(LineError::DuplicateId(call.id.clone()));
             }

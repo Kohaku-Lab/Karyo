@@ -78,6 +78,7 @@ impl<C: Content> Core<C> {
                 let Some(one) = self.running.get_mut(&call) else {
                     return;
                 };
+                one.unanswered &= !one.id.is_empty();
                 let (content, row) = one.result.take().unzip();
                 let (sender, message) = (one.name.clone(), one.message.clone());
                 self.of_calls.extend(row);

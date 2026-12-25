@@ -2,7 +2,11 @@
 
 use super::state::{Answer, Course, Phase, Then};
 use super::Act;
-use crate::creature::vocab::{Boundary, RequestNo, TicketNo, TurnEnd, WaitEnd};
+use crate::creature::calls::{Call, WaitedBy};
+use crate::creature::queue::QueuedEvent;
+use crate::creature::vocab::{
+    Boundary, CallNo, EventKind, RequestNo, TicketNo, TurnEnd, WaitEnd, When,
+};
 
 impl Course {
     /// The first piece of the answer is there.
@@ -113,8 +117,33 @@ impl Course {
 
     /// Give the conversation the answers that are there, in the order of the calls.
     pub(super) fn take_ended(&mut self) {
+        // Nothing stands between a stopped call and its answer.
+        let is_open =
+            |one: &Call| matches!(one.waited_by, WaitedBy::Turn | WaitedBy::Line) && !one.is_over();
+        let mut open = self.calls.select(is_open);
+        open.retain(|call| !self.apart.contains(call));
+        let is_late = self.phase == Phase::Idle || !open.is_empty();
         for (call, how) in self.calls.take_ended() {
-            self.acts.push(Act::Answer { call, how });
+            let at = self.apart.iter().position(|one| *one == call);
+            if at.map(|at| self.apart.remove(at)).is_none() || is_late {
+                self.acts.push(Act::Answer { call, how });
+                continue;
+            }
+            let event = self.new_event();
+            let one = QueuedEvent::new(event, EventKind::Other, None, When::Shared);
+            self.ended_apart.push(one);
+            self.acts.push(Act::Reports { event, call, how });
+        }
+    }
+
+    /// The model reads of the end of this call with the next messages.
+    pub fn tells_apart(&mut self, call: CallNo) {
+        if self
+            .calls
+            .get(call)
+            .is_some_and(|one| one.waited_by == WaitedBy::Turn)
+        {
+            self.apart.push(call);
         }
     }
 

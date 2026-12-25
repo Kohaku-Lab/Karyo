@@ -313,6 +313,7 @@ pub fn input(
         "model_failed" => Input::ModelFailed {
             request: one.no("request")?,
             temporary: one.is("temporary", false)?,
+            instead: one.some_content("instead")?,
         },
         "model_not_asked" => Input::ModelNotAsked {
             request: one.no("request")?,
@@ -330,6 +331,7 @@ pub fn input(
             ticket: one.no("ticket")?,
             messages: one.contents("messages")?,
             background_texts: one.contents("background_texts")?,
+            drop_events: one.is("drop_events", false)?,
         },
         "events_chosen" => {
             Input::EventsChosen { ticket: one.no("ticket")?, events: one.numbers("events")? }
@@ -361,6 +363,7 @@ pub fn input(
                     _ => line.clone(),
                 },
                 any_origin: false,
+                keep_turn: one.is("keep_turn", false)?,
             }
         }
         "hold_events" => Input::HoldEvents { let_waiting_join: one.is("let_waiting_join", false)? },

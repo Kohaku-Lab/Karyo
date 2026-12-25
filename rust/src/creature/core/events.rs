@@ -131,7 +131,7 @@ impl<C: Content> Core<C> {
             self.course.not_told(&cut);
         }
         if heard.is_empty() && self.composing.now_in_background.is_empty() {
-            self.course.composed(ticket);
+            self.course.composed(ticket, true);
         } else if self.options.compose {
             let (cut, now_in_background) =
                 (self.cut_words(&cut), self.composing.now_in_background.clone());
@@ -158,13 +158,19 @@ impl<C: Content> Core<C> {
         for (call, content) in composing.now_in_background.into_iter().zip(answers) {
             if let Some(one) = self.running.get_mut(&call) {
                 one.unanswered = false;
-                self.answers.push((call, one.id.clone(), content, 0));
+                if !one.id.is_empty() {
+                    self.answers.push((call, one.id.clone(), content, 0));
+                }
             }
         }
         self.add_answers();
         let row = |event: &u64| self.events.get(event).map(|source| source.row);
         let rows = composing.events.iter().filter_map(row);
         let mut takes: Vec<RowNo> = rows.filter(|row| *row > 0).collect();
+        let is_dropped = messages.is_empty() && !composing.events.is_empty();
+        if is_dropped && !takes.is_empty() {
+            self.keep(Row::EventsDropped(&takes));
+        }
         // As many messages as events: each holds one. Else the first holds them all.
         let each = messages.len() == takes.len();
         for content in messages {
@@ -181,7 +187,8 @@ impl<C: Content> Core<C> {
         if composing.names_cut {
             self.write_cut();
         }
-        self.course.composed(ticket);
+        self.course
+            .composed(ticket, !is_dropped || self.line.owes_answer());
     }
 
     /// Whether nobody makes words any more, for the turn has ended meanwhile.
