@@ -3,6 +3,10 @@
  * Everything that goes in and comes out is MessagePack; docs/format.md says what the bytes hold.
  * Nothing here waits, reads a clock or starts a thread. A karyo may move from one thread to
  * another, but only one may use it at a time.
+ *
+ * To link: -lkaryo_c, or karyo_c.dll.lib on Windows. The static library, libkaryo_c.a or
+ * karyo_c.lib, needs besides: on Linux -lpthread -ldl -lm, on macOS nothing, on Windows ntdll.lib
+ * userenv.lib ws2_32.lib dbghelp.lib synchronization.lib.
  */
 #ifndef KARYO_H
 #define KARYO_H

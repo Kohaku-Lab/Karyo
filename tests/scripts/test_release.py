@@ -1,6 +1,8 @@
 """What may be published, and a README whose pictures and links work outside the repository."""
 
 import io
+import json
+import re
 import shutil
 import subprocess
 import sys
@@ -118,8 +120,16 @@ class Release(unittest.TestCase):
 
     def test_each_published_folder_has_the_license(self):
         whole = (ROOT / "LICENSE").read_bytes()
-        for door in ("rust", "python"):
+        for door in ("rust", "python", "wasm"):
             self.assertEqual((ROOT / door / "LICENSE").read_bytes(), whole, door)
+
+    def test_the_package_for_javascript_has_the_version_of_all(self):
+        whole = (ROOT / "Cargo.toml").read_text("utf-8")
+        version = re.search(r'^version = "(.+)"$', whole, re.MULTILINE)[1]
+        package = json.loads((ROOT / "wasm/package.json").read_text("utf-8"))
+        lock = json.loads((ROOT / "wasm/package-lock.json").read_text("utf-8"))
+        found = {package["version"], lock["version"], lock["packages"][""]["version"]}
+        self.assertEqual(found, {version})
 
     def test_files_that_do_not_fit_are_named(self):
         def pack(wheel: str, body: str, version: str = "1.2.3") -> tuple[int, str]:

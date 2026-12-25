@@ -121,3 +121,14 @@ jobs:
     uses: ./.github/workflows/door-python.yml
     with:
       machines: ${{ needs.plan.outputs.machines }}
+
+  c:
+    name: C
+    needs: plan
+    uses: ./.github/workflows/door-c.yml
+    with:
+      machines: ${{ needs.plan.outputs.machines }}
+
+  wasm:
+    name: WebAssembly
+    uses: ./.github/workflows/door-wasm.yml

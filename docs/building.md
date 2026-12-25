@@ -29,6 +29,7 @@ python courses/pack.py courses target/courses.bin
 cc -std=c11 -Ic/include c/tests/courses.c -o target/courses -Ltarget/release -lkaryo_c
 target/courses target/courses.bin       # with a number behind it, what a step costs
 cc -std=c11 -Ic/include c/examples/smallest.c -o target/smallest -Ltarget/release -lkaryo_c
+python scripts/pack_c.py target/release TARGET dist     # as it is published: header, library, example
 
 cd wasm                                 # needs the target wasm32-unknown-unknown of Rust
 npm install
@@ -36,8 +37,14 @@ npm run build                           # dist/: karyo.wasm, and the face as Jav
 npm run check
 npm test
 node examples/smallest.ts               # Node 24 or later runs TypeScript as it is
+node scripts/in_a_browser.ts CHROME     # examples/page.html in a browser without a window
 node scripts/measure.ts
 ```
+
+What the static library needs besides stands in `karyo.h`. It is what Rust's own library needs, and may change with it: `door-c.yml` tries it.
+
+What a step costs, on a desktop of 2026: a piece of text 0.3 microseconds in Python, 0.6 in C, 3 in WebAssembly. `ask_model` carries the whole conversation, so it grows with
+that: about 1 millisecond for a megabyte in C, 1.3 in WebAssembly.
 
 A new input or want gets a row in `docs/format.md` and a place in a course: a test of the crate `karyo` compares both with the names that it has seen.
 

@@ -1,0 +1,50 @@
+name: Door to WebAssembly
+
+# Builds the module and its face for TypeScript, and tries them in Node, Deno and a browser. It is
+# the same file for every system, so one machine does. Leaves the package as dist-wasm.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: wasm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: npm ci
+      - run: npm run build -- --locked
+      - run: npm run check
+      - run: npm test
+      - run: node examples/smallest.ts
+      - run: deno run --allow-read --no-lock --node-modules-dir=none examples/smallest.ts
+      - run: node scripts/in_a_browser.ts google-chrome
+      - run: node scripts/measure.ts
+      - run: mkdir ../dist && npm pack --pack-destination ../dist
+      # What is published, in a project that has nothing else.
+      - run: |
+          mkdir "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
+          npm init -y > /dev/null && npm install "$GITHUB_WORKSPACE"/dist/*.tgz
+          sed 's#"../dist/index.js"#"karyo-wasm"#' "$GITHUB_WORKSPACE/wasm/examples/smallest.ts" > smallest.mts
+          node smallest.mts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-wasm
+          path: dist/*.tgz
+          if-no-files-found: error
