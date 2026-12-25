@@ -1,6 +1,8 @@
 //! Plain words as contents, for tests.
 #![allow(dead_code)]
 
+pub mod course;
+
 use karyo::creature::core::Texts;
 use karyo::creature::vocab::{Content, Packer, Reader};
 

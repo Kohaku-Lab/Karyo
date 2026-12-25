@@ -2,11 +2,32 @@
 
 import json
 import unittest
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
-from karyo.creature import MemoryStorage, Message, Session, ToolCall, core
+from karyo.creature import Message, Session, ToolCall, core
 
 FOLDER = Path(__file__).parents[2] / "courses"
+spec = spec_from_file_location("pack_of_courses", FOLDER / "pack.py")
+spec.loader.exec_module(packing := module_from_spec(spec))
+
+
+class Given:
+    """A storage with the rows that a course has; the format of the rows is the one numbered 0."""
+
+    def __init__(self, rows):
+        real_bytes = packing.unpack(packing.pack(rows))
+        self.kept = {row["no"]: (row["name"], row["bytes"]) for row in real_bytes}
+
+    def write(self, rows, states):
+        self.kept |= {no: (name, row) for no, name, row in rows}
+        self.kept |= {0: (name, state) for name, _, state in states}
+
+    def rows(self, after):
+        return [(no, *self.kept[no]) for no in sorted(self.kept) if no > after]
+
+    def state(self, name, key):
+        return self.kept.get(0, (None, None))[1]
 
 
 def real(one):
@@ -85,19 +106,15 @@ class Run:
     """One course. ``Core`` stands for the calls of the other doors."""
 
     def __init__(self):
-        self.core = self.session = self.point = self.storage = None
+        self.core = self.session = self.point = None
         self.line_no, self.options, self.asked = 1, {}, {}
 
     def open(self, options):
         options = dict(options or {})
-        before = self.session
         self.line_no, self.session, self.point = 1, None, None
         name = options.pop("name", "agent")
         if (rows := options.pop("rows", None)) is not None:
-            if rows:
-                before.commit()  # these are the rows that were given
-            self.storage = self.storage if rows else MemoryStorage()
-            self.session = Session(self.storage)
+            self.session = Session(Given(rows))
             self.point = self.session.resume_point(name)
             options["writer"] = self.session.writer(name)
         self.options = options
@@ -202,6 +219,7 @@ class Courses(unittest.TestCase):
                         with self.assertRaises(core.Misuse) as raised:
                             run.step(given)
                         self.assertEqual(run.wants(raised.exception.wants), expected)
+                        self.assertEqual(raised.exception.at, step["at"])
                     elif what == "look":
                         self.assertEqual(run.look(), expected)
                     else:

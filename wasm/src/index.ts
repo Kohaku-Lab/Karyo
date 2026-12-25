@@ -23,6 +23,7 @@ type Functions = {
   karyo_look(one: number): number;
   karyo_out(one: number, length: number): number;
   karyo_error(one: number): number;
+  karyo_error_at(one: number): number;
   karyo_free(one: number): void;
   karyo_reserve(length: number): number;
   karyo_release(bytes: number, length: number): void;
@@ -32,16 +33,31 @@ type Functions = {
 export class Misuse extends Error {
   override name = "Misuse";
   readonly wants: Want[];
+  /** Which input of the step it was, counted from 0. None when it was no step. */
+  readonly at: number | undefined;
 
-  constructor(why: string, wants: Want[]) {
+  constructor(why: string, wants: Want[], at?: number) {
     super(why);
     this.wants = wants;
+    this.at = at;
   }
 }
 
 /** The inputs or options are not what they should be. Nothing of them was taken in. */
 export class Unreadable extends Error {
   override name = "Unreadable";
+  /** The first input of the step that cannot be read. None when it is about the whole. */
+  readonly at: number | undefined;
+
+  constructor(why: string, at?: number) {
+    super(why);
+    this.at = at;
+  }
+}
+
+/** A fault inside Karyo. The core is gone; open another from its rows. Others go on. */
+export class Broken extends Error {
+  override name = "Broken";
 }
 
 const MISUSE = 1;
@@ -64,7 +80,7 @@ export class Karyo {
 
   open(options?: Options): Core {
     const has = this.#has;
-    const made = this.#given(options, (at, length) => has.karyo_open(at, length, this.#place));
+    const made = whole(() => this.#given(options, (at, length) => has.karyo_open(at, length, this.#place)));
     const one = new DataView(has.memory.buffer).getUint32(this.#place, true);
     if (made !== 0) {
       const why = this.#why(one);
@@ -72,9 +88,11 @@ export class Karyo {
       throw new Unreadable(why);
     }
     const call = <T>(work: (has: Functions, at: number, length: number) => number, given?: object): T => {
-      const how = this.#given(given, (at, length) => work(has, at, length));
+      const how = whole(() => this.#given(given, (at, length) => work(has, at, length)));
       if (how === 0) return this.#out(one) as T;
-      throw how === MISUSE ? new Misuse(this.#why(one), (this.#out(one) ?? []) as Want[]) : new Unreadable(this.#why(one));
+      const which = has.karyo_error_at(one);
+      const at = which < 0 ? undefined : which;
+      throw how === MISUSE ? new Misuse(this.#why(one), (this.#out(one) ?? []) as Want[], at) : new Unreadable(this.#why(one), at);
     };
     return new Core(one, call, this.#out(one) as unknown as ResumePoint, () => has.karyo_free(one));
   }
@@ -105,6 +123,16 @@ export class Karyo {
   }
 }
 
+/** WebAssembly stops where another program would catch the fault. */
+function whole(work: () => number): number {
+  try {
+    return work();
+  } catch (fault) {
+    if (fault instanceof WebAssembly.RuntimeError) throw new Broken("a fault inside Karyo", { cause: fault });
+    throw fault;
+  }
+}
+
 type Call = <T>(work: (has: Functions, at: number, length: number) => number, given?: object) => T;
 
 /** One agent. `resumePoint`: where it goes on. Call `free` when it is not needed any more. */
@@ -113,15 +141,24 @@ export class Core {
   #one: number;
   readonly #call: Call;
   readonly #release: () => void;
+  #broken: Broken | undefined;
 
   constructor(one: number, call: Call, resumePoint: ResumePoint, release: () => void) {
     this.#one = one;
-    this.#call = call;
+    this.#call = (work, given) => {
+      try {
+        return call(work, given);
+      } catch (fault) {
+        if (fault instanceof Broken) this.#broken = fault;
+        throw fault;
+      }
+    };
     this.#release = release;
     this.resumePoint = resumePoint;
   }
 
   get #mine(): number {
+    if (this.#broken !== undefined) throw this.#broken;
     if (this.#one === 0) throw new Unreadable("this core was freed");
     return this.#one;
   }
@@ -144,7 +181,8 @@ export class Core {
   }
 
   free(): void {
-    if (this.#one !== 0) this.#release();
+    // What broke is half changed: its memory stays taken.
+    if (this.#one !== 0 && this.#broken === undefined) this.#release();
     this.#one = 0;
   }
 

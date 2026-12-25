@@ -7,8 +7,11 @@ from typing import Any, Protocol, SupportsIndex
 Content = Any
 
 class Misuse(Exception):
-    """What was reported cannot have happened, and changed nothing."""
+    """What was reported cannot have happened, and changed nothing. ``at``: which thing of the
+    step it was, counted from 0. ``wants``: those of the things before it.
+    """
 
+    at: int
     wants: list[Any]
 
 # ── a call ──

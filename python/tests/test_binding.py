@@ -67,6 +67,7 @@ class Stub(unittest.TestCase):
         written = {one.name: one for one in stub.body if isinstance(one, ast.ClassDef)}
         self.assertEqual(set(written) - {"Storage"}, set(_native.__all__))
         for name in _native.__all__:
+            of_a_fault = {"at", "wants"} if name == "Misuse" else set()
             says = set()
             for one in written[name].body:
                 if isinstance(one, ast.FunctionDef):
@@ -74,7 +75,7 @@ class Stub(unittest.TestCase):
                 elif isinstance(one, ast.AnnAssign):
                     says.add(one.target.id)
             is_there = {one for one in vars(getattr(_native, name)) if one[0] != "_"}
-            says = {one for one in says if one[0] != "_"} - {"wants"}
+            says = {one for one in says if one[0] != "_"} - of_a_fault
             self.assertEqual(says, is_there, name)
 
 
@@ -218,6 +219,7 @@ class Steps(unittest.TestCase):
         with self.assertRaises(core.Misuse) as caught:
             core.Core().step(core.Event("hello"), core.ToolResult(7, "x"))
         self.assertEqual(len(only(caught.exception.wants, core.AskModel)), 1)
+        self.assertEqual(caught.exception.at, 1)
 
     def test_a_line_that_was_given_out_stays_as_it_was(self):
         machine = core.Core()

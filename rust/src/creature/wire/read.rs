@@ -228,7 +228,7 @@ impl<'a> Given<'a> {
 /// The values of a list, each with its own bytes. Nothing may stand behind it.
 pub fn items(mut from: Reader<'_>) -> Option<Vec<&[u8]>> {
     let count = from.list()?;
-    let mut all = Vec::with_capacity(count.min(from.0.len()));
+    let mut all = Vec::with_capacity(count.min(16));
     for _ in 0..count {
         all.push(from.value()?);
     }
@@ -242,11 +242,11 @@ fn piece(bytes: &[u8]) -> Result<Piece<Raw>, Why> {
     match Reader(bytes).any() {
         Some(Value::List(count @ 1..=2)) => {
             from.any();
-            let begins = from.uint().ok_or_else(wrong)? as usize;
-            let ends = match (count, from.any()) {
-                (1, _) | (_, Some(Value::Nil)) => None,
-                (_, Some(Value::Uint(to))) => Some(to as usize),
-                _ => return Err(wrong()),
+            let place = |from: &mut Reader<'_>| from.uint()?.try_into().ok();
+            let begins = place(&mut from).ok_or_else(wrong)?;
+            let ends = match count {
+                2 if from.0 != [0xc0] => Some(place(&mut from).ok_or_else(wrong)?),
+                _ => None,
             };
             Ok(Piece::Old { from: begins, to: ends })
         }

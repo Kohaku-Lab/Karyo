@@ -19,4 +19,5 @@ for (const want of core.step({ type: "event", content: "How is the fern?" })) {
 [one in a page](https://github.com/KohakuBlueleaf/Karyo/blob/main/wasm/examples/page.html).
 [Every input and want](https://github.com/KohakuBlueleaf/Karyo/blob/main/docs/format.md), and
 [what a host has to do](https://github.com/KohakuBlueleaf/Karyo/blob/main/docs/host.md). `load` takes the bytes, a compiled module or an address of `karyo.wasm` when it
-does not lie beside the script, as after a bundler. Call `free()` when an agent is not needed any more.
+does not lie beside the script, as after a bundler. Call `free()` when an agent is not needed any more. A step throws `Misuse` or
+`Unreadable`, with `at`, the input it is about.

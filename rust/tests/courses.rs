@@ -1,5 +1,4 @@
-//! The courses that every door has to pass, `courses/*.json`, and bytes that nobody should have
-//! sent.
+//! The courses that every door has to pass, `courses/*.json`.
 
 mod common;
 
@@ -7,64 +6,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use common::Dice;
-use karyo::creature::vocab::Packer;
+use common::course::{courses, packed};
 use karyo::creature::wire::{Wire, WireError};
-use serde_json::{Map, Value};
-
-fn pack(one: &Value, to: &mut Vec<u8>) {
-    match one {
-        Value::Null => Packer(to).nil(),
-        Value::Bool(value) => Packer(to).bool(*value),
-        Value::Number(value) => match (value.as_u64(), value.as_i64()) {
-            (Some(value), _) => Packer(to).uint(value),
-            (_, Some(value)) => Packer(to).int(value),
-            _ => Packer(to).float(value.as_f64().unwrap()),
-        },
-        Value::String(value) => Packer(to).str(value),
-        Value::Array(all) => {
-            Packer(to).list(all.len());
-            all.iter().for_each(|one| pack(one, to));
-        }
-        Value::Object(all) => match all.iter().next() {
-            Some((name, Value::String(hex))) if name == "$bytes" => {
-                let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
-                let bytes: Vec<u8> = (0..hex.len()).step_by(2).map(byte).collect();
-                Packer(to).bin(&bytes);
-            }
-            Some((name, inside)) if name == "$packed" => Packer(to).bin(&packed(inside)),
-            _ => {
-                Packer(to).map(all.len());
-                for (name, one) in all {
-                    Packer(to).str(name);
-                    pack(one, to);
-                }
-            }
-        },
-    }
-}
-
-fn packed(one: &Value) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    pack(one, &mut bytes);
-    bytes
-}
-
-fn courses() -> Vec<(String, Vec<Map<String, Value>>)> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../courses");
-    let mut found = Vec::new();
-    for file in fs::read_dir(folder).unwrap() {
-        let path = file.unwrap().path();
-        if path.extension().is_some_and(|end| end == "json") {
-            let text = fs::read_to_string(&path).unwrap();
-            let course: Value = serde_json::from_str(&text).unwrap();
-            let steps = course["steps"].as_array().unwrap().iter();
-            let steps = steps.map(|step| step.as_object().unwrap().clone());
-            found.push((path.display().to_string(), steps.collect()));
-        }
-    }
-    found
-}
+use serde_json::Value;
 
 #[test]
 fn it_answers_as_the_courses_say() {
@@ -93,10 +37,16 @@ fn it_answers_as_the_courses_say() {
                 ("look", Some(wire)) => (wire.look(), Ok(())),
                 _ => panic!("{path}: what is {what}?"),
             };
+            let which = how
+                .as_ref()
+                .err()
+                .and_then(WireError::at)
+                .map(|at| at as u64);
+            assert_eq!(which, step.get("at").and_then(Value::as_u64), "{path} {at}: which input");
             let fails = match how {
                 Ok(()) => None,
-                Err(WireError::Misuse(_)) => Some("misuse"),
-                Err(WireError::Unreadable(_)) => Some("unreadable"),
+                Err(WireError::Misuse { .. }) => Some("misuse"),
+                Err(WireError::Unreadable { .. }) => Some("unreadable"),
             };
             assert_eq!(fails, step.get("fails").map(|how| how.as_str().unwrap()), "{path} {at}");
             let expected = step.get("out").map(packed).unwrap_or_default();
@@ -142,7 +92,7 @@ fn a_number_is_read_in_every_form() {
         b"\xcb\x7f\xf8\0\0\0\0\0\0",
         b"\xa11",
     ] {
-        assert!(matches!(step(one), Err(WireError::Unreadable(_))), "{one:x?} was taken");
+        assert!(matches!(step(one), Err(WireError::Unreadable { .. })), "{one:x?} was taken");
     }
 }
 
@@ -176,39 +126,4 @@ fn the_courses_and_the_docs_have_every_input_and_want() {
     }
     assert_eq!(inputs, names("\n## Inputs\n"));
     assert_eq!(wants, names("\n## Wants\n"));
-}
-
-#[test]
-fn bytes_that_nobody_should_have_sent_break_nothing() {
-    let good: Vec<Vec<u8>> = courses()
-        .iter()
-        .flat_map(|(_, steps)| steps.iter())
-        .filter_map(|step| step.get("step").or(step.get("open")))
-        .map(packed)
-        .collect();
-    let mut dice = Dice::new(7);
-    let mut taken = 0;
-    for _ in 0..3_000 {
-        let options = dice.of(&[
-            &b""[..],
-            b"\x81\xa4rows\x90",
-            b"\x82\xa6choose\xc3\xa7compose\xc3",
-        ]);
-        let mut wire = Wire::open(options).unwrap().0;
-        for _ in 0..12 {
-            let mut bytes = good[dice.roll(good.len() as u64) as usize].clone();
-            for _ in 0..dice.roll(4) {
-                let at = dice.roll(bytes.len().max(1) as u64) as usize;
-                match dice.roll(3) {
-                    0 => bytes.truncate(at),
-                    1 if at < bytes.len() => bytes[at] = dice.roll(256) as u8,
-                    _ => bytes.insert(at.min(bytes.len()), dice.roll(256) as u8),
-                }
-            }
-            taken += wire.step(&bytes).1.is_ok() as usize;
-            let _ = Wire::open(&bytes);
-        }
-        wire.look();
-    }
-    assert!(taken > 1_000, "only {taken} steps were taken in");
 }

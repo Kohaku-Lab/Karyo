@@ -1,7 +1,7 @@
 # The format of the C door and the WebAssembly door
 
 Version 1. What goes into a core and what comes out, as bytes. It is a promise like that of the rows of a session: what is written here stays.
-New fields, new inputs, and wants that only come when an option asks for them may be added. Anything else is a new version.
+New fields, new words, new inputs, and wants that only come when an option asks for them may be added. Anything else is a new version.
 
 Rust and Python have objects of their own instead, with the same names and fields: `ask_model` here is `AskModel` there. What each means, and what a host has
 to do, is in [host.md](host.md); how to change what Karyo does by itself is in [choices.md](choices.md).
@@ -34,8 +34,15 @@ JSON is for people. `python courses/pack.py show FILE` prints packed bytes as JS
 `start` comes once, right after `open`, and has the core go on by itself with what was not done when the program ended. Without it the model hears of that with the
 next turn. Its map: `rerun`, a list of the rows of open calls that are to run again; `tags`, a list of pairs `[row, tag]` that name unread events.
 
-Two things can go wrong. **Misuse**: an input cannot have happened. It has changed nothing, but the inputs before it in the list hold, and their wants come out all the
-same. **Unreadable**: the bytes are not as this page says. Then nothing of the list was taken in.
+Two things can go wrong. A failure says which input it was, counted from 0 (none when it is not about one of a step), and why, in a sentence for people. In C that is
+`karyo_error_at` and `karyo_error`, in TypeScript `at` and `message` of what is thrown.
+
+- **Misuse**: this input cannot have happened. It has changed nothing. Those before it in the list hold, and their wants come out all the same: carry them out. Those behind
+  it were not looked at: put the list right and send it again from this place on.
+- **Unreadable**: the bytes are not as this page says. Nothing of the list was taken in, and no wants come out. Which input it was is the first that cannot be read.
+
+Bytes that are cut off, damaged, or promise more than is there are unreadable and nothing worse, however deep lists lie in each other. No memory is taken for what is only
+promised. Should there still be a fault inside Karyo, that one core ends: C says `KARYO_BROKEN` to every further call, TypeScript throws `Broken`. Open another from its rows.
 
 ## Options
 
@@ -69,6 +76,25 @@ list of tool calls; `call_rows`; `tool_call_id`, the call that it answers; `sour
 
 **A decision**: a map with one field, `run` or `refuse` (content, which the model reads). In a `run` here `name` and `args` may be missing; then they are those of the
 call. So `{"run": {}}` lets it run as the model wrote it.
+
+**Ids of calls** count within one answer only. No two calls of an answer have the same: the second is a misuse. A later answer may use one again. When a service gives none, make
+one yourself, such as `call_1`. `after` names earlier calls of the same answer, those that were refused or have ended too, which nobody waits for; an id that no earlier call of
+this answer has is a misuse, also when an older answer had it.
+
+## Words
+
+Where a field has one of a few words, Karyo refuses a word from a host that it does not know. Later versions may add words. When one comes out that you do not know,
+take it for the word in the last column.
+
+| Field | Words | One that you do not know is like |
+|---|---|---|
+| `how` of a call | `ok`, `error`, `refused`, `stopped`, `ignored_stop` | `error` |
+| `how` of a turn, or of an event | `ok`, `stopped`, `failed`, `refused`, `suspended`, `dropped` | `failed` |
+| `at` | `idle`, `running`, `calls`, `end` | `calls` |
+| `kind` | `person`, `drive`, `startup`, `other` | `other` |
+| `when` | `shared`, `own_turn`, `no_wake`, `first` | `shared` |
+
+`why` and `role` have words too. The one only goes in; the other gets no more.
 
 ## Inputs
 
@@ -141,8 +167,15 @@ With `rows` in the options the host keeps the session: where and how is its own 
 `name` and `bytes`. Keep the bytes as they are, by their number, a later one in place of an earlier one of the same number. Then say `rows_committed` with the `up_to` of
 the want. When it fails, say `rows_not_committed`; the same rows come again with the next `commit_rows`.
 
-The numbers begin with 0, a row that says which format the others have. To go on with a session, give all of its rows to `open`, in any order. A core that does nothing
-any more has nothing left that it needs once its last `commit_rows` is answered.
+The numbers begin with 0, a row that says which format the others have, and have no gaps, whatever `name` a row has. A refused or skipped commit makes none either: its rows
+come again with the same numbers.
+
+To go on with a session, give all of its rows to `open`, in any order. Of two with one number the later in the list counts, so a file that is only added to will do. A row that
+is missing between others, or cannot be read, fails `open`, and the error names its number. Only rows missing at the end cannot be noticed: to Karyo they are what the
+program had not kept yet when it ended. Once the last `commit_rows` of a core that does nothing any more is answered, nothing is left to keep.
+
+A session that Rust or Python has kept in a storage of their own can have gaps, because the states of plugins are numbered with the rows. These doors have no states, and do
+not open such a session.
 
 One session belongs to one open core. For several agents, keep a session for each.
 

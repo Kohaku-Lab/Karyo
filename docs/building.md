@@ -43,8 +43,9 @@ node scripts/measure.ts
 
 What the static library needs besides stands in `karyo.h`. It is what Rust's own library needs, and may change with it: `door-c.yml` tries it.
 
-What a step costs, on a desktop of 2026: a piece of text 0.3 microseconds in Python, 0.6 in C, 3 in WebAssembly. `ask_model` carries the whole conversation, so it grows with
-that: about 1 millisecond for a megabyte in C, 1.3 in WebAssembly.
+What a step costs, on a desktop of 2026: a piece of text 0.3 microseconds in Python, 0.6 in C, 3 in WebAssembly. `ask_model` carries the whole conversation. With 3,000 rows,
+which are 1,500 messages, that step takes 0.2 ms in C when each result has 100 bytes, 1.5 ms with 2 KB each and 14 ms with 20 KB each, 15 MB in all. To open such a
+session takes 4, 8 and 36 ms. WebAssembly needs about 1.3 times as long, with the reading of the message in JavaScript.
 
 A new input or want gets a row in `docs/format.md` and a place in a course: a test of the crate `karyo` compares both with the names that it has seen.
 

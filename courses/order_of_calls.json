@@ -83,6 +83,7 @@
     {
       "step": [{"type": "stop_call", "call": 9}],
       "fails": "misuse",
+      "at": 0,
       "out": []
     },
     {

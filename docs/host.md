@@ -81,7 +81,8 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 - A number that is over is ignored: a piece of a request that was cancelled, a second `ToolResult`, a second `CallDecided`.
 - A number that never was, one id for two calls of an answer, a line that does not fit, a call `after` one that is not in the answer: `Misuse`. Nothing has changed by it, and
   it says what went in last. It is a fault of the host.
-- Several things in one step hold up to the one that does not fit. The error has the wants of those before it: carry them out.
+- Several things in one step hold up to the one that does not fit. The error says which it was (`at`, counted from 0) and has
+  the wants of those before it: carry them out. What stood behind it was not looked at: say it again.
 
 ## Time
 

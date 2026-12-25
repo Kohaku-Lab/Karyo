@@ -1,0 +1,108 @@
+{
+  "about": "The ids of calls are looked up within one answer. A later answer may use one again, and `after` means the call of its own answer.",
+  "steps": [
+    {
+      "open": {"background_text": "goes on"},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Dig."}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Dig."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "dig", "args": 1}, "decision": {"run": {"background": true}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 1, "id": "a", "run": {"name": "dig", "args": 1, "ordered": false, "background": true, "notify": true}},
+        {"type": "turn_over", "how": "ok"}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Again."}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Dig."}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": 1}]}, {"role": "tool", "content": "goes on", "tool_call_id": "a"}, {"role": "user", "content": "Again."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "a", "name": "dig", "args": 2}, "decision": {"run": {}}}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 2, "id": "a", "run": {"name": "dig", "args": 2, "ordered": false, "background": false, "notify": true}}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "b", "name": "fill", "args": 3}, "decision": {"run": {"after": ["a"]}}}
+      ],
+      "out": [{"type": "call_waits", "call": 3, "behind": 2}]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 2, "content": "And"},
+        {"type": "model_called", "request": 2, "tool_call": {"id": "a", "name": "dig", "args": 4}}
+      ],
+      "fails": "misuse",
+      "at": 1,
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "c", "name": "fill", "args": 5}, "decision": {"run": {"after": ["c"]}}}
+      ],
+      "fails": "misuse",
+      "at": 0,
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "c", "name": "fill", "args": 5}, "decision": {"run": {"after": ["a", "z"]}}}
+      ],
+      "fails": "misuse",
+      "at": 0,
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 2, "content": " so on."},
+        {"type": "model_called", "request": 2, "tool_call": {"name": "fill", "args": 5}}
+      ],
+      "fails": "unreadable",
+      "at": 1,
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "d", "name": "burn", "args": 6}, "decision": {"refuse": "no"}},
+        {"type": "model_called", "request": 2, "tool_call": {"id": "e", "name": "fill", "args": 7}, "decision": {"run": {"after": ["d"]}}}
+      ],
+      "out": [
+        {"type": "call_tool", "call": 5, "id": "e", "run": {"name": "fill", "args": 7, "ordered": false, "background": false, "notify": true, "after": ["d"]}}
+      ]
+    },
+    {
+      "step": [{"type": "model_done", "request": 2}],
+      "out": []
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "one"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "tool_result", "call": 2, "content": "two"}],
+      "out": [
+        {"type": "call_tool", "call": 3, "id": "b", "run": {"name": "fill", "args": 3, "ordered": false, "background": false, "notify": true, "after": ["a"]}}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Dig."}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": 1}]}, {"role": "tool", "content": "goes on", "tool_call_id": "a"}, {"role": "user", "content": "Again."}, {"role": "assistant", "blocks": [[2, "And"]], "calls": [{"id": "a", "name": "dig", "args": 2}, {"id": "b", "name": "fill", "args": 3}, {"id": "d", "name": "burn", "args": 6}, {"id": "e", "name": "fill", "args": 7}]}], "open_calls": [{"call": 3, "id": "b", "name": "fill"}, {"call": 5, "id": "e", "name": "fill"}], "waiting_events": []}
+    }
+  ]
+}

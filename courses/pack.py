@@ -149,22 +149,24 @@ def courses():
 
 
 def steps(course):
-    """What is called, with which bytes, how it ends, and which bytes come out."""
+    """What is called, with which bytes, how it ends, at which input, and which bytes come out."""
     for step in course["steps"]:
         (name, given), *_ = step.items()
         given = b"" if given is None else pack(given)
-        yield name, given, step.get("fails"), (pack(step["out"]) if "out" in step else b"")
+        out = pack(step["out"]) if "out" in step else b""
+        yield name, given, step.get("fails"), step.get("at"), out
 
 
 def one_file():
-    """For each call: a letter, the status, and the two rows of bytes, each behind its length.
+    """For each call: a letter, the status, which input failed (255: none), and the two rows of
+    bytes, each behind its length.
 
     A letter: o open, s start, t step, l look. Lengths have four bytes, the smallest first.
     """
     letters = {"open": b"o", "start": b"s", "step": b"t", "look": b"l"}
     for _, course in courses():
-        for name, given, fails, out in steps(course):
-            yield letters[name] + bytes([STATUS[fails]])
+        for name, given, fails, at, out in steps(course):
+            yield letters[name] + bytes([STATUS[fails], 255 if at is None else at])
             for part in (given, out):
                 yield struct.pack("<I", len(part)) + part
 

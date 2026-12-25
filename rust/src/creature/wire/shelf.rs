@@ -21,9 +21,19 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shelf {
-    pub fn new(mut given: Vec<KeptRow>) -> Arc<Self> {
+    /// Rows in any order. Of two with one number the later counts. Here every number is a row, so
+    /// one that is not there was lost; only the last ones can be missing without a trace.
+    pub fn new(mut given: Vec<KeptRow>) -> Result<Arc<Self>, String> {
         given.sort_by_key(|(no, ..)| *no);
-        Arc::new(Shelf { given: given.into(), ..Shelf::default() })
+        let mut rows: Vec<KeptRow> = Vec::with_capacity(given.len());
+        for row in given {
+            rows.pop_if(|(no, ..)| *no == row.0);
+            if row.0 != rows.len() as u64 {
+                return Err(format!("row {} is missing, and there is a row {}", rows.len(), row.0));
+            }
+            rows.push(row);
+        }
+        Ok(Arc::new(Shelf { given: rows.into(), ..Shelf::default() }))
     }
 
     /// What was given has been read.

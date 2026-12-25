@@ -150,7 +150,7 @@ impl PyCore {
     }
 
     /// These things happened, all in one moment. What cannot have happened raises `Misuse`,
-    /// whose `wants` are those of the things before it.
+    /// whose `wants` are those of the things before it, and `at` is its place among them.
     #[pyo3(signature = (*inputs))]
     fn step(&mut self, py: Python<'_>, inputs: &Bound<'_, PyTuple>) -> PyResult<Vec<PyObject>> {
         let inputs = inputs
@@ -160,8 +160,10 @@ impl PyCore {
         match self.inner.step_all(inputs) {
             Ok(wants) => self.wants(py, wants),
             Err((misuse, wants)) => {
+                let at = misuse.at;
                 let fault = misuse_of(misuse);
                 fault.value(py).setattr("wants", self.wants(py, wants)?)?;
+                fault.value(py).setattr("at", at)?;
                 Err(fault)
             }
         }

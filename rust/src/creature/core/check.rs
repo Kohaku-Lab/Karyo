@@ -11,6 +11,8 @@ use crate::creature::vocab::{Content, Decision, Named, QuestionNo, TurnEnd};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Misuse {
     pub what: String,
+    /// Which of the things of the step it was, counted from 0.
+    pub at: usize,
     /// The last things that went in, each with the number it was about.
     pub lately: Vec<(&'static str, u64)>,
 }

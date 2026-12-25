@@ -54,6 +54,9 @@ const uint8_t *karyo_out(const karyo *one, size_t *length);
 /* Why the last call failed, for people; "" when it did not. It stands as long as karyo_out. */
 const char *karyo_error(const karyo *one);
 
+/* Which input of the last karyo_step that was, counted from 0; -1 when it is about none of them. */
+ptrdiff_t karyo_error_at(const karyo *one);
+
 /* NULL is allowed. */
 void karyo_free(karyo *one);
 

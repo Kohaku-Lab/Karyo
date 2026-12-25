@@ -69,6 +69,7 @@
     {
       "step": [{"type": "turn_wrapped_up", "ticket": 9}],
       "fails": "misuse",
+      "at": 0,
       "out": []
     }
   ]

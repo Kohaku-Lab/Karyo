@@ -1,5 +1,5 @@
-/* All courses through the C door: the file of `python courses/pack.py courses FILE`. With a number
- * behind the file, that many turns are measured. */
+/* All courses through the C door: the file of `python courses/pack.py courses FILE`. Then the same
+ * messages damaged. With a number behind the file, that many turns are measured. */
 #include <stdio.h>
 #include <time.h>
 
@@ -13,6 +13,32 @@ static uint8_t *part(FILE *file, size_t *length) {
     uint8_t *bytes = (uint8_t *)malloc(*length + 1);
     if (bytes == NULL || fread(bytes, 1, *length, file) != *length) exit(3);
     return bytes;
+}
+
+/* A message with some other bytes in it is taken or refused, by one that was opened with it and by
+ * one that takes it as a step. Returns how often something else came of it. */
+static int damaged(const uint8_t *good, size_t length, uint32_t *dice) {
+    int faults = 0;
+    uint8_t *bytes = (uint8_t *)malloc(length + 1);
+    if (bytes == NULL) exit(3);
+    for (int i = 0; i < 100; i++) {
+        memcpy(bytes, good, length);
+        for (int n = 0; n < 1 + i % 4 && length > 0; n++) {
+            *dice = *dice * 1103515245u + 12345u;
+            bytes[(*dice >> 8) % length] = (uint8_t)(i % 3 ? *dice >> 24 : 0xc1 + (*dice >> 24) % 31);
+        }
+        karyo *one, *other;
+        size_t some = i % 5 ? length : (*dice >> 4) % (length + 1);
+        int opened = karyo_open(bytes, some, &one);
+        karyo_open(NULL, 0, &other);
+        int stepped = karyo_step(other, bytes, some);
+        faults += opened > KARYO_UNREADABLE || stepped > KARYO_UNREADABLE;
+        faults += karyo_look(other) != KARYO_OK;
+        karyo_free(one);
+        karyo_free(other);
+    }
+    free(bytes);
+    return faults;
 }
 
 static void put_event(karyo_bytes *in) {
@@ -52,10 +78,11 @@ int main(int count, char **words) {
     FILE *file = fopen(words[1], "rb");
     if (file == NULL) return 2;
     karyo *one = NULL;
-    int letter, steps = 0, faults = 0;
+    int letter, steps = 0, faults = 0, broken = 0;
+    uint32_t dice = 7;
     while ((letter = fgetc(file)) != EOF) {
         size_t in_length, expected_length, length;
-        int expected_status = fgetc(file), status;
+        int expected_status = fgetc(file), expected_at = fgetc(file), status;
         uint8_t *in = part(file, &in_length), *expected = part(file, &expected_length);
         switch (letter) {
         case 'o':
@@ -68,10 +95,12 @@ int main(int count, char **words) {
         }
         const uint8_t *out = karyo_out(one, &length);
         int same = length == expected_length && (length == 0 || memcmp(out, expected, length) == 0);
-        if (status != expected_status || !same || (status != 0) != (*karyo_error(one) != 0)) {
+        int at = karyo_error_at(one) < 0 ? 255 : (int)karyo_error_at(one);
+        if (status != expected_status || at != expected_at || !same || (status != 0) != (*karyo_error(one) != 0)) {
             printf("step %d: status %d, not %d; %s\n", steps, status, expected_status, karyo_error(one));
             faults++;
         }
+        broken += damaged(in, in_length, &dice);
         free(in);
         free(expected);
         steps++;
@@ -80,6 +109,7 @@ int main(int count, char **words) {
     karyo_free(one);
     karyo_free(NULL);
     printf("%d steps, %d faults, format %u\n", steps, faults, (unsigned)karyo_format());
+    printf("%d damaged messages, %d faults\n", steps * 100, broken);
     if (count > 2) measure(atol(words[2]));
-    return faults > 0 || steps < 100;
+    return faults > 0 || broken > 0 || steps < 100;
 }

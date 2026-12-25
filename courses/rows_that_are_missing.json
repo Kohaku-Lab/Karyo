@@ -1,0 +1,33 @@
+{
+  "about": "A row that is missing in the middle is an error, whoever wrote it. The end may be missing, the order means nothing, and of two rows with one number the later counts.",
+  "steps": [
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]},
+      "fails": "unreadable"
+    },
+    {
+      "open": {"rows": [{"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]},
+      "fails": "unreadable"
+    },
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 6, "name": "other", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Else."}}}]},
+      "fails": "unreadable"
+    },
+    {
+      "open": {"rows": [{"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}]},
+      "out": {"type": "resume_point", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}], "open_calls": [], "unread_events": []}
+    },
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}]},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}], "open_calls": [], "unread_events": []}
+    },
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Not this."}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]},
+      "out": {"type": "resume_point", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}], "open_calls": [], "unread_events": []}
+    },
+    {
+      "open": {"rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$bytes": "c1"}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}]},
+      "fails": "unreadable"
+    }
+  ]
+}

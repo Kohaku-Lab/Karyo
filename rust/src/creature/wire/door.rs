@@ -20,15 +20,23 @@ pub const FORMAT: u64 = 1;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireError {
     /// It cannot have happened. Nothing has changed by it; what stood before it in the list
-    /// holds.
-    Misuse(String),
-    /// The bytes are not what they should be. Nothing of them was taken in.
-    Unreadable(String),
+    /// holds. `at`: which input it was, counted from 0; none when it was no step.
+    Misuse { at: Option<usize>, why: String },
+    /// The bytes are not what they should be. Nothing of them was taken in. `at`: the first
+    /// input that cannot be read; none when it is about the whole.
+    Unreadable { at: Option<usize>, why: String },
+}
+
+impl WireError {
+    pub fn at(&self) -> Option<usize> {
+        let (WireError::Misuse { at, .. } | WireError::Unreadable { at, .. }) = self;
+        *at
+    }
 }
 
 impl fmt::Display for WireError {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (WireError::Misuse(why) | WireError::Unreadable(why)) = self;
+        let (WireError::Misuse { why, .. } | WireError::Unreadable { why, .. }) = self;
         to.write_str(why)
     }
 }
@@ -36,7 +44,7 @@ impl fmt::Display for WireError {
 impl std::error::Error for WireError {}
 
 fn unreadable(why: Why) -> WireError {
-    WireError::Unreadable(why)
+    WireError::Unreadable { at: None, why }
 }
 
 /// What a core is made of, until it is.
@@ -71,7 +79,7 @@ impl Wire {
     /// event and its name.
     pub fn start(&mut self, how: &[u8]) -> Result<Vec<u8>, WireError> {
         let Some(parts) = &mut self.parts else {
-            return Err(WireError::Misuse("it has begun already".into()));
+            return Err(WireError::Misuse { at: None, why: "it has begun already".into() });
         };
         let given = Given::new("how to start", or_none(how)).map_err(unreadable)?;
         let rerun = given.numbers("rerun").map_err(unreadable)?;
@@ -102,7 +110,7 @@ impl Wire {
         self.core();
         let mut read = match self.read(inputs) {
             Ok(read) => read,
-            Err(why) => return (self.told(Vec::new()), Err(unreadable(why))),
+            Err(fault) => return (self.told(Vec::new()), Err(fault)),
         };
         for one in &mut read {
             if let (Input::RowsCommitted(up_to), Some((_, shelf))) = (one, &self.kept) {
@@ -111,7 +119,10 @@ impl Wire {
         }
         match self.core().step_all(read) {
             Ok(wants) => (self.told(wants), Ok(())),
-            Err((misuse, wants)) => (self.told(wants), Err(WireError::Misuse(misuse.to_string()))),
+            Err((misuse, wants)) => {
+                let (at, why) = (Some(misuse.at), misuse.to_string());
+                (self.told(wants), Err(WireError::Misuse { at, why }))
+            }
         }
     }
 
@@ -155,12 +166,18 @@ impl Wire {
         })
     }
 
-    fn read(&mut self, inputs: &[u8]) -> Result<Vec<Input<Raw>>, Why> {
-        let all = items(Reader(inputs)).ok_or("inputs are no list")?;
-        let core = self.core.as_ref().ok_or("it has not begun")?;
-        all.into_iter()
-            .map(|one| input(one, &mut self.tags, core, self.line_no))
-            .collect()
+    fn read(&mut self, inputs: &[u8]) -> Result<Vec<Input<Raw>>, WireError> {
+        let whole = |why: &str| unreadable(why.into());
+        let all = items(Reader(inputs)).ok_or_else(|| whole("inputs are no list"))?;
+        let core = self
+            .core
+            .as_ref()
+            .ok_or_else(|| whole("it has not begun"))?;
+        let read = |(at, one)| {
+            input(one, &mut self.tags, core, self.line_no)
+                .map_err(|why| WireError::Unreadable { at: Some(at), why })
+        };
+        all.into_iter().enumerate().map(read).collect()
     }
 
     fn told(&mut self, wants: Vec<Want<Raw>>) -> Vec<u8> {
@@ -240,7 +257,7 @@ fn parts(given: &Given<'_>) -> Result<(Parts, Kept), Why> {
         return Ok((parts, None));
     };
     let name = given.text("name")?.unwrap_or("agent");
-    let shelf = Shelf::new(rows);
+    let shelf = Shelf::new(rows)?;
     let session = Session::open(shelf.clone()).map_err(|why| why.0)?;
     parts.point = session.resume_point(name).map_err(|why| why.0)?;
     shelf.is_read();

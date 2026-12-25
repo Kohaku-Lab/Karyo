@@ -11,7 +11,8 @@ pub struct Fields<'a>(HashMap<&'a str, Reader<'a>>);
 impl<'a> Fields<'a> {
     pub fn of(mut from: Reader<'a>) -> Option<Self> {
         let count = from.map()?;
-        let mut fields = HashMap::with_capacity(count.min(from.0.len()));
+        // The count is only a promise: memory is taken as the fields come.
+        let mut fields = HashMap::with_capacity(count.min(16));
         for _ in 0..count {
             fields.insert(from.str()?, Reader(from.value()?));
         }
@@ -58,7 +59,7 @@ impl<'a> Fields<'a> {
         let mut part = || {
             let mut one = Reader(all.value()?);
             (one.list()? == 2).then_some(())?;
-            Some((one.uint()? as usize, C::unpack(one.0)?))
+            Some((one.uint()?.try_into().ok()?, C::unpack(one.0)?))
         };
         (0..count).map(|_| part()).collect()
     }

@@ -64,11 +64,13 @@
     {
       "step": [{"type": "events_chosen", "ticket": 99}],
       "fails": "misuse",
+      "at": 0,
       "out": []
     },
     {
       "step": [{"type": "events_chosen", "ticket": 6}],
       "fails": "misuse",
+      "at": 0,
       "out": []
     },
     {

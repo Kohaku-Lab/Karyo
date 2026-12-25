@@ -202,7 +202,7 @@ impl<C: Content> Core<C> {
     /// Take in one thing that happened. A thing that cannot have happened changes nothing;
     /// one that merely comes too late is ignored.
     pub fn step(&mut self, input: Input<C>) -> Result<Wants<C>, Misuse> {
-        self.take_in(input)?;
+        self.take_in(0, input)?;
         Ok(self.run())
     }
 
@@ -214,8 +214,8 @@ impl<C: Content> Core<C> {
         input: impl IntoIterator<Item = Input<C>>,
     ) -> Result<Wants<C>, (Misuse, Wants<C>)> {
         self.settle_in();
-        for one in input {
-            if let Err(misuse) = self.take_in(one) {
+        for (at, one) in input.into_iter().enumerate() {
+            if let Err(misuse) = self.take_in(at, one) {
                 return Err((misuse, self.run()));
             }
         }
@@ -256,10 +256,13 @@ impl<C: Content> Core<C> {
             .collect()
     }
 
-    fn take_in(&mut self, input: Input<C>) -> Result<(), Misuse> {
+    fn take_in(&mut self, at: usize, input: Input<C>) -> Result<(), Misuse> {
         self.settle_in();
-        self.check(&input)
-            .map_err(|what| Misuse { what, lately: self.lately.iter().copied().collect() })?;
+        self.check(&input).map_err(|what| Misuse {
+            what,
+            at,
+            lately: self.lately.iter().copied().collect(),
+        })?;
         if self.lately.len() == REMEMBERED {
             self.lately.pop_front();
         }

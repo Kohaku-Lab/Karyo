@@ -1,5 +1,8 @@
 //! The functions of `include/karyo.h`. As WebAssembly there are two more, for memory.
 
+#[cfg(test)]
+mod tests;
+
 use std::ffi::{c_char, c_int, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -15,6 +18,8 @@ pub struct Karyo {
     wire: Option<Wire>,
     out: Vec<u8>,
     error: CString,
+    /// Which input the error is about; -1 for none.
+    error_at: isize,
     /// What every call answers when there is no wire.
     ended: c_int,
 }
@@ -34,19 +39,30 @@ impl Karyo {
         how
     }
 
+    /// Nobody uses it any more, for it may be half changed.
+    fn breaks(&mut self) -> c_int {
+        let wire = self.wire.take();
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(wire)));
+        self.ended = BROKEN;
+        self.fails(BROKEN, "a fault inside Karyo")
+    }
+
     fn has(&mut self, answer: std::thread::Result<Answer>) -> c_int {
         self.out.clear();
-        self.error = CString::default();
+        (self.error, self.error_at) = (CString::default(), -1);
         let Ok((out, how)) = answer else {
-            (self.wire, self.ended) = (None, BROKEN);
-            return self.fails(BROKEN, "a fault inside Karyo");
+            return self.breaks();
         };
         self.out = out;
-        match how {
-            Ok(()) => OK,
-            Err(WireError::Misuse(why)) => self.fails(MISUSE, &why),
-            Err(WireError::Unreadable(why)) => self.fails(UNREADABLE, &why),
-        }
+        let Err(fault) = how else {
+            return OK;
+        };
+        self.error_at = fault.at().map_or(-1, |at| at as isize);
+        let how = match fault {
+            WireError::Misuse { .. } => MISUSE,
+            WireError::Unreadable { .. } => UNREADABLE,
+        };
+        self.fails(how, &fault.to_string())
     }
 
     fn work(&mut self, work: impl FnOnce(&mut Wire) -> Answer) -> c_int {
@@ -82,7 +98,8 @@ pub unsafe extern "C" fn karyo_open(
     made: *mut *mut Karyo,
 ) -> c_int {
     let options = read(options, length);
-    let mut one = Karyo { wire: None, out: Vec::new(), error: CString::default(), ended: OK };
+    let mut one =
+        Karyo { wire: None, out: Vec::new(), error: CString::default(), error_at: -1, ended: OK };
     let how = match catch_unwind(AssertUnwindSafe(|| Wire::open(options))) {
         Ok(Ok((wire, point))) => {
             one.wire = Some(wire);
@@ -134,6 +151,14 @@ pub unsafe extern "C" fn karyo_out(one: *const Karyo, length: *mut usize) -> *co
 pub unsafe extern "C" fn karyo_error(one: *const Karyo) -> *const c_char {
     let one = &*one;
     one.error.as_ptr()
+}
+
+/// # Safety
+/// `one` is of `karyo_open` and not freed.
+#[no_mangle]
+pub unsafe extern "C" fn karyo_error_at(one: *const Karyo) -> isize {
+    let one = &*one;
+    one.error_at
 }
 
 /// # Safety
