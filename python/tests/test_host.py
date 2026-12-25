@@ -40,7 +40,14 @@ RUNS = Run("look", {})
 
 
 # Written like names of Karyo in the docs, and none of it.
-FOREIGN = {"KohakuVault", "MessagePack", "TypeScript", "WebAssembly", "JavaScript"}
+FOREIGN = {
+    "KohakuTerrarium",
+    "KohakuVault",
+    "MessagePack",
+    "TypeScript",
+    "WebAssembly",
+    "JavaScript",
+}
 
 
 def kinds(wants):
