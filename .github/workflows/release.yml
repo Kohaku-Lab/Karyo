@@ -1,0 +1,136 @@
+name: Release
+
+# A tag vX.Y.Z on main publishes. A run by hand builds and tries everything and publishes nothing;
+# with dry_run off it does what the tag does, and works only when it is started on such a tag.
+# Nothing is published before every door is built and tried (ci.yml). A door more is one job more here.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and try everything, publish nothing
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: meta
+        env:
+          ASKED: ${{ (github.event_name == 'push' || !inputs.dry_run) && '--asked' || '' }}
+        run: |
+          set -o pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          python3 scripts/release.py may-publish "$GITHUB_REF" $ASKED | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build
+    needs: meta
+    uses: ./.github/workflows/ci.yml
+    with:
+      every_target: true
+
+  crates-io:
+    name: crates.io
+    needs: [meta, build]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/karyo/${{ needs.meta.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # crates.io trusts a workflow only for a crate that is there: the first version needs a token,
+      # a secret of the environment crates-io, which is taken away afterwards.
+      FIRST: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: What crates.io has, and what is to be done
+        id: way
+        run: |
+          has() {
+            code=$(curl -sS --retry 3 -A karyo-release -o /dev/null -w '%{http_code}' "https://crates.io/api/v1/crates/$1")
+            case $code in 200) return 0;; 404) return 1;; esac
+            echo "::error::crates.io answered $code"; exit 1
+          }
+          if has "karyo/$VERSION"; then way=there
+          elif [ -n "$FIRST" ]; then way=token
+          elif has karyo; then way=trusted
+          else
+            way=none
+            said="karyo $VERSION was NOT published on crates.io: the crate is not there yet, and the environment crates-io has no secret CARGO_REGISTRY_TOKEN. Set it and run this job again."
+            echo "::warning::$said"
+            echo "$said" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "way=$way" | tee -a "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - id: auth
+        if: steps.way.outputs.way == 'trusted'
+        uses: rust-lang/crates-io-auth-action@v1
+      - if: steps.way.outputs.way == 'token' || steps.way.outputs.way == 'trusted'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.way.outputs.way == 'token' && env.FIRST || steps.auth.outputs.token }}
+        run: cargo publish --locked -p karyo
+
+  pypi:
+    name: PyPI
+    needs: [meta, build]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/karyo/${{ needs.meta.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-python-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  github:
+    name: GitHub
+    needs: [crates-io, pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The files of every door.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

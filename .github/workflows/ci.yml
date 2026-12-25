@@ -1,0 +1,123 @@
+name: CI
+
+# The core, and every door to it. A door is a file door-<name>.yml that builds what is published and
+# tries it; it is called here, and release.yml publishes what came out of it.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['site/**']
+  pull_request:
+    branches: [main]
+    paths-ignore: ['site/**']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      every_target:
+        description: Build for every platform that is published
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Machines
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      machines: ${{ steps.plan.outputs.machines }}
+    steps:
+      # A release needs one of each kind. Else the three systems, but Linux alone for a push while
+      # the repository is private and its minutes are counted.
+      - id: plan
+        env:
+          EVERY: ${{ inputs.every_target || false }}
+          SPARING: ${{ github.event.repository.private && github.event_name != 'workflow_dispatch' }}
+        run: |
+          if [ "$EVERY" = true ]; then
+            machines='["ubuntu-latest", "windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm", "macos-15-intel"]'
+          elif [ "$SPARING" = true ]; then
+            machines='["ubuntu-latest"]'
+          else
+            machines='["ubuntu-latest", "windows-latest", "macos-latest"]'
+          fi
+          echo "machines=$machines" | tee -a "$GITHUB_OUTPUT"
+
+  style:
+    name: Style
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      # Of one version, because each new one finds something new.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.97.1'
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: pip install black==25.11.0 ruff==0.14.10
+      - run: black --check --config python/pyproject.toml .
+      - run: ruff check python
+      - run: ruff check --config python/pyproject.toml scripts tests
+      - run: python -W error -m unittest discover -v -s tests/scripts
+
+  core:
+    name: Core on ${{ matrix.os }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.machines) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --release
+      - run: cargo run --locked --release --example smallest
+      - run: cargo test --locked --release -p karyo-vault
+
+  oldest-rust:
+    name: The oldest Rust of Cargo.toml
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - id: oldest
+        run: echo "rust=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.oldest.outputs.rust }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked --workspace
+
+  crate:
+    name: The crate as it is published
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo publish --dry-run --locked -p karyo
+
+  python:
+    name: Python
+    needs: plan
+    uses: ./.github/workflows/door-python.yml
+    with:
+      machines: ${{ needs.plan.outputs.machines }}

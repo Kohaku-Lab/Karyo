@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.9,<2.0"]
+requires = ["maturin>=1.14.1,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -9,6 +9,9 @@ readme = "../README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
 dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/KohakuBlueleaf/Karyo"
 
 [tool.maturin]
 module-name = "karyo._native"

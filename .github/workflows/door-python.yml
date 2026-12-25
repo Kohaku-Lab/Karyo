@@ -1,0 +1,144 @@
+name: Door to Python
+
+# Builds the source distribution, the wheels from it, and tries them. Leaves them as dist-python-*.
+on:
+  workflow_call:
+    inputs:
+      machines:
+        description: The machines to build and try on, a list in JSON
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  MATURIN: '1.16.0'
+
+jobs:
+  source:
+    name: Source distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python scripts/release.py readme README.md "$GITHUB_SHA"
+      - run: pip install maturin==${{ env.MATURIN }}
+      - run: maturin sdist --manifest-path python/Cargo.toml --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-python-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  wheels:
+    name: Wheel on ${{ matrix.os }}
+    needs: source
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.machines) }}
+    env:
+      TARGETS: >-
+        {"ubuntu-latest": "x86_64-unknown-linux-gnu", "ubuntu-24.04-arm": "aarch64-unknown-linux-gnu",
+        "windows-latest": "x86_64-pc-windows-msvc", "windows-11-arm": "aarch64-pc-windows-msvc",
+        "macos-15-intel": "x86_64-apple-darwin", "macos-latest": "aarch64-apple-darwin"}
+    steps:
+      - uses: actions/setup-python@v7
+        if: runner.os != 'Linux'
+        with:
+          python-version: '3.12'
+      # From the source distribution, so that it is known to hold all that a build needs.
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-python-source
+      - shell: bash
+        run: |
+          mkdir source
+          tar -xzf ./*.tar.gz --strip-components=1 -C source
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v${{ env.MATURIN }}
+          target: ${{ fromJSON(env.TARGETS)[matrix.os] }}
+          manylinux: '2_28'
+          working-directory: source
+          args: --release --locked --out dist ${{ runner.os == 'Linux' && '--interpreter python3.12' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-python-${{ matrix.os }}
+          path: source/dist/*.whl
+          if-no-files-found: error
+
+  metadata:
+    name: Metadata
+    needs: wheels
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-python-*
+          path: dist
+          merge-multiple: true
+      - run: python scripts/release.py check dist
+      - run: pip install twine==6.2.0
+      - run: twine check --strict dist/*
+
+  try:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    needs: wheels
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.machines) }}
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        exclude:
+          # There is no Python 3.10 for Windows on ARM.
+          - {os: windows-11-arm, python: '3.10'}
+    steps:
+      - uses: actions/checkout@v7
+      # What is tried is the package that was installed.
+      - run: rm -r python/karyo
+        shell: bash
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-python-*
+          path: dist
+          merge-multiple: true
+      # pip chooses among all of them, as it does on PyPI.
+      - run: pip install --no-index --find-links dist --only-binary karyo karyo
+      - run: python python/examples/4_again.py
+      - run: python -W error -m unittest discover -v -s python/tests
+
+  try-source:
+    name: Install from source
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rm -r python/karyo
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-python-source
+          path: dist
+      - run: pip install dist/*.tar.gz
+      - run: python python/examples/4_again.py
