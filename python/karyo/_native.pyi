@@ -2,7 +2,8 @@ from collections.abc import Iterable, Sequence
 from os import PathLike
 from typing import Any, Protocol, SupportsIndex
 
-# Text, numbers, bytes, None, and lists and dicts of them.
+# Text, numbers, bytes, None, and lists and dicts of them; or an object of your own whose
+# method ``__content__()`` gives one of these. A session keeps what it gives.
 Content = Any
 
 class Misuse(Exception):

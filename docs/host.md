@@ -73,7 +73,8 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 - **Never run a call twice.** After a restart the core asks for a `CallTool` again only if you have set `rerun` for it in the
   `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost.
 - **Never have two cores write under one name.** `session.writer(name)` refuses the second.
-- **Never change a content that you have given in.** The core holds the object itself.
+- **Never change a content that you have given in.** The core holds the object itself. In Python that may be an object of your
+  own class: with a method `__content__()` it says what it is as text, numbers, lists and dicts, and a session keeps that.
 
 ## What comes too late, twice, or not at all
 

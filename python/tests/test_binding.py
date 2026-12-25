@@ -716,6 +716,27 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await kernel.put("one"), "failed")
         self.assertEqual(await kernel.put("two"), "ok")
 
+    def test_a_content_may_be_an_object_of_your_own(self):
+        class Said:
+            def __init__(self, text):
+                self.text = text
+
+            def __content__(self):
+                return {"text": self.text}
+
+        said, storage = Said("hello"), MemoryStorage()
+        session = Session(storage)
+        kernel = core.Core(writer=session.writer("me"))
+        kernel.start()
+        wants = kernel.step(core.Event(said))
+        asked = next(one for one in wants if isinstance(one, core.AskModel))
+        self.assertIs(asked.line[0].content, said)
+        session.commit()
+        read = Session(storage).resume_point("me").line
+        self.assertEqual(read[0].content, {"text": "hello"})
+        with self.assertRaisesRegex(ValueError, "__content__"):
+            kernel.step(core.Event(object()))
+
 
 if __name__ == "__main__":
     unittest.main()

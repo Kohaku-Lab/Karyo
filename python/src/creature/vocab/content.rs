@@ -1,9 +1,10 @@
-//! A content is any Python value that a session can keep: text, numbers, bytes, and lists and
-//! dicts of them.
+//! A content is any Python value that a session can keep: text, numbers, bytes, lists and dicts
+//! of them, and objects whose `__content__()` gives one of these.
 
 use std::sync::{Arc, OnceLock};
 
 use pyo3::exceptions::PyValueError;
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 
@@ -173,10 +174,17 @@ fn walk(one: &Bound<'_, PyAny>, mut to: Option<&mut Vec<u8>>, depth: usize) -> P
         for value in all {
             walk(&value, to.as_deref_mut(), depth - 1)?;
         }
+    } else if one.get_type().hasattr(intern!(one.py(), "__content__"))? {
+        // What it gives is asked for when it is written.
+        if to.is_some() {
+            let given = one.call_method0(intern!(one.py(), "__content__"))?;
+            walk(&given, to, depth - 1)?;
+        }
     } else {
         let what = one.get_type().name()?;
         return Err(PyValueError::new_err(format!(
-            "a content is made of text, numbers, bytes, lists and dicts, not of {what}"
+            "a content is made of text, numbers, bytes, lists and dicts, or has a method \
+             __content__ that gives one of these; {what} has not"
         )));
     }
     Ok(())
