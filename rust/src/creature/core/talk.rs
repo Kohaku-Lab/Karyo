@@ -1,0 +1,132 @@
+//! What the model says, and what its calls bring.
+
+use super::step::Running;
+use super::Core;
+use crate::creature::conversation::{Message, Role};
+use crate::creature::protocol::Row;
+use crate::creature::vocab::{CallEnd, CallNo, Content, Decision, ToolCall};
+
+impl<C: Content> Core<C> {
+    /// Put a message behind the line. The rules of calls and those of the line agree, so it
+    /// fits.
+    pub(super) fn say(&mut self, one: Message<C>) {
+        if let Err(why) = self.line.add(one, self.keeping.record()) {
+            panic!("a message does not fit: {why}; {:?}", self.lately);
+        }
+    }
+
+    pub(super) fn called(&mut self, said: ToolCall<C>, decision: Decision<C>) {
+        let (run, why) = match decision {
+            Decision::Run(run) => (Some(run), None),
+            Decision::Refuse(why) => (None, Some(why)),
+        };
+        let row = self.keeping.keep(Row::Call {
+            text_before: &self.said[self.said.partition_point(|(at, _)| *at < self.wrote.len())..],
+            call: &said,
+            run: run.as_ref(),
+        });
+        let call = match &run {
+            Some(run) => self
+                .course
+                .called(run.ordered, run.background, run.notify, false),
+            None => self.course.called(false, false, true, true),
+        };
+        let result = why.map(|content| {
+            let end =
+                self.keep(Row::CallEnded { call: row, how: CallEnd::Refused, content: &content });
+            (content, end)
+        });
+        let (id, name) = (said.id.clone(), said.name.clone());
+        let one = Running { id, name, row, run, message: None, result, unanswered: true };
+        self.running.insert(call, one);
+        self.wrote.push((call, row, said));
+    }
+
+    /// Make a message of what the model has said and called. False when that is nothing.
+    pub(super) fn close_answer(&mut self) -> bool {
+        let (said, wrote) = (std::mem::take(&mut self.said), std::mem::take(&mut self.wrote));
+        if said.is_empty() && wrote.is_empty() {
+            return false;
+        }
+        let numbers: Vec<CallNo> = wrote.iter().map(|(call, ..)| *call).collect();
+        let rows = wrote
+            .iter()
+            .map(|(_, row, _)| *row)
+            .filter(|row| *row > 0)
+            .collect();
+        let calls = wrote.into_iter().map(|(.., said)| said).collect();
+        let role = Role::Assistant;
+        self.say(Message {
+            role,
+            said,
+            calls,
+            call_rows: rows,
+            tool_call_id: None,
+            source_rows: Vec::new(),
+        });
+        let message = self.line.messages().last().cloned();
+        for call in &numbers {
+            if let Some(one) = self.running.get_mut(call) {
+                one.message = message.clone();
+            }
+        }
+        // One of them may have ended while the model went on writing.
+        for source in self.events.values_mut() {
+            if source.call.is_some_and(|call| numbers.contains(&call)) {
+                source.message = message.clone();
+            }
+        }
+        true
+    }
+
+    /// The host reports the end of a call.
+    pub(super) fn ended(&mut self, call: CallNo, content: C, how: CallEnd) {
+        let Some(row) = self.running.get(&call).map(|one| one.row) else {
+            return;
+        };
+        if self
+            .course
+            .calls()
+            .get(call)
+            .is_none_or(|call| call.is_over())
+        {
+            return;
+        }
+        self.has_result(call, row, content, how);
+        self.course.ended(call, how);
+    }
+
+    fn has_result(&mut self, call: CallNo, row: u64, content: C, how: CallEnd) {
+        let end = self.keep(Row::CallEnded { call: row, how, content: &content });
+        if let Some(one) = self.running.get_mut(&call) {
+            one.result = Some((content, end));
+        }
+    }
+
+    /// A call is stopped that the host has not heard of.
+    pub(super) fn answer_never_ran(&mut self, call: CallNo) {
+        let Some(row) = self.running.get(&call).map(|one| one.row) else {
+            return;
+        };
+        let content = self.texts.stopped_text.clone();
+        self.has_result(call, row, content, CallEnd::Stopped);
+    }
+
+    pub(super) fn answer(&mut self, call: CallNo) {
+        if let Some(one) = self.running.remove(&call) {
+            let (content, row) = one
+                .result
+                .unwrap_or_else(|| (self.texts.stopped_text.clone(), 0));
+            self.answers.push((call, one.id, content, row));
+        }
+    }
+
+    /// Answer the calls that are over, in the order in which the model wrote them.
+    pub(super) fn add_answers(&mut self) {
+        let mut answers = std::mem::take(&mut self.answers);
+        answers.sort_by_key(|(call, ..)| *call);
+        for (_, id, content, row) in answers {
+            self.say(Message::answer(id, content, row));
+        }
+    }
+}

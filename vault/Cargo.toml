@@ -1,0 +1,14 @@
+[package]
+name = "karyo-vault"
+description = "A session of Karyo in one KohakuVault file"
+# KohakuVault is not on crates.io, and what depends on it cannot be there either.
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+karyo.workspace = true
+kohakuvault = { git = "https://github.com/KohakuBlueleaf/KohakuVault", tag = "v1.4.0", default-features = false }

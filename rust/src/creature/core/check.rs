@@ -1,0 +1,110 @@
+//! What cannot have happened. What merely comes too late is no fault.
+
+use std::fmt;
+
+use super::course::Phase;
+use super::Core;
+use crate::creature::protocol::Input;
+use crate::creature::vocab::Content;
+
+/// The host reported what cannot have happened. The core is as it was before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Misuse {
+    pub what: String,
+    /// The last things that went in, each with the number it was about.
+    pub lately: Vec<(&'static str, u64)>,
+}
+
+impl fmt::Display for Misuse {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(to, "{}; before that:", self.what)?;
+        self.lately
+            .iter()
+            .try_for_each(|(name, no)| write!(to, " {name}({no})"))
+    }
+}
+
+impl std::error::Error for Misuse {}
+
+impl<C: Content> Core<C> {
+    pub(super) fn check(&self, input: &Input<C>) -> Result<(), String> {
+        let refuse =
+            |is_so: bool, why: &dyn Fn() -> String| if is_so { Err(why()) } else { Ok(()) };
+        match input {
+            Input::Event { tag, .. } => {
+                refuse(self.tags.contains_key(tag), &|| format!("an event {tag} is there already"))
+            }
+            Input::ModelSaid { request, .. }
+            | Input::ModelDone { request, .. }
+            | Input::ModelFailed { request, .. }
+            | Input::WaitOver { request, .. } => self.known_request(*request),
+            Input::ModelNotAsked { request, .. } => {
+                self.known_request(*request)?;
+                let begun =
+                    self.course.phase() == Phase::Answering && *request == self.course.request();
+                refuse(begun, &|| format!("the answer to {request} has begun"))
+            }
+            Input::ModelCalled { request, call: said, .. } => {
+                self.known_request(*request)?;
+                let twice = self.course.is_current(*request)
+                    && (self.asking.has_call(&said.id)
+                        || self.wrote.iter().any(|(.., other)| other.id == said.id));
+                refuse(twice, &|| format!("the answer has a call {:?} already", said.id))
+            }
+            Input::CallDecided { question, .. } => {
+                known(*question <= self.asking.last, "question about a call", *question)
+            }
+            Input::ToolResult { call, .. } => {
+                self.known_call(*call)?;
+                let waits = self.keeping.is_held(*call) || self.course.calls().is_waiting(*call);
+                refuse(waits, &|| format!("the call {call} was not started"))
+            }
+            Input::StopCall(call) | Input::MoveToBackground(call) | Input::UnblockBehind(call) => {
+                self.known_call(*call)
+            }
+            Input::MessagesComposed { ticket, messages, background_texts: answers } => {
+                self.known_ticket(*ticket)?;
+                if *ticket != self.course.ticket() || self.composing_is_over() {
+                    return Ok(());
+                }
+                let missing = messages.is_empty() && !self.composing.events.is_empty();
+                refuse(missing, &|| "events were taken, but no message holds them".into())?;
+                let wanted = self.composing.now_in_background.len();
+                refuse(answers.len() != wanted, &|| {
+                    format!("{wanted} calls go on, but {} are answered", answers.len())
+                })
+            }
+            Input::TurnWrappedUp(ticket) => self.known_ticket(*ticket),
+            Input::SwitchLine { from: of, pieces, any_origin } => {
+                let base = match self.line.is(of) {
+                    true => &self.line,
+                    false if *any_origin => of,
+                    false => return Ok(()),
+                };
+                base.grow_unrecorded(pieces)
+                    .map(|_| ())
+                    .map_err(|why| why.to_string())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn known_request(&self, request: u64) -> Result<(), String> {
+        known(request <= self.course.request(), "request", request)
+    }
+
+    fn known_call(&self, call: u64) -> Result<(), String> {
+        known(call <= self.course.calls().last(), "call", call)
+    }
+
+    fn known_ticket(&self, ticket: u64) -> Result<(), String> {
+        known(ticket <= self.course.ticket(), "ticket", ticket)
+    }
+}
+
+fn known(is_so: bool, what: &str, no: u64) -> Result<(), String> {
+    match is_so {
+        true => Ok(()),
+        false => Err(format!("there was no {what} {no}")),
+    }
+}

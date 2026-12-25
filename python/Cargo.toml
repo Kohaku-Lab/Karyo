@@ -1,0 +1,21 @@
+[package]
+name = "karyo-python"
+description = "Karyo for Python"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+karyo.workspace = true
+karyo-vault.workspace = true
+# The same version as KohakuVault, so that one binary can carry both.
+pyo3 = { version = "0.25", features = ["extension-module", "abi3-py310"] }

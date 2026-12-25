@@ -1,0 +1,130 @@
+"""What docs/host.md says about late, missing and wrong answers."""
+
+import re
+import unittest
+from pathlib import Path
+
+from karyo import creature
+from karyo.creature.core import (
+    AskModel,
+    CallDecided,
+    CallTool,
+    Cancel,
+    ComposeMessages,
+    Core,
+    Event,
+    MayCall,
+    MessagesComposed,
+    Misuse,
+    ModelCalled,
+    ModelDone,
+    ModelFailed,
+    ModelNotAsked,
+    ModelSaid,
+    Run,
+    StopTurn,
+    ToolCall,
+    ToolResult,
+    TurnBegan,
+    TurnWrappedUp,
+    WaitForModel,
+    WrapUpTurn,
+)
+
+LOOK = ToolCall("a", "look", {})
+RUNS = Run("look", {})
+
+
+def kinds(wants):
+    return [type(want) for want in wants]
+
+
+class Words(unittest.TestCase):
+    def test_every_name_in_the_docs_is_there(self):
+        root = Path(__file__).parents[2]
+        for page in ("docs/host.md", "README.md"):
+            text = (root / page).read_text("utf-8")
+            names = set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text)) - {"KohakuVault"}
+            missing = {
+                name
+                for name in names
+                if not hasattr(creature, name) and not hasattr(creature.core, name)
+            }
+            self.assertEqual((missing, len(names) > 4), (set(), True), page)
+
+
+class Host(unittest.TestCase):
+    def setUp(self):
+        self.machine = Core()
+        self.machine.step(Event("Look."))
+
+    def test_what_is_over_is_ignored(self):
+        self.machine.step(ModelCalled(1, LOOK, RUNS), ModelDone(1))
+        self.assertEqual(kinds(self.machine.step(ToolResult(1, "green"))), [AskModel])
+        before = [one.content for one in self.machine.line]
+        late = [
+            ToolResult(1, "red"),
+            ModelSaid(1, "late"),
+            ModelDone(1),
+            ModelFailed(1),
+            ModelNotAsked(1),
+            TurnWrappedUp(1),
+        ]
+        self.assertEqual(self.machine.step(*late), [])
+        self.assertEqual([one.content for one in self.machine.line], before)
+
+    def test_a_question_is_decided_once(self):
+        may = self.machine.step(ModelCalled(1, LOOK))[0]
+        self.assertIsInstance(may, MayCall)
+        self.assertEqual(
+            self.machine.step(ModelSaid(1, "And "), ModelDone(1)), [], "it waits for that"
+        )
+        self.assertEqual(kinds(self.machine.step(CallDecided(may.question, RUNS))), [CallTool])
+        self.assertEqual(self.machine.step(CallDecided(may.question, RUNS)), [])
+
+    def test_what_never_was_is_a_misuse(self):
+        self.machine.step(ModelCalled(1, LOOK, RUNS))
+        for wrong in (
+            ModelSaid(7, "x"),
+            ToolResult(7, "x"),
+            CallDecided(7, RUNS),
+            ModelCalled(1, LOOK, RUNS),
+        ):
+            with self.subTest(wrong=wrong), self.assertRaises(Misuse):
+                self.machine.step(wrong)
+
+    def test_what_stood_before_a_misuse_holds(self):
+        machine = Core()
+        with self.assertRaises(Misuse) as raised:
+            machine.step(Event("Look."), ToolResult(7, "x"))
+        self.assertEqual(kinds(raised.exception.wants), [TurnBegan, AskModel])
+
+    def test_nothing_begins_before_a_stopped_call_has_its_result(self):
+        self.machine.step(ModelCalled(1, LOOK, RUNS), ModelDone(1))
+        self.assertIn(Cancel, kinds(self.machine.step(StopTurn())))
+        self.assertNotIn(AskModel, kinds(self.machine.step(Event("Hello."))))
+        self.assertIn(
+            AskModel, kinds(self.machine.step(ToolResult(1, "it goes on", "ignored_stop")))
+        )
+        self.assertEqual(self.machine.step(ToolResult(1, "done after all")), [])
+
+    def test_a_turn_waits_for_the_words_and_for_its_end(self):
+        machine = Core(compose=True, wrap_up=True, wait=True)
+        write = machine.step(Event("Look."))[0]
+        self.assertIsInstance(write, ComposeMessages)
+        with self.assertRaises(Misuse):
+            machine.step(MessagesComposed(write.ticket, [], []))
+        self.assertIn(AskModel, kinds(machine.step(MessagesComposed(write.ticket, ["Look."], []))))
+        self.assertEqual(kinds(machine.step(ModelFailed(1, temporary=True))), [WaitForModel])
+        # Words of a person end the wait for the service.
+        self.assertEqual(kinds(machine.step(Event("Hello."))), [Cancel, ComposeMessages])
+        write = 2
+        self.assertIn(AskModel, kinds(machine.step(MessagesComposed(write, ["Hello."], []))))
+        finish = machine.step(ModelDone(2))[0]
+        self.assertIsInstance(finish, WrapUpTurn)
+        self.assertEqual(machine.step(Event("And now?")), [])
+        self.assertIn(ComposeMessages, kinds(machine.step(TurnWrappedUp(finish.ticket))))
+
+
+if __name__ == "__main__":
+    unittest.main()

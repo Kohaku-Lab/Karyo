@@ -1,2 +1,7 @@
-site/dist/
+*.pyd
+*.so
+/dist/
+/target/
+__pycache__/
 node_modules/
+site/dist/

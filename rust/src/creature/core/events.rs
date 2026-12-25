@@ -1,0 +1,184 @@
+//! Events: where they come from and where they are written.
+
+use std::sync::Arc;
+
+use super::step::Source;
+use super::Core;
+use crate::creature::conversation::{Message, Role};
+use crate::creature::protocol::{Notice, Row, TurnEvent, Want};
+use crate::creature::vocab::{Content, EventKind, RowNo, StopFor, Tag, TicketNo, TurnEnd, When};
+
+impl<C: Content> Core<C> {
+    /// The numbers of the events that these tags name.
+    pub(super) fn known(&self, tags: &[Tag]) -> Vec<u64> {
+        tags.iter()
+            .filter_map(|tag| self.tags.get(tag))
+            .copied()
+            .collect()
+    }
+
+    pub(super) fn came(
+        &mut self,
+        tag: Tag,
+        content: C,
+        kind: EventKind,
+        sender: String,
+        when: When,
+    ) {
+        let row = self.keep(Row::Event { content: &content, sender: &sender, kind, when });
+        let event = self.course.came(kind, sender.clone(), when);
+        self.source(event, sender, Some(content), row, None);
+        self.has_tag(event, tag);
+        if self.makes_way_for == Some(tag) {
+            self.stop(StopFor::Event(tag));
+        }
+    }
+
+    pub(super) fn has_tag(&mut self, event: u64, tag: Tag) {
+        if let Some(source) = self.events.get_mut(&event) {
+            source.tag = Some(tag);
+        }
+        self.tags.insert(tag, event);
+    }
+
+    pub(super) fn ask_again(&mut self) {
+        let event = self.course.ask_again();
+        self.source(event, String::new(), None, 0, None);
+    }
+
+    pub(super) fn source(
+        &mut self,
+        event: u64,
+        sender: String,
+        content: Option<C>,
+        row: RowNo,
+        message: Option<Arc<Message<C>>>,
+    ) {
+        let (tag, call, how, written) = (None, None, None, false);
+        self.events.insert(
+            event,
+            Source {
+                tag,
+                call,
+                how,
+                sender,
+                content,
+                row,
+                written,
+                message,
+                ask_again: Vec::new(),
+            },
+        );
+    }
+
+    /// The turn takes these events, and these calls go on in the background.
+    pub(super) fn compose(
+        &mut self,
+        ticket: TicketNo,
+        events: Vec<u64>,
+        now_in_background: Vec<u64>,
+        cut: Vec<u64>,
+        busy: bool,
+    ) {
+        let mut heard = Vec::new();
+        for event in events {
+            let Some(source) = self.events.get(&event) else {
+                continue;
+            };
+            if let Some(call) = source.call {
+                self.course.has_heard(call);
+            }
+            if source.content.is_none() && source.how.is_none() {
+                self.asks_again(event);
+                continue;
+            }
+            let (Some(content), false) = (&source.content, source.written) else {
+                continue;
+            };
+            let (tag, call, how) = (source.tag, source.call, source.how);
+            let (sender, content) = (source.sender.clone(), content.clone());
+            heard.push(TurnEvent { tag, call, how, sender, content });
+            self.composing.events.push(event);
+        }
+        self.composing.now_in_background = now_in_background;
+        self.composing.names_cut = !cut.is_empty();
+        if heard.is_empty() {
+            self.course.not_told(&cut);
+        }
+        if heard.is_empty() && self.composing.now_in_background.is_empty() {
+            self.course.composed(ticket);
+        } else if self.options.compose {
+            let (cut, now_in_background) =
+                (self.cut_words(&cut), self.composing.now_in_background.clone());
+            self.wants.push(Want::ComposeMessages {
+                ticket,
+                events: heard,
+                now_in_background,
+                cut_requests: cut,
+                busy,
+            });
+        } else {
+            let messages = heard.into_iter().map(|one| one.content).collect();
+            let answers =
+                vec![self.texts.background_text.clone(); self.composing.now_in_background.len()];
+            self.composed(ticket, messages, answers);
+        }
+    }
+
+    pub(super) fn composed(&mut self, ticket: TicketNo, messages: Vec<C>, answers: Vec<C>) {
+        if ticket != self.course.ticket() || self.composing_is_over() {
+            return;
+        }
+        let composing = std::mem::take(&mut self.composing);
+        for (call, content) in composing.now_in_background.into_iter().zip(answers) {
+            if let Some(one) = self.running.get_mut(&call) {
+                one.unanswered = false;
+                self.answers.push((call, one.id.clone(), content, 0));
+            }
+        }
+        self.add_answers();
+        let row = |event: &u64| self.events.get(event).map(|source| source.row);
+        let rows = composing.events.iter().filter_map(row);
+        let mut takes: Vec<RowNo> = rows.filter(|row| *row > 0).collect();
+        // As many messages as events: each holds one. Else the first holds them all.
+        let each = messages.len() == takes.len();
+        for content in messages {
+            let count = if each { 1 } else { takes.len() };
+            let takes = takes.drain(..count).collect();
+            self.say(Message { source_rows: takes, ..Message::new(Role::User, content) });
+        }
+        let message = self.line.messages().last().cloned();
+        for event in composing.events {
+            if let Some(source) = self.events.get_mut(&event) {
+                (source.written, source.message) = (true, message.clone());
+            }
+        }
+        if composing.names_cut {
+            self.write_cut();
+        }
+        self.course.composed(ticket);
+    }
+
+    /// Whether nobody makes words any more, for the turn has ended meanwhile.
+    pub(super) fn composing_is_over(&self) -> bool {
+        !matches!(self.course.phase(), super::course::Phase::Composing { .. })
+    }
+
+    pub(super) fn settle(&mut self, event: u64, how: TurnEnd) {
+        if self.course.is_cut(event) && self.events.contains_key(&event) {
+            self.is_cut_off(event);
+        }
+        let Some(source) = self.events.remove(&event) else {
+            return;
+        };
+        if let Some(tag) = source.tag {
+            self.tags.remove(&tag);
+            self.wants
+                .push(Want::Tell(Notice::EventSettled { tag, how }));
+        }
+        // What waits when the program ends is there at the next start.
+        if !source.written && source.row > 0 && !self.course.is_closed() {
+            self.keep(Row::EventsDropped(&[source.row]));
+        }
+    }
+}
