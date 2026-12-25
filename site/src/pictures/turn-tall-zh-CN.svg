@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 392" width="400" height="392" role="img" aria-label="一轮的时间线，从左到右。你说：给蕨类浇水。模型开始回复，话还没讲完就调用了工具。工具执行中，你问：你还在吗？模型马上回答。工具跑完，模型把结果告诉你。"><defs><clipPath id="turn-tall-tube-in"><rect x="100" y="2" width="48" height="388" rx="24"/></clipPath><radialGradient id="turn-tall-tube-glow"><stop offset="0" stop-color="light-dark(#c78503,#e0a42a)" stop-opacity=".32"/><stop offset="1" stop-color="light-dark(#c78503,#e0a42a)" stop-opacity="0"/></radialGradient></defs>
+<g data-part="jar">
+<rect x="100" y="2" width="48" height="388" rx="24" fill="light-dark(#f6f4fd,#1d1a30)"/>
+<g clip-path="url(#turn-tall-tube-in)">
+<g data-part="water">
+<path d="M88.0 118.4Q94.0 123.4 100.0 118.4Q106.0 113.4 112.0 118.4Q118.0 123.4 124.0 118.4Q130.0 113.4 136.0 118.4Q142.0 123.4 148.0 118.4Q154.0 113.4 160.0 118.4V390H88.0Z" fill="light-dark(#e6e1fa,#2b2650)"/>
+</g>
+<g data-part="glow">
+<circle cx="124" cy="32" r="40" fill="url(#turn-tall-tube-glow)"/>
+</g>
+</g>
+<rect x="105" y="7" width="38" height="378" rx="19" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1" stroke-opacity=".38"/>
+<rect x="100" y="2" width="48" height="388" rx="24" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2"/>
+</g>
+<polygon points="128.69,15.66 131.92,19.96 128.94,20.13" fill="#d49517" stroke="#d49517" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="126.34,23.83 128.94,20.13 127.96,25.98" fill="#ebbb5a" stroke="#ebbb5a" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="128.69,15.66 128.94,20.13 126.34,23.83 126.10,19.31" fill="#eaba56" stroke="#eaba56" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="131.92,19.96 135.01,29.69 131.67,25.99" fill="#8f6004" stroke="#8f6004" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="127.96,25.98 131.67,25.99 129.50,30.85" fill="#d39315" stroke="#d39315" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="131.92,19.96 131.67,25.99 127.96,25.98 128.94,20.13" fill="#d7991c" stroke="#d7991c" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="135.01,29.69 132.81,39.99 132.52,34.44" fill="#5f3d02" stroke="#5f3d02" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="129.50,30.85 132.52,34.44 128.40,36.00" fill="#a87004" stroke="#a87004" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="135.01,29.69 132.52,34.44 129.50,30.85 131.67,25.99" fill="#8e5f04" stroke="#8e5f04" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="132.81,39.99 126.55,47.04 128.72,41.56" fill="#5f3d02" stroke="#5f3d02" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="128.40,36.00 128.72,41.56 125.27,39.52" fill="#966504" stroke="#966504" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="132.81,39.99 128.72,41.56 128.40,36.00 132.52,34.44" fill="#664202" stroke="#664202" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="126.55,47.04 119.31,48.34 123.11,45.03" fill="#5f3d02" stroke="#5f3d02" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="125.27,39.52 123.11,45.03 121.66,40.17" fill="#a97104" stroke="#a97104" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="126.55,47.04 123.11,45.03 125.27,39.52 128.72,41.56" fill="#674302" stroke="#674302" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="119.31,48.34 113.87,43.40 117.85,43.52" fill="#885b04" stroke="#885b04" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="121.66,40.17 117.85,43.52 118.93,37.70" fill="#cf8f10" stroke="#cf8f10" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="119.31,48.34 117.85,43.52 121.66,40.17 123.11,45.03" fill="#8f6004" stroke="#8f6004" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="113.87,43.40 112.29,34.11 114.93,37.61" fill="#cf9010" stroke="#cf9010" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="118.93,37.70 114.93,37.61 118.15,33.05" fill="#e7b44b" stroke="#e7b44b" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="113.87,43.40 114.93,37.61 118.93,37.70 117.85,43.52" fill="#ce8e0e" stroke="#ce8e0e" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="112.29,34.11 115.89,24.21 115.48,29.56" fill="#eab956" stroke="#eab956" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="118.15,33.05 115.48,29.56 119.94,28.10" fill="#f5d693" stroke="#f5d693" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="112.29,34.11 115.48,29.56 118.15,33.05 114.93,37.61" fill="#ebbc5b" stroke="#ebbc5b" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="115.89,24.21 123.66,17.60 120.68,22.84" fill="#f2cb79" stroke="#f2cb79" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="119.94,28.10 120.68,22.84 123.83,24.80" fill="#f8e0ad" stroke="#f8e0ad" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="115.89,24.21 120.68,22.84 119.94,28.10 115.48,29.56" fill="#f7dba0" stroke="#f7dba0" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="123.66,17.60 128.69,15.66 126.10,19.31" fill="#e6b144" stroke="#e6b144" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="123.83,24.80 126.10,19.31 126.34,23.83" fill="#f4cf83" stroke="#f4cf83" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="123.66,17.60 126.10,19.31 123.83,24.80 120.68,22.84" fill="#f5d38e" stroke="#f5d38e" stroke-width="0.30" stroke-linejoin="round"/>
+<polygon points="126.34,23.83 127.96,25.98 129.50,30.85 128.40,36.00 125.27,39.52 121.66,40.17 118.93,37.70 118.15,33.05 119.94,28.10 123.83,24.80" fill="#f3cd7e" stroke="#f3cd7e" stroke-width="0.30" stroke-linejoin="round"/>
+<path d="M124 72V292" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M124 302V320" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.1 9"/>
+<path d="M124 330V366" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="178" y="30" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="600" text-anchor="start">你、模型</text>
+<text x="40" y="30" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="600" text-anchor="middle">tool</text>
+<rect x="178" y="55" width="118" height="34" rx="17.0" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="192" y="77.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="450" text-anchor="start">给蕨类浇水。</text>
+<path d="M178 72L161 72" fill="none" stroke="#4c9989" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="155 72 164 76.5 164 67.5" fill="#4c9989"/>
+<circle cx="178" cy="72" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<circle cx="148" cy="72" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<rect x="178" y="187" width="103" height="34" rx="17.0" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="192" y="209.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="450" text-anchor="start">你还在吗？</text>
+<path d="M178 204L161 204" fill="none" stroke="#4c9989" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="155 204 164 208.5 164 199.5" fill="#4c9989"/>
+<circle cx="178" cy="204" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<circle cx="148" cy="204" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<rect x="178" y="114" width="182" height="48" rx="10" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="194" y="143.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">我来浇，</text>
+<polygon points="269.0,132 275.0,138 269.0,144 263.0,138" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<text x="284" y="143.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">马上好。</text>
+<rect x="178" y="248" width="122" height="44" rx="10" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="194" y="275.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">在，还在浇。</text>
+<rect x="178" y="326" width="122" height="44" rx="10" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="194" y="353.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">蕨类喝饱了。</text>
+<path d="M148 126L165 126" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="171 126 162 121.5 162 130.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<polygon points="148,120.2 153.8,126 148,131.8 142.2,126" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="178,120.2 183.8,126 178,131.8 172.2,126" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M148 270L165 270" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="171 270 162 265.5 162 274.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<polygon points="148,264.2 153.8,270 148,275.8 142.2,270" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="178,264.2 183.8,270 178,275.8 172.2,270" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M148 348L165 348" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="171 348 162 343.5 162 352.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<polygon points="148,342.2 153.8,348 148,353.8 142.2,348" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="178,342.2 183.8,348 178,353.8 172.2,348" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M178 151L161 151" fill="none" stroke="#4c9989" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="155 151 164 155.5 164 146.5" fill="#4c9989"/>
+<circle cx="178" cy="151" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<circle cx="148" cy="151" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<rect x="4" y="132" width="60" height="206" rx="10" fill="light-dark(#eef3fb,#18222f)" stroke="light-dark(#0f52ba,#6f9be6)" stroke-width="1.5"/>
+<text x="34" y="240" fill="light-dark(#0f52ba,#b5cdf5)" font-family="'JetBrains Mono','Noto Sans SC',monospace" font-size="13" font-weight="450" text-anchor="middle">water</text>
+<path d="M100 151L77 151" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="71 151 80 155.5 80 146.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<polygon points="100,145.2 105.8,151 100,156.8 94.2,151" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="64,145.2 69.8,151 64,156.8 58.2,151" fill="light-dark(#f2eee8,#1a1816)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2" stroke-linejoin="round"/>
+<path d="M64 324L87 324" fill="none" stroke="#4c9989" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="93 324 84 319.5 84 328.5" fill="#4c9989"/>
+<circle cx="64" cy="324" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/>
+<circle cx="100" cy="324" r="4.6" fill="light-dark(#f2eee8,#1a1816)" stroke="#4c9989" stroke-width="2"/></svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 168" width="460" height="168" role="img" aria-label="dig 這個 tool 跑到一半時，程式被砍掉。在那之前的每一步都已經寫進檔案。重新開啟後迴圈會接著跑，模型問：要再挖一次嗎？"><path d="M2 76H196" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M254 76H458" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M194 4H82Q74 4 74 12V30Q74 38 82 38H188L198 28L188 18Z" fill="light-dark(#eef3fb,#18222f)" stroke="light-dark(#0f52ba,#6f9be6)" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="88" y="26" fill="light-dark(#0f52ba,#b5cdf5)" font-family="'JetBrains Mono','Noto Sans TC',monospace" font-size="14" font-weight="450" text-anchor="start">dig()</text>
+<path d="M84 76L84 45" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="84 39 79.5 48 88.5 48" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="84" cy="76" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<polygon points="228,46 210,80 223,80 217,106 237,70 224,70" fill="#d46b6b"/>
+<rect x="268" y="4" width="133" height="36" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#cdc5ba,#4a4540)" stroke-width="1.5"/>
+<text x="282" y="27.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">要再挖一次嗎？</text>
+<path d="M282 76L282 47" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="282 41 277.5 50 286.5 50" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="282" cy="76" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<rect x="2" y="122" width="456" height="42" rx="9" fill="light-dark(#eff7f1,#18251c)" stroke="#5a9e6f" stroke-width="1.5"/>
+<text x="444" y="148.4" fill="light-dark(#3a6b48,#a8d5b5)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="14.5" font-weight="600" text-anchor="end">已寫入檔案</text>
+<path d="M24 76L24 130" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="24 136 28.5 127 19.5 127" fill="#5a9e6f"/>
+<circle cx="24" cy="143" r="4" fill="#5a9e6f"/>
+<path d="M58 76L58 130" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="58 136 62.5 127 53.5 127" fill="#5a9e6f"/>
+<circle cx="58" cy="143" r="4" fill="#5a9e6f"/>
+<path d="M140 76L140 130" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="140 136 144.5 127 135.5 127" fill="#5a9e6f"/>
+<circle cx="140" cy="143" r="4" fill="#5a9e6f"/>
+<path d="M260 122L260 88" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="260 82 255.5 91 264.5 91" fill="#5a9e6f"/>
+<path d="M308 76L308 130" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="308 136 312.5 127 303.5 127" fill="#5a9e6f"/>
+<circle cx="308" cy="143" r="4" fill="#5a9e6f"/>
+<path d="M348 76L348 130" fill="none" stroke="#5a9e6f" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="348 136 352.5 127 343.5 127" fill="#5a9e6f"/>
+<circle cx="348" cy="143" r="4" fill="#5a9e6f"/></svg>

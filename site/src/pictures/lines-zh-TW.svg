@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 128" width="460" height="128" role="img" aria-label="一段有三則訊息的對話。從第二則分支出一條新的，接著說：改成澆水。原本那條還在。"><rect x="2" y="24" width="116" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5"/>
+<text x="15" y="48.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">蕨類還好嗎？</text>
+<path d="M118 43L136 43" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="142 43 133 38.5 133 47.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<rect x="143" y="24" width="116" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5"/>
+<text x="156" y="48.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">葉子是綠的。</text>
+<path d="M259 43L275 43Q283 43 283 35L283 31Q283 23 291 23L303 23" fill="none" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="309 23 300 18.5 300 27.5" fill="light-dark(#a79d91,#6b645c)"/>
+<path d="M259 43L275 43Q283 43 283 51L283 97Q283 105 291 105L303 105" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="309 105 300 100.5 300 109.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="259" cy="43" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<rect x="310" y="4" width="86" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="323" y="28.4" fill="light-dark(#655e57,#a8a29a)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">挖個洞。</text>
+<rect x="310" y="86" width="101" height="38" rx="9" fill="light-dark(#f1f0fb,#211e33)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.5"/>
+<text x="323" y="110.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">改成澆水。</text></svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 128" width="460" height="128" role="img" aria-label="A conversation of three messages. From the second one a new line goes on with: Water it. The old line is still there."><rect x="2" y="24" width="141.14" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5"/>
+<text x="15" y="48.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">How is the fern?</text>
+<path d="M143.14 43L161.14 43" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="167.14 43 158.14 38.5 158.14 47.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<rect x="168.14" y="24" width="100.41" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5"/>
+<text x="181.14" y="48.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">It is green.</text>
+<path d="M268.56 43L284.56 43Q292.56 43 292.56 35L292.56 31Q292.56 23 300.56 23L312.56 23" fill="none" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="318.56 23 309.56 18.5 309.56 27.5" fill="light-dark(#a79d91,#6b645c)"/>
+<path d="M268.56 43L284.56 43Q292.56 43 292.56 51L292.56 97Q292.56 105 300.56 105L312.56 105" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="318.56 105 309.56 100.5 309.56 109.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="268.56" cy="43" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<rect x="319.56" y="4" width="101.08" height="38" rx="9" fill="light-dark(#fbfaf8,#2a2724)" stroke="light-dark(#a79d91,#6b645c)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="332.56" y="28.4" fill="light-dark(#655e57,#a8a29a)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">Dig a hole.</text>
+<rect x="319.56" y="86" width="84.67" height="38" rx="9" fill="light-dark(#f1f0fb,#211e33)" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.5"/>
+<text x="332.56" y="110.4" fill="light-dark(#24211d,#f3efe9)" font-family="Inter,'Noto Sans TC',system-ui,sans-serif" font-size="15" font-weight="400" text-anchor="start">Water it.</text></svg>

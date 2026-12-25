@@ -1,0 +1,54 @@
+/** The built site as a reader gets it. Builds into dist/ first: npm test. */
+import assert from 'node:assert/strict'
+import { execSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { before, test } from 'node:test'
+import there from '../src/data/there.json' with { type: 'json' }
+import { CODES, missing } from '../src/words/index.mjs'
+
+const site = path.resolve(import.meta.dirname, '..')
+const dist = path.join(site, 'dist')
+const pages = {}
+
+before(() => {
+  execSync('npm run build', { cwd: site, stdio: 'pipe', env: { ...process.env, KARYO_DRAFT: '' } })
+  for (const file of fs.globSync('**/*.html', { cwd: dist })) pages[`/${file.replaceAll('\\', '/').replace(/(index)?\.html$/, '')}`] = fs.readFileSync(path.join(dist, file), 'utf8')
+})
+
+test('every word has its three languages, and each language has the same pages', () => {
+  assert.deepEqual(missing(), [])
+  const [first, ...rest] = CODES.map((code) => Object.keys(pages).filter((name) => name === `/${code}` || name.startsWith(`/${code}/`)).map((name) => name.slice(code.length + 1)).sort())
+  for (const other of rest) assert.deepEqual(other, first)
+  assert.ok(first.length > 20)
+})
+
+test('no link inside the site leads nowhere, and no id is there twice', () => {
+  const wrong = []
+  const ids = Object.fromEntries(Object.entries(pages).map(([name, html]) => [name, [...html.matchAll(/ id="([^"]+)"/g)].map((one) => one[1])]))
+  for (const [name, html] of Object.entries(pages)) {
+    const twice = ids[name].filter((id, at) => ids[name].indexOf(id) !== at)
+    if (twice.length) wrong.push(`${name}: twice ${twice}`)
+    for (const [, to] of html.matchAll(/ (?:href|src)="((?:\/|#)[^"]*)"/g)) {
+      const [address, place] = to.split('#')
+      const page = address ? pages[address] && address : name
+      const file = address && fs.existsSync(path.join(dist, address)) && fs.statSync(path.join(dist, address)).isFile()
+      if (!page && !file) wrong.push(`${name}: ${to}`)
+      if (page && place && !to.startsWith('#icon-') && !ids[page].includes(decodeURIComponent(place))) wrong.push(`${name}: ${to}`)
+    }
+  }
+  assert.deepEqual(wrong, [])
+})
+
+test('what does not exist yet is not on a page', () => {
+  const all = Object.values(pages).join('\n')
+  assert.ok(!all.includes('class="later"'))
+  if (!there.github) assert.ok(!all.includes('github.com/Kohaku-Lab/Karyo'))
+  if (!there.pypi) assert.ok(!all.includes('pip install karyo') && !all.includes('pypi.org/project/karyo'))
+  if (!there.kt) for (const code of CODES) assert.ok(!pages[`/${code}/terrarium`].includes('pip install kohakuterrarium') && pages[`/${code}/terrarium`].includes('class="soon"'))
+})
+
+test('a page asks nobody else for anything', () => {
+  for (const [name, html] of Object.entries(pages)) assert.doesNotMatch(html, /<(?:script|img|iframe|link rel="stylesheet")[^>]+(?:src|href)="https?:/, name)
+  for (const file of fs.globSync('**/*.{css,js}', { cwd: dist })) assert.doesNotMatch(fs.readFileSync(path.join(dist, file), 'utf8'), /url\(["']?https?:|@import/, file)
+})

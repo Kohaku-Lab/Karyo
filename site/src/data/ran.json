@@ -1,0 +1,302 @@
+{
+ "day": "2026-12-26",
+ "hero": [
+  [
+   "put",
+   4,
+   "Water the fern."
+  ],
+  [
+   "ask",
+   8,
+   1
+  ],
+  [
+   "said",
+   9,
+   "I water it right now."
+  ],
+  [
+   "said",
+   9,
+   "water(fern)"
+  ],
+  [
+   "may",
+   12,
+   "water(fern)"
+  ],
+  [
+   "decide",
+   13,
+   "run"
+  ],
+  [
+   "rows",
+   3,
+   6
+  ],
+  [
+   "call",
+   14,
+   "water(fern)"
+  ],
+  [
+   "result",
+   15,
+   "The fern has a litre."
+  ],
+  [
+   "ask",
+   8,
+   3
+  ],
+  [
+   "said",
+   9,
+   "The fern has its water."
+  ],
+  [
+   "over",
+   16,
+   "ok"
+  ]
+ ],
+ "first": "user How is the fern?\nassistant Let me look. \ntool The earth of the fern is dry.\nassistant The fern is dry.\n",
+ "size": "Not yet: we have three. I can reserve those and order two more.\n",
+ "lines": {
+  "say": "kernel.put(\"Are you there?\")",
+  "order": "want.run(ordered=want.name == \"water\")",
+  "stop": "kernel.stop()",
+  "back": "await kernel.switch(kernel.line.grow(slice(0, 2)), \"Water it.\")",
+  "power": "kernel = Kernel(Session(VaultStorage(\"garden\")))"
+ },
+ "cases": {
+  "say": {
+   "home": [
+    [
+     "you",
+     "Water the fern."
+    ],
+    [
+     "tool",
+     "water(fern) begins"
+    ],
+    [
+     "you",
+     "Are you there?"
+    ],
+    [
+     "tool",
+     "water(fern) is done"
+    ],
+    [
+     "model",
+     "The fern has its water."
+    ],
+    [
+     "model",
+     "Yes, I am here."
+    ]
+   ],
+   "karyo": [
+    [
+     "you",
+     "Water the fern."
+    ],
+    [
+     "tool",
+     "water(fern) begins"
+    ],
+    [
+     "you",
+     "Are you there?"
+    ],
+    [
+     "model",
+     "Yes, the water still runs."
+    ],
+    [
+     "tool",
+     "water(fern) is done"
+    ],
+    [
+     "model",
+     "The fern has its water."
+    ]
+   ]
+  },
+  "order": {
+   "home": [
+    [
+     "look(shelf)",
+     0,
+     1
+    ],
+    [
+     "look(door)",
+     1,
+     2
+    ],
+    [
+     "water(fern)",
+     2,
+     3
+    ],
+    [
+     "water(moss)",
+     3,
+     4
+    ]
+   ],
+   "karyo": [
+    [
+     "look(shelf)",
+     0,
+     1
+    ],
+    [
+     "look(door)",
+     0,
+     1
+    ],
+    [
+     "water(fern)",
+     0,
+     1
+    ],
+    [
+     "water(moss)",
+     1,
+     2
+    ]
+   ]
+  },
+  "stop": {
+   "home": [
+    [
+     "you",
+     "Water the fern."
+    ],
+    [
+     "model",
+     "[wants water]"
+    ],
+    [
+     "you",
+     "Leave it, it rains."
+    ]
+   ],
+   "karyo": [
+    [
+     "you",
+     "Water the fern."
+    ],
+    [
+     "model",
+     "[wants water]"
+    ],
+    [
+     "tool",
+     "[stopped]"
+    ],
+    [
+     "you",
+     "Leave it, it rains."
+    ]
+   ]
+  },
+  "back": {
+   "home": {
+    "now": [
+     [
+      "you",
+      "How is the fern?"
+     ],
+     [
+      "model",
+      "It is green."
+     ],
+     [
+      "you",
+      "Water it."
+     ],
+     [
+      "model",
+      "It has its water."
+     ]
+    ],
+    "before": []
+   },
+   "karyo": {
+    "now": [
+     [
+      "you",
+      "How is the fern?"
+     ],
+     [
+      "model",
+      "It is green."
+     ],
+     [
+      "you",
+      "Water it."
+     ],
+     [
+      "model",
+      "It has its water."
+     ]
+    ],
+    "before": [
+     [
+      "you",
+      "Dig a hole."
+     ],
+     [
+      "model",
+      "The hole is there."
+     ]
+    ]
+   }
+  },
+  "power": {
+   "home": [],
+   "karyo": [
+    [
+     "you",
+     "Dig a hole."
+    ],
+    [
+     "model",
+     "[wants dig]"
+    ],
+    [
+     "tool",
+     "[cut off: it may have done some of its work]"
+    ],
+    [
+     "model",
+     "Shall I dig again?"
+    ]
+   ]
+  }
+ },
+ "parts": {
+  "calls": "begin: [2]\nthen:  [3]\n",
+  "core": "ok ['How is the fern?', 'It is dry.']\n",
+  "line": "three thousand lines | (shortened)\n",
+  "queue": "['Hello.', 'Me too.']\n['The timer rang.']\n",
+  "session": "1 ann note\n2 ann/costs cost\n",
+  "storage": "moved the fern\n"
+ },
+ "docs": {
+  "choose.py": "This is Ann.\nThis is Bob.\nThis is Cho.\n",
+  "garden.py": "",
+  "helper.py": "Put it into the shade.\n['agent', 'agent/helper']\n",
+  "keep.py": "user: Dig a hole.\nassistant: dig\ntool: [cut off: it may have done some of its work]\nassistant: Shall I dig again?\n",
+  "lines.py": "['[Before: the fern is green.]', 'Water it.', 'It has its water.']\n['How is the fern?', 'It is green.', 'Dig a hole.', 'The hole is there.']\n",
+  "stop.py": "stopped\nuser: Look through every file.\nassistant: look\ntool: [stopped]\nuser: Only the first one, then.\nassistant: Gladly.\n",
+  "talk.py": "ok\nuser: Water the fern.\nassistant: water\ntool: [it goes on, and its end is told later]\nuser: Are you there?\nassistant: Yes, the water still runs.\nuser: [water has ended] The fern has a litre.\nassistant: The fern has its water.\nuser: [timer] It is nine.\nassistant: Good morning.\n",
+  "tools.py": "The fern has its water, one after the other.\nThe moss has its water, one after the other.\n5 pages about shade\nThe user does not want that.\n"
+ }
+}

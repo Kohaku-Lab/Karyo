@@ -2,7 +2,16 @@
   "name": "karyo-site",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "build": "node build.mjs"
+    "docs": "node tools/docs.mjs",
+    "build": "node tools/docs.mjs && kohaku-docs build ./.docs --config ./docs.config.js --out-dir ./dist --strict",
+    "dev": "node tools/docs.mjs && kohaku-docs dev ./.docs --config ./docs.config.js",
+    "preview": "kohaku-docs preview ./.docs --out-dir ./dist",
+    "draft": "node tools/draft.mjs draft.html",
+    "test": "node --test tests/site.test.mjs"
+  },
+  "devDependencies": {
+    "kohaku-docs": "file:vendor/kohaku-docs-0.4.0.tgz"
   }
 }

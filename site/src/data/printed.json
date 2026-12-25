@@ -1,0 +1,13 @@
+{
+  "day": "2026-12-26",
+  "jobs": {
+    "tool": "Not yet: we have three. I can reserve those and order two more.\n",
+    "plugin": "I may not touch the orders. Shall I ask Mei?\n",
+    "two": "Good. Add 'no direct sun' and print it.",
+    "graph": "['editor', 'helper', 'printer', 'writer']\n",
+    "chain": "('Fern: shade, weekly water', '$4')\n",
+    "later": "For Mei.\n",
+    "service": "{\"answer\":\"Ferns and moss.\"}\n",
+    "http": "Ferns and moss."
+  }
+}

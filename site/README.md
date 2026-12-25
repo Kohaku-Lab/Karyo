@@ -1,0 +1,39 @@
+# karyo.kohaku-lab.org
+
+The website for developers: Karyo on `/`, KohakuTerrarium as a framework on `/terrarium`, and the docs of Karyo on `/docs`.
+All of it is one build of [Kohaku-Docs](https://github.com/Kohaku-Lab/Kohaku-Docs) 0.4, which lies packed in `vendor/`.
+Cloudflare builds it with Node 22 from every push of `main`: `npm run build`, into `dist/`.
+
+`src/data/there.json` says what exists already: the public repository, the package on PyPI, KohakuTerrarium 3.0. Links and
+sentences that need one of them are not in a build until its value is `true`.
+
+| Path | What |
+|---|---|
+| `src/pages.mjs`, `src/pages/` | the two pages around the docs, functions that return HTML |
+| `src/words/` | their words in English, Chinese for Taiwan and for the mainland. Those in `readme.json` stand in the README too |
+| `docs/` | the docs, a folder for each language. In `docs/en`, `choices.md`, `host.md` and `format.md` come from the library |
+| `src/snippets/karyo/`, `src/snippets/terrarium/` | all code of the site, as files that run |
+| `src/data/ran.json`, `src/data/printed.json` | what they printed, and the turn that the first screen plays |
+| `src/data/library.json` | from the library: the reference, the examples with what they print, what Karyo costs |
+| `src/pictures/` | the pictures of the README, with words as text and both themes in one file |
+| `src/styles/gems.css` | the pieces of Kohaku Gems that the site uses |
+| `tools/docs.mjs` | first step of a build: writes the Markdown of all pages into `.docs/` |
+
+After a change of the library, its README or its pictures, with a Python that has `karyo` and `openai`:
+
+```sh
+python tools/karyo/library.py FOLDER   # reference, examples, docs/en, costs; says which words the README lacks
+python tools/karyo/run.py              # runs Karyo's code; --check compares it with the file
+python tools/pictures.py FOLDER        # the pictures
+python tools/gems.py FOLDER            # after a new piece of Kohaku Gems came into use
+```
+
+With a Python that has KohakuTerrarium and its `dev` extra, `python tools/kt/run.py [--write]` runs the code of `/terrarium`.
+
+```sh
+npm install
+npm run dev     # with live reload
+npm run build
+npm test        # builds, follows every link, looks for what does not exist yet
+KARYO_DRAFT=1 npm run build && npm run draft   # everything, what is not there yet with a mark, in one file
+```

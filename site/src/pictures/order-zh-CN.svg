@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 178" width="460" height="178" role="img" aria-label="look(shelf)、look(door) 和 water(fern) 同时跑，water(moss) 等 water(fern) 跑完。四个都完成后，再调用模型。"><path d="M2 178H458" fill="none" stroke="light-dark(#c78503,#e0a42a)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="2" width="150" height="32" rx="8" fill="light-dark(#eef3fb,#18222f)" stroke="light-dark(#0f52ba,#6f9be6)" stroke-width="1.5"/>
+<text x="36" y="23" fill="light-dark(#0f52ba,#b5cdf5)" font-family="'JetBrains Mono','Noto Sans SC',monospace" font-size="14" font-weight="450" text-anchor="start">look(shelf)</text>
+<rect x="24" y="42" width="250" height="32" rx="8" fill="light-dark(#eef3fb,#18222f)" stroke="light-dark(#0f52ba,#6f9be6)" stroke-width="1.5"/>
+<text x="36" y="63" fill="light-dark(#0f52ba,#b5cdf5)" font-family="'JetBrains Mono','Noto Sans SC',monospace" font-size="14" font-weight="450" text-anchor="start">look(door)</text>
+<rect x="24" y="82" width="160" height="32" rx="8" fill="light-dark(#edf6f3,#162522)" stroke="#4c9989" stroke-width="1.5"/>
+<text x="36" y="103" fill="light-dark(#1b6b5a,#a9d8cd)" font-family="'JetBrains Mono','Noto Sans SC',monospace" font-size="14" font-weight="450" text-anchor="start">water(fern)</text>
+<rect x="196" y="122" width="118" height="32" rx="8" fill="light-dark(#edf6f3,#162522)" stroke="#4c9989" stroke-width="1.5"/>
+<text x="208" y="143" fill="light-dark(#1b6b5a,#a9d8cd)" font-family="'JetBrains Mono','Noto Sans SC',monospace" font-size="14" font-weight="450" text-anchor="start">water(moss)</text>
+<path d="M184 98L214 98Q222 98 222 106L222 115" fill="none" stroke="#4c9989" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="222 121 226.5 112 217.5 112" fill="#4c9989"/>
+<path d="M12 178L12 20.5Q12 18 14.5 18L17 18" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="23 18 14 13.5 14 22.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="12" cy="178" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<path d="M12 178L12 60.5Q12 58 14.5 58L17 58" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="23 58 14 53.5 14 62.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<path d="M12 178L12 100.5Q12 98 14.5 98L17 98" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="23 98 14 93.5 14 102.5" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<path d="M392 178L392 150" fill="none" stroke="light-dark(#5a4fcf,#9d94f0)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="392 144 387.5 153 396.5 153" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<circle cx="392" cy="178" r="3.2" fill="light-dark(#5a4fcf,#9d94f0)"/>
+<text x="392" y="136" fill="light-dark(#4a3fb8,#cfc6f7)" font-family="Inter,'Noto Sans SC',system-ui,sans-serif" font-size="14.5" font-weight="600" text-anchor="middle">再问模型</text></svg>

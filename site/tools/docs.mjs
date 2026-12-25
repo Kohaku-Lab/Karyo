@@ -1,0 +1,87 @@
+/**
+ * Writes the Markdown of the docs into .docs/: the pages of docs/, one page for each example, and the
+ * reference from src/data/library.json. In a page of docs/
+ *   <!-- code: talk.py -->            becomes that file of src/snippets/karyo/docs, and what it printed
+ *   <!-- if pypi --> ... <!-- end --> stays when src/data/there.json says that it is there
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { shows } from '../src/there.mjs'
+import { CODES, textsFor } from '../src/words/index.mjs'
+
+const site = path.resolve(import.meta.dirname, '..')
+const out = path.join(site, '.docs')
+const read = (file) => fs.readFileSync(path.join(site, file), 'utf8').replaceAll('\r\n', '\n')
+const library = JSON.parse(read('src/data/library.json'))
+const ran = JSON.parse(read('src/data/ran.json'))
+
+function write(code, file, text) {
+  const to = path.join(out, code, file)
+  fs.mkdirSync(path.dirname(to), { recursive: true })
+  fs.writeFileSync(to, text)
+}
+
+const head = (title, summary) => `---\ntitle: ${JSON.stringify(title)}\nsummary: ${JSON.stringify(summary)}\n---\n\n`
+const python = (code, title = '') => `\`\`\`python${title && ` title="${title}"`}\n${code.trimEnd()}\n\`\`\`\n`
+const printed = (text, t) => (text ? `\n${t['docs.prints']}\n\n\`\`\`text\n${text.trimEnd()}\n\`\`\`\n` : '')
+
+/** The part of a file between `#: show` and `#: end`, or all of it. */
+function shown(text) {
+  const part = text.match(/^( *)#: show\n([\s\S]*?)^ *#: end$/m)
+  return part ? part[2].replace(new RegExp(`^${part[1]}`, 'gm'), '') : text
+}
+
+function page(text, t) {
+  return text
+    .replace(/<!-- if (\w+) -->\n([\s\S]*?)<!-- end -->\n/g, (_, what, inside) => (shows(what) ? inside : ''))
+    .replace(/<!-- code: (\S+) -->/g, (_, name) => {
+      const file = `src/snippets/${name.includes('/') ? name : `karyo/docs/${name}`}`
+      return python(shown(read(file)), path.basename(name)) + printed(ran.docs[name] ?? ran[path.basename(name, '.py')], t)
+    })
+}
+
+/** English is what the file itself says. */
+function example({ name, doc, code, printed: text }, language, t) {
+  const [first, ...rest] = doc.split('\n\n')
+  const [title, summary] = t[`example.${name}`]
+  const about = language === 'en' ? [first, ...rest].join('\n\n').replaceAll('``', '`') : summary
+  return head(title, summary) + about + '\n\n' + python(code, `${name}.py`) + printed(text, t)
+}
+
+function helpers(t) {
+  return head(t['example.helpers'][0], t['example.helpers'][1]) + library.helpers.map(({ name, code }) => python(code, `${name}.py`)).join('\n')
+}
+
+/** A paragraph as reStructuredText marks its code. */
+const words = (text) => (text ? `${text.replaceAll('``', '`')}\n\n` : '')
+
+/** What a class has: one line each in a list, and a block for a signature that needs several. */
+function member({ signature, doc }) {
+  if (signature.includes('\n')) return `${python(signature)}\n${words(doc)}`
+  return `- \`${signature}\`: ${words(doc).trimEnd().replaceAll('\n', '\n  ')}\n\n`
+}
+
+function named({ name, doc, signature, methods, fields }) {
+  const own = methods.filter((one) => one.doc)
+  const short = methods.filter((one) => !one.doc)
+  const lines = [signature, ...fields.map(([field, type]) => `${field}: ${type}`), ...short.map((one) => one.signature)].filter(Boolean)
+  return `### ${name}\n\n${words(doc)}${lines.length ? `${python(lines.join('\n'))}\n` : ''}${own.map(member).join('')}`
+}
+
+/** One module of the reference. What stands beside a name is its docstring, in English everywhere. */
+const module = ({ name, intro, groups }, t) => head(name.replace(/^karyo\.(?=\w+\.)/, ''), t[`module.${name}`]) + words(t['module.english']) + words(intro) + groups.map(({ title, classes }) => `## ${t[`group.${title}`]}\n\n${classes.map(named).join('')}`).join('')
+
+fs.rmSync(out, { recursive: true, force: true })
+for (const code of CODES) {
+  const t = textsFor(code)
+  const folder = path.join(site, 'docs', code)
+  for (const file of fs.readdirSync(path.join(site, 'docs/en'))) {
+    const own = fs.existsSync(path.join(folder, file))
+    const text = page(read(`docs/${own ? code : 'en'}/${file}`), t)
+    write(code, file, own ? text : text.replace(/^(---\n[\s\S]*?\n---\n)/, `$1\n${t['docs.english']}\n`))
+  }
+  for (const one of library.examples) write(code, `examples/${one.name}.md`, example(one, code, t))
+  write(code, 'examples/helpers.md', helpers(t))
+  for (const [at, file] of ['README.md', 'core.md'].entries()) write(code, `reference/${file}`, module(library.modules[at], t))
+}
+console.log('docs of Karyo', library.version, library.commit)
