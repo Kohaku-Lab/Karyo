@@ -45,6 +45,10 @@ impl Tags {
         self.numbers.get(name).copied().unwrap_or(0)
     }
 
+    fn all_known(&self, names: Vec<&str>) -> Vec<Tag> {
+        names.into_iter().map(|name| self.known(name)).collect()
+    }
+
     pub fn name(&self, tag: Tag) -> Option<&str> {
         self.names.get(&tag).map(String::as_str)
     }
@@ -298,8 +302,7 @@ pub fn input(
         }
         "ask_again" => Input::AskAgain,
         "wake_for" | "dont_wake_for" => {
-            let named = one.texts("tags")?;
-            let named = named.into_iter().map(|name| tags.known(name)).collect();
+            let named = tags.all_known(one.texts("tags")?);
             match kind {
                 "wake_for" => Input::WakeFor(named),
                 _ => Input::DontWakeFor(named),
@@ -351,7 +354,7 @@ pub fn input(
             messages: one.contents("messages")?,
             background_texts: one.contents("background_texts")?,
             drop_events: one.is("drop_events", false)?,
-            also: one.numbers("also")?,
+            also: tags.all_known(one.texts("also")?),
             ask_anyway: one.is("ask_anyway", false)?,
         },
         "events_chosen" => {

@@ -1,0 +1,92 @@
+{
+  "about": "Messages that hold more events than they were asked for, or none; what a failed answer leaves; a call in the text; and a shorter line in the middle of a turn.",
+  "steps": [
+    {
+      "open": {"compose": true},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Water the fern.", "sender": "ann", "tag": "a"}],
+      "out": [{"type": "compose_messages", "ticket": 1, "events": [{"content": "Water the fern.", "sender": "ann", "tag": "a"}], "now_in_background": [], "cut_requests": [], "busy": false}]
+    },
+    {
+      "step": [{"type": "event", "content": "And the moss.", "sender": "ann", "tag": "b"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "messages_composed", "ticket": 1, "messages": ["ann: Water the fern. And the moss."], "also": ["b", "unknown"]}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Water the fern. And the moss."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "content": "I wat"},
+        {"type": "model_failed", "request": 1, "instead": "I could not."}
+      ],
+      "out": [
+        {"type": "turn_over", "how": "failed"},
+        {"type": "event_settled", "tag": "a", "how": "failed"},
+        {"type": "event_settled", "tag": "b", "how": "failed"}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "", "sender": "timer", "tag": "c"}],
+      "out": [{"type": "compose_messages", "ticket": 3, "events": [{"content": "", "sender": "timer", "tag": "c"}], "now_in_background": [], "cut_requests": [], "busy": false}]
+    },
+    {
+      "step": [{"type": "messages_composed", "ticket": 3, "messages": [], "drop_events": true}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "c", "how": "ok"}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "", "sender": "timer", "tag": "d"}],
+      "out": [{"type": "compose_messages", "ticket": 5, "events": [{"content": "", "sender": "timer", "tag": "d"}], "now_in_background": [], "cut_requests": [], "busy": false}]
+    },
+    {
+      "step": [{"type": "messages_composed", "ticket": 5, "messages": [], "drop_events": true, "ask_anyway": true}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Water the fern. And the moss."}, {"role": "assistant", "content": "I could not."}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 2, "content": "I look. "},
+        {"type": "model_called", "request": 2, "tool_call": {"id": "", "name": "look", "args": {"at": "fern"}}, "decision": {"run": {}}},
+        {"type": "model_done", "request": 2}
+      ],
+      "out": [{"type": "call_tool", "call": 1, "id": "", "run": {"name": "look", "args": {"at": "fern"}, "ordered": false, "background": false, "notify": true}}]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "dry"}],
+      "out": [{"type": "compose_messages", "ticket": 6, "events": [{"content": "dry", "sender": "look", "call": 1, "how": "ok"}], "now_in_background": [], "cut_requests": [], "busy": false}]
+    },
+    {
+      "step": [{"type": "messages_composed", "ticket": 6, "messages": ["look: dry"]}],
+      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Water the fern. And the moss."}, {"role": "assistant", "content": "I could not."}, {"role": "assistant", "content": "I look. "}, {"role": "user", "content": "look: dry"}]}]
+    },
+    {
+      "step": [{"type": "switch_line", "pieces": [{"role": "user", "content": "(Shortened.)"}, [3]], "keep_turn": true}],
+      "out": [{"type": "line_switched", "line": 2}]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 3, "content": "It is dry."},
+        {"type": "model_done", "request": 3}
+      ],
+      "out": [
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "d", "how": "ok"}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 2, "messages": [{"role": "user", "content": "(Shortened.)"}, {"role": "user", "content": "look: dry"}, {"role": "assistant", "content": "It is dry."}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

@@ -78,7 +78,7 @@ list of tool calls; `call_rows`; `tool_call_id`, the call that it answers; `sour
 call. So `{"run": {}}` lets it run as the model wrote it.
 
 **Ids of calls** count within one answer only. No two calls of an answer have the same: the second is a misuse. A later answer may use one again. When a service gives none, make
-one yourself, such as `call_1`. `after` names earlier calls of the same answer, those that were refused or have ended too, which nobody waits for; an id that no earlier call of
+one yourself, such as `call_1`. An empty text as id is for a call that the model wrote into its text: no message answers it, see "Calls in the text" in [host.md](host.md). `after` names earlier calls of the same answer, those that were refused or have ended too, which nobody waits for; an id that no earlier call of
 this answer has is a misuse, also when an older answer had it.
 
 ## Words
@@ -110,11 +110,11 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 | `model_said` | `request`, `content` |
 | `model_called` | `request`, `tool_call`, `decision` (none: `may_call` comes) |
 | `model_done` | `request`, `instead` (none), `ask_again` (false) |
-| `model_failed` | `request`, `temporary` (false) |
+| `model_failed` | `request`, `temporary` (false), `instead` (none), content in the place of what was said |
 | `model_not_asked` | `request`, `how`: `ok`, `refused`, `failed`, `suspended` (`refused`) |
 | `call_decided` | `question`, `decision` |
 | `tool_result` | `call`, `content`, `how`: `ok`, `error`, `stopped`, `ignored_stop` (`ok`) |
-| `messages_composed` | `ticket`, `messages`, a list of contents; `background_texts`, a list of contents (none) |
+| `messages_composed` | `ticket`, `messages`, a list of contents; `background_texts`, a list of contents (none); `also`, tags of events that came meanwhile and that the messages hold too (none); `drop_events` (false): the events say nothing and get no message; `ask_anyway` (false): the model is asked all the same |
 | `events_chosen` | `ticket`, `events`, a list of numbers (none) |
 | `turn_wrapped_up` | `ticket` |
 | `rows_committed` | `up_to` |
@@ -126,7 +126,7 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 | `stop_call` | `call` |
 | `move_to_background` | `call` |
 | `unblock_behind` | `call` |
-| `switch_line` | `pieces`: each is `[from, to]` of the line in use, `[from]` up to its end, or a new message; `line` (the one in use): with the number of a line that has been left nothing happens |
+| `switch_line` | `pieces`: each is `[from, to]` of the line in use, `[from]` up to its end, or a new message; `line` (the one in use): with the number of a line that has been left nothing happens; `keep_turn` (false): the running turn goes on |
 | `hold_events` | `let_waiting_join` (false) |
 | `release_events` | |
 | `pause_turns` | |

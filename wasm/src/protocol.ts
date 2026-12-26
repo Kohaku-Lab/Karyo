@@ -4,7 +4,7 @@ import type { Content } from "./pack.ts";
 export type TurnEnd = "ok" | "stopped" | "failed" | "refused" | "suspended";
 export type EventKind = "person" | "drive" | "startup" | "other";
 
-/** A call as the model wrote it. */
+/** A call as the model wrote it. `id` is empty for one that it wrote into its text. */
 export type ToolCall = { id: string; name: string; args: Content; extra?: Content };
 
 /** How a call runs. `after`: the ids of earlier calls of the answer that it waits for. */
@@ -52,11 +52,12 @@ export type Input =
   | { type: "model_said"; request: number; content: Content }
   | { type: "model_called"; request: number; tool_call: ToolCall; decision?: Decision }
   | { type: "model_done"; request: number; instead?: Content; ask_again?: boolean }
-  | { type: "model_failed"; request: number; temporary?: boolean }
+  | { type: "model_failed"; request: number; temporary?: boolean; instead?: Content }
   | { type: "model_not_asked"; request: number; how?: "ok" | "refused" | "failed" | "suspended" }
   | { type: "call_decided"; question: number; decision: Decision }
   | { type: "tool_result"; call: number; content: Content; how?: "ok" | "error" | "stopped" | "ignored_stop" }
-  | { type: "messages_composed"; ticket: number; messages: Content[]; background_texts?: Content[] }
+  /** `also`: the tags of events that came meanwhile and that the messages hold too. */
+  | { type: "messages_composed"; ticket: number; messages: Content[]; background_texts?: Content[]; also?: string[]; drop_events?: boolean; ask_anyway?: boolean }
   | { type: "events_chosen"; ticket: number; events?: number[] }
   | { type: "turn_wrapped_up"; ticket: number }
   | { type: "rows_committed" | "rows_not_committed"; up_to: number }
@@ -65,7 +66,7 @@ export type Input =
   | { type: "wait_over"; request: number; why?: "time" | "person" | "new_model" | "gave_up" }
   | { type: "stop_turn"; for_event?: string; for_waiting?: boolean; not_needed?: boolean }
   | { type: "stop_call" | "move_to_background" | "unblock_behind"; call: number }
-  | { type: "switch_line"; pieces: Piece[]; line?: number }
+  | { type: "switch_line"; pieces: Piece[]; line?: number; keep_turn?: boolean }
   | { type: "hold_events"; let_waiting_join?: boolean }
   | { type: "release_events" }
   | { type: "pause_turns" }
