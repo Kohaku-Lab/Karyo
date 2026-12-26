@@ -8,13 +8,8 @@ async function* model(messages: Message[]) {
 
 const kernel = await Kernel.open();
 kernel.put("Hi.");
-loop: for await (const want of kernel) {
-  switch (want.type) {
-    case "ask_model":
-      want.start(() => model(want.messages));
-      break;
-    case "turn_over":
-      break loop;
-  }
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "turn_over") break;
 }
 console.log(kernel.line.at(-1)?.content);
