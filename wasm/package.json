@@ -1,6 +1,6 @@
 {
   "name": "@kohaku-lab/karyo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The kernel of an agent: what happened goes in, a list of what it wants done comes out",
   "keywords": ["agent", "llm", "kernel", "state-machine", "wasm"],
   "license": "Apache-2.0",

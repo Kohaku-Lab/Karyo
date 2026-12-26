@@ -58,9 +58,8 @@ The wheels for Android come from one of the Linux machines. They are built and l
 ### A release
 
 `python scripts/release.py version X.Y.Z`, a part `## X.Y.Z` in `CHANGELOG.md`, and on main the tag `vX.Y.Z`. `release.yml` then builds and tries all six machines and
-publishes on PyPI and as a release on GitHub, with that part of the changelog. crates.io follows when the variable `PUBLISH_CRATES` of the repository is `true`, npm when
-`PUBLISH_NPM` is. Both know the repository only for a package that is there already, so the first version is another way: on crates.io with a token as the secret
-`CARGO_REGISTRY_TOKEN` of the environment `crates-io`, on npm by hand with the `.tgz` of the release. npm forgets a new trusted publisher after two days without a release.
+publishes on PyPI and as a release on GitHub, with that part of the changelog. crates.io and npm follow while the
+variables `PUBLISH_CRATES` and `PUBLISH_NPM` of the repository are `true`; all three trust `release.yml` of this repository, so there is no token.
 
 ## Adding to it
 

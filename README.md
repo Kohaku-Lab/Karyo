@@ -25,9 +25,8 @@ You have written this loop: ask the model, run what it calls, ask again. Then so
 ```bash
 pip install karyo                # Python
 cargo add karyo                  # Rust
+npm install @kohaku-lab/karyo    # TypeScript, JavaScript
 ```
-
-For TypeScript and JavaScript `@kohaku-lab/karyo` comes to npm in the next days; its file is in the [release](https://github.com/Kohaku-Lab/Karyo/releases) already.
 
 ```python
 from karyo.creature import AskModel, CallTool, Kernel, MayCall, TurnOver

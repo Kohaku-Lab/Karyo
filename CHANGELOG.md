@@ -3,7 +3,7 @@
 What changed for somebody who uses Karyo, the newest first. While the first number is 0, a change of the second one
 may ask you to change your program, and says so here.
 
-## Next
+## 0.1.1
 
 - Wheels for Android, 64-bit ARM and x86.
 

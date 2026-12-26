@@ -25,9 +25,8 @@
 ```bash
 pip install karyo                # Python
 cargo add karyo                  # Rust
+npm install @kohaku-lab/karyo    # TypeScript, JavaScript
 ```
-
-TypeScript、JavaScript 的 `@kohaku-lab/karyo` 這幾天會上 npm；檔案已經在 [Release](https://github.com/Kohaku-Lab/Karyo/releases) 裡。
 
 ```python
 from karyo.creature import AskModel, CallTool, Kernel, MayCall, TurnOver
