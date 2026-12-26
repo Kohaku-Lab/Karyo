@@ -1,60 +1,211 @@
 <h1 align="center"><img src="pictures/mark.svg" width="44" align="center" alt=""> Karyo</h1>
 
-<p align="center"><b>The bare metal for building agents.</b><br>A solid base for any kind of them. How yours works is up to you.</p>
+<p align="center"><b>The agent loop, as a library.</b><br>For Python, TypeScript and JavaScript, Rust and C. Written in Rust.</p>
 
-<p>
-<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark.svg">
-  <source media="(max-width: 600px)" srcset="pictures/board-tall-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark.svg">
-  <img src="pictures/board-light.svg" width="100%" alt="Karyo is an amber stone in a purple jar. You, a timer and another agent put something in. It asks the model, your rules and your tools, and gets words, a decision and results back. Every step goes to the disk.">
-</picture>
-</p>
+Karyo is a library that directs the loop of an agent: ask the model, run the tool calls it makes, send the results back, ask again.
+
+Your code calls the model and runs the tools; Karyo never does. It gives your code one request at a time, called a **want** (*ask the model*, *may this call run*, *run this tool*, *the turn is over*), and takes care of what makes the loop hard: the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation, and a record on disk to go on from.
 
 <p align="center">
   <a href="https://pypi.org/project/karyo/"><img src="https://img.shields.io/pypi/v/karyo?color=5a4fcf&amp;labelColor=4a4038" alt="Latest version on PyPI"></a>
-  <a href="https://pypi.org/project/karyo/"><img src="https://img.shields.io/badge/python-3.10%2B-0f52ba?labelColor=4a4038" alt="Python 3.10 or newer"></a>
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-no%20dependencies-966200?labelColor=4a4038" alt="As a Rust library it has no dependencies"></a>
+  <a href="https://www.npmjs.com/package/@kohaku-lab/karyo"><img src="https://img.shields.io/npm/v/%40kohaku-lab%2Fkaryo?color=0f52ba&amp;labelColor=4a4038" alt="Latest version on npm"></a>
+  <a href="https://crates.io/crates/karyo"><img src="https://img.shields.io/crates/v/karyo?color=966200&amp;labelColor=4a4038" alt="Latest version on crates.io"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1b6b5a?labelColor=4a4038" alt="License: Apache 2.0"></a>
 </p>
 
 <p align="center">English · <a href="README.zh-TW.md">繁體中文</a></p>
 
-You have written this loop: ask the model, run what it calls, ask again. Then somebody speaks while a tool runs, a call has to be refused, the program is killed halfway, and the loop grows until nobody wants to touch it. Karyo is that loop with all of this in it and nothing else, written in Rust and used from Python, TypeScript or Rust. It prescribes no kind of agent. It tells you what it wants, and you do it.
+## Your language
 
-```bash
-pip install karyo                # Python
-cargo add karyo                  # Rust
-npm install @kohaku-lab/karyo    # TypeScript, JavaScript
+| Language and install | Runs on | You also write |
+|---|---|---|
+| [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 and newer: Linux, Windows, macOS, Android | — |
+| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node, Deno, browsers (WebAssembly) | the loop over `step`, saving the record |
+| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.87 and newer, no dependencies | the loop over `step`, saving the record |
+| [**C**, and what can call C](c/include/karyo.h)<br>the library from a [release](https://github.com/Kohaku-Lab/Karyo/releases) | Linux, Windows, macOS | the loop over `step`, saving the record |
+
+Python comes with that loop, `Kernel`, which you iterate with `async for`, and can save the record to a file by itself. In the other languages you call `step` in a loop of your own, and Karyo hands you the rows of the record to save.
+
+## The smallest agent
+
+You write the function that calls your model, and the tools; the names and schemas of the tools go into your request to the model. Then you answer each want. The programs below are the same agent with a stand-in for the model. Each is a file of this repository, run by its tests, and each prints:
+
+```text
+user      How is the fern?
+assistant (tool call: look)
+tool      dry
+assistant It is dry.
 ```
 
-```python
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, TurnOver
+<details>
+<summary><b>TypeScript</b></summary>
 
-async def agent(model, tools, said):
+<!-- code: wasm/examples/smallest.ts -->
+```ts
+/** The smallest whole agent: a model, one tool, one message. */
+import { load } from "@kohaku-lab/karyo";
+import type { Input, Message } from "@kohaku-lab/karyo";
+
+/** Stands in for your model service: it asks for the tool, then answers. */
+function model(messages: Message[], request: number): Input {
+  return messages.at(-1)!.role === "user"
+    ? { type: "model_called", request, tool_call: { id: "a", name: "look", args: { at: "fern" } } }
+    : { type: "model_said", request, content: "It is dry." };
+}
+
+const look = (_args: unknown) => "dry";
+
+const core = (await load()).open();
+const wants = core.step({ type: "event", content: "How is the fern?" });
+for (let want = wants.shift(); want !== undefined; want = wants.shift()) {
+  switch (want.type) {
+    case "ask_model": {
+      const { request, messages } = want;
+      wants.push(...core.step(model(messages, request), { type: "model_done", request }));
+      break;
+    }
+    case "may_call": // may this call run? yes, as the model wrote it
+      wants.push(...core.step({ type: "call_decided", question: want.question, decision: { run: {} } }));
+      break;
+    case "call_tool":
+      wants.push(...core.step({ type: "tool_result", call: want.call, content: look(want.run.args) }));
+      break;
+  }
+}
+for (const message of core.look().messages) console.log(message.role.padEnd(10) + (message.content ?? "(tool call: look)"));
+core.free();
+```
+
+</details>
+
+<details>
+<summary><b>Rust</b></summary>
+
+<!-- code: rust/examples/smallest.rs -->
+```rust
+//! The smallest whole agent: a model, one tool, one message.
+
+use karyo::creature::conversation::Role;
+use karyo::creature::core::{Core, Options, Texts};
+use karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};
+use karyo::creature::vocab::{CallEnd, Decision, EventKind, Named, RequestNo, Run, ToolCall, When};
+
+/// Stands in for your model service: it asks for the tool, then answers.
+fn model(last: Role, request: RequestNo) -> Input<String> {
+    if last == Role::User {
+        let tool_call = ToolCall::new("a", "look", "fern".into());
+        Input::ModelCalled { request, tool_call, decision: None }
+    } else {
+        Input::ModelSaid { request, content: "It is dry.".into() }
+    }
+}
+
+fn look(_at: &str) -> String {
+    "dry".into()
+}
+
+fn main() {
+    // Nothing to go on from, no record, the default texts and options.
+    let mut core = Core::<String>::new(
+        ResumePoint::default(),
+        Box::new(NoRecorder),
+        Texts::default(),
+        Options::default(),
+    );
+    let mut wants = core.start();
+    let event = Input::Event {
+        tag: 1, // your own number for this message
+        content: "How is the fern?".into(),
+        kind: EventKind::Person,
+        sender: "user".into(),
+        when: When::Shared,
+    };
+    wants.extend(core.step(event).unwrap());
+
+    while !wants.is_empty() {
+        let happened = match wants.remove(0) {
+            Want::AskModel { request, .. } => {
+                let last = core.line().messages().last().expect("a message").role;
+                let end = Input::ModelDone { request, instead: None, ask_again: false };
+                vec![model(last, request), end]
+            }
+            // May this call run? Yes, as the model wrote it.
+            Want::MayCall { question, tool_call } => {
+                let decision = Decision::Run(Run::new(tool_call.name, tool_call.args));
+                vec![Input::CallDecided { question, decision }]
+            }
+            Want::CallTool { call, run, .. } => {
+                let content = look(&run.args);
+                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]
+            }
+            _ => continue,
+        };
+        wants.extend(core.step_all(happened).unwrap());
+    }
+    for message in core.line().messages() {
+        let text = message.content().map_or("(tool call: look)", |one| one);
+        println!("{:10}{text}", message.role.name());
+    }
+}
+```
+
+</details>
+
+<details open>
+<summary><b>Python</b></summary>
+
+<!-- code: python/examples/1_smallest.py -->
+```python
+"""The smallest whole agent: a model, one tool, one message."""
+
+import asyncio
+
+from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall, TurnOver
+
+
+async def model(messages):
+    """Stands in for your model service: it asks for the tool, then answers."""
+    if messages[-1].role == "user":
+        yield ToolCall("a", "look", {"at": "fern"})
+    else:
+        yield "It is dry."
+
+
+async def look(at):
+    return "dry"
+
+
+async def main():
     kernel = Kernel()
-    kernel.put(said)
+    kernel.put("How is the fern?")
     async for want in kernel:
         match want:
-            case AskModel(messages):          # ask the model, word by word
+            case AskModel(messages):
                 want.start(want.answer_all(model(messages)))
-            case MayCall("delete"):           # may this call run?
-                want.refuse("The user does not want that.")
-            case MayCall():
+            case MayCall():  # may this call run? yes
                 want.run()
-            case CallTool(name, args):        # run it
-                want.start(tools[name](**args))
-            case TurnOver():                  # nothing is left to do
-                return kernel.line[-1].content
+            case CallTool("look", args):
+                want.start(look(**args))
+            case TurnOver():
+                break
+    for message in kernel.line:  # the conversation
+        print(f"{message.role:10}{message.content or '(tool call: look)'}")
+
+
+asyncio.run(main())
 ```
 
-That is a whole agent. `model(messages)` is an async generator of yours that yields text and `ToolCall`s as the service sends them, `tools` is a dict of async functions. The `async for` only carries: it takes a want to a device and brings back what came of it. Karyo keeps the order of things; how your agent behaves is written here, by you.
+</details>
 
-## What a loop of your own forgets
+## What it takes off you
 
-This is what Karyo does unless you choose otherwise.
+- **Somebody writes while a tool runs.** The message is read at once. The running call goes on in the background: the model is told that it still runs, and gets the result when it is there. While the model itself is writing, the message waits for the end of its answer. [More](docs/messages.md)
+- **The model asks for several tools in one answer.** They run side by side, or one after another where you say so. Each call gets exactly one result, and the model reads them in the order in which it asked. [More](docs/calls.md)
+- **You stop it.** The calls are told to stop and each still gets a result, so the model service accepts the next request. [More](docs/stop.md)
+- **You edit, branch or summarize.** The conversation is never changed in place: each of these makes a new one that shares the older messages. [More](docs/lines.md)
+- **The program is killed.** With a session, a call is on disk before its tool begins. Opened again, the agent goes on, no call runs a second time unless you ask for it, and the model is told which ones were cut off. [More](docs/sessions.md)
 
-### Somebody speaks while a tool runs
+These are defaults. [What Karyo decides, and how to choose otherwise](docs/choices.md).
 
 <p>
 <picture>
@@ -65,191 +216,61 @@ This is what Karyo does unless you choose otherwise.
 </picture>
 </p>
 
-A call begins as soon as the model has written it, while the sentence round it goes on. A second message does not wait for the tool: the call moves beside the talk, the model answers, and the result is told when it is there. While the model itself is speaking, a message waits until it has finished.
+## What you bring
 
-```python
-kernel.put("Water the fern.")
-kernel.put("Are you there?")     # at any time, also from a timer or another agent
-await kernel.all_done()
-```
-
-### Four calls at once, two of them in order
+The request to your model service, the tools and the rules about what may run.
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/order-dark.svg">
-  <img src="pictures/order-light.svg" width="460" alt="look(shelf) and look(door) run at the same time as water(fern). water(moss) waits for water(fern). The model is asked again once all four have ended.">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark.svg">
+  <source media="(max-width: 600px)" srcset="pictures/board-tall-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark.svg">
+  <img src="pictures/board-light.svg" width="100%" alt="Events go into Karyo from you, from a timer of yours or from another agent. It asks the model, your rules and your tools, and gets words, a decision and results back. With a session, every step goes to the disk.">
 </picture>
 </p>
 
-Calls of one answer run side by side, or one after the other where you say so. Each gets exactly one answer, and the model reads them in the order in which it asked.
+Karyo has no plugin system: what a plugin would do is plain code between a want and your answer to it ([rules and plugins](docs/rules.md)). Its pieces, the queue of messages, the order of calls, the conversation and the record, can also be [used one at a time](docs/parts.md) in Python and Rust.
 
-```python
-case MayCall(name):
-    want.run(ordered=name == "water", background=name == "grow")
-```
+## What it is not
 
-### Stop
+There is no model client in it, no tool, no prompt, no timer and no user interface. It does not make an agent clever.
 
-```python
-turn = kernel.put("Look through every file.")
-kernel.stop()                    # from anywhere, while it works
-print(await turn)                # stopped
-```
-
-A tool that is told to stop has five seconds to end. After that the conversation goes on without it, and no call is left without an answer, which a model service would refuse.
-
-### Back to an earlier message
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/lines-dark.svg">
-  <img src="pictures/lines-light.svg" width="460" alt="A conversation of three messages. From the second one a new line goes on with: Water it. The old line is still there.">
-</picture>
-</p>
-
-A conversation never changes. What is different is a new line, and both share the messages they have in common. To edit, to branch and to put a summary in the place of what was said are the same operation:
-
-```python
-# A branch behind the second message.
-await kernel.switch(kernel.line.grow(slice(0, 2)), "Water it.")
-
-# A summary in the place of the first two.
-summary = Message("user", "[Before: the fern is green.]")
-kernel.switch(kernel.line.grow(summary, slice(2, None)))
-```
-
-### Killed in the middle
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/power-dark.svg">
-  <img src="pictures/power-light.svg" width="460" alt="The program is killed while the tool dig runs. Every step until then is in the file. Opened again, the loop goes on, and the model asks: Shall I dig again?">
-</picture>
-</p>
-
-```python
-kernel = Kernel(Session(VaultStorage("garden")))
-```
-
-With a session, a call is in the file before its tool begins. When the program is killed and you open the same file again, the agent goes on where it stood. No call runs a second time: the model is told which ones were cut off. If the computer itself loses power, the last moments can be missing; the file stays whole.
-
-## Yours to decide
-
-Karyo has no idea of its own of what an agent should be. When a message is heard, which calls run together, what a stop does and what the model is told are written by you. Where you write nothing, it does what this page describes.
-
-| | You write | Default |
-|---|---|---|
-| When is a message read? | `Kernel(choose=True)`, and `ChooseEvents` asks you | At once; calls that run move aside |
-| Which calls run side by side? | `ordered=True` or `after=[ids]` in `want.run()` | All of them |
-| When does a turn end? | `want.skip()` ends it sooner | After an answer without calls |
-| How long may a stopped tool take? | `patience=1` in `want.start()` | Five seconds |
-| What is the model told? | anything, in `messages` | All that was said |
-
-[Every decision, its default and how to have it otherwise](docs/choices.md) is one page. Little is fixed, and the page says why. The model is never asked while a call has no answer, for example, because its service refuses such a conversation.
-
-### In the way of agents you know
-
-Three programs follow the order in which known agents handle messages, calls and stops. For the first two, that order was compared with pi-agent-core 1.12.0 and Claude Code 2.1.358 themselves, in the situations named at the top of each program. The third follows agy's documentation and was not compared. Each says what differs.
-
-- [pi](python/examples/in_the_way_of_pi.py): one message steers now, another waits until the work is done
-- [Claude Code](python/examples/in_the_way_of_claude_code.py): what only reads runs together, what changes something runs alone
-- [agy](python/examples/in_the_way_of_agy.py): one setting says whether a message waits for the end of the turn
-
-## Rules and plugins
-
-Karyo knows no plugins. Whatever wants a say is plain Python between a want and its answer:
-
-```python
-case AskModel() if money <= 0:
-    want.refuse()                                    # the turn ends here
-case AskModel(messages):
-    messages.append(Message("user", today()))        # changes what is sent, not what is kept
-    want.start(want.answer_all(model(messages)))
-case MayCall("bash", args):
-    want.start(ask_the_user(want))                   # only this call waits, not the program
-case MayCall("search", args):
-    want.run(args={**args, "limit": 5})              # runs, but as you want it
-```
-
-A sub-agent is a second `Kernel` in the same session, under a name of its own. So is an agent inside a plugin.
-
-## Take only a part
-
-Each part works without the others, from Python and from Rust.
-
-| Part | Take it alone when |
-|---|---|
-| `Queue` | people, timers and machines all want to be heard, and nobody twice |
-| `Calls` | some work runs side by side, some in order, and every piece needs one answer |
-| `Line` | you keep conversations that branch and are shortened |
-| `Session` | several write into one record and have to agree on the order |
-| `Core` | you drive the loop yourself, without asyncio |
-
-```python
-from karyo.creature import Queue
-
-queue = Queue()
-queue.put("Shall we begin?", sender="ann")
-queue.put("It is nine.", sender="timer", own_turn=True)
-queue.put("I am here too.", sender="bob")
-while events := queue.claim():
-    print([event.content for event in events])
-```
-
-```
-['Shall we begin?', 'I am here too.']
-['It is nine.']
-```
-
-`Core` takes one thing that happened, gives back what it wants, and ends. It has no clock, no thread and no await in it, so the same events always give the same wants. [What a host has to do](docs/host.md) is one page.
-
-## Inside another program
-
-The core has no clock, no thread, no file and no network, and it depends on nothing. You call it when something has happened, and it returns what it wants. So it fits into a program that has an event loop already, and into one that has none.
-
-Python and [Rust](rust) have objects of their own, and so do [TypeScript and JavaScript](wasm), in Node, Deno and a page. Any other language that can call C has a [C library](c/include/karyo.h) with [one written format](docs/format.md).
+If you want tools, plugins, sub-agents, teams of agents, a server and a web page ready made, use [KohakuTerrarium](https://github.com/Kohaku-Lab/KohakuTerrarium), a framework for complex agents.
 
 ## What it costs
 
-Measured with [`python/scripts/measure.py`](python/scripts/measure.py) on 26 December 2026, on an idle workstation with an Intel Xeon, Windows 11 and Python 3.13.
+Time spent in Karyo itself, not in your model. Measured with [`python/scripts/measure.py`](python/scripts/measure.py) on 26 December 2026, on an idle workstation with an Intel Xeon, Windows 11 and Python 3.13.
 
 | | Takes |
 |---|---:|
 | One step of the loop | 0.7 to 1.5 µs |
-| A piece of text from the model, passed on | 0.3 µs |
+| Passing on one piece of the model's streamed text | 0.3 µs |
 | A whole turn with one call, asyncio included | 0.11 ms |
 | The same with a session in memory | 0.56 ms |
 | A row of 2.2 KB, written to a session file | 0.04 ms |
-| A new line from one of 32,000 messages | 0.8 ms |
-
-Fifty sub-agents that each asked ten times left 3,876 rows and a file of 3.6 MB, with a journal of 8.2 MB beside it while it was open. To find out where one of them stood took 3 ms.
-
-## What it is not
-
-There is no model provider in it, no tool, no prompt, no timer and no screen. It will not make an agent clever. It keeps the order of things, so that the rest of your program does not have to.
-
-Take Karyo when you want to decide everything yourself. When you want it decided well, take [KohakuTerrarium](https://github.com/Kohaku-Lab/KohakuTerrarium), a framework for complex agents with tools, plugins, sub-agents and whole teams.
+| A branch off a conversation of 32,000 messages | 0.8 ms |
 
 ## Examples
 
-Eleven programs, each in one file, run without a key: [`python/examples/`](python/examples). [`with_a_real_model.py`](python/examples/with_a_real_model.py) asks any service that speaks the API of OpenAI.
+Eleven programs in [`python/examples/`](python/examples) run without a key: tools, rules, a session opened again, two agents, streaming and more. One more, [`with_a_real_model.py`](python/examples/with_a_real_model.py), asks any service that speaks the API of OpenAI. Three follow the order in which known agents handle messages, calls and stops: [pi](python/examples/in_the_way_of_pi.py) and [Claude Code](python/examples/in_the_way_of_claude_code.py), compared with pi-agent-core 1.12.0 and Claude Code 2.1.358 in the situations named at the top of each, and [agy](python/examples/in_the_way_of_agy.py), after its documentation and not compared.
+
+For Rust see [`rust/examples/`](rust/examples), for TypeScript [`wasm/examples/`](wasm/examples), with one for a browser page.
 
 <details>
 <summary>Build it yourself</summary>
 
 ```bash
-cargo test --release                  # each part alone, whole turns, random courses
+cargo test --release                  # each part alone, whole turns, random sequences of events
 cd python
 python scripts/build_here.py          # builds the library
-python -m unittest discover -s tests  # the same from Python, PYTHONPATH=.
+PYTHONPATH=. python -m unittest discover -s tests  # the same from Python
 python scripts/measure.py             # the table above, on your computer
 ```
+
+[docs/building.md](docs/building.md) has the other languages.
 
 </details>
 
 ## The name
 
-*Káryon* is Greek for a nut, and for the stone of a fruit. Biology took the word for the nucleus of a cell: small, in the middle, and everything round it does what it says.
-
-Apache 2.0.
+*Káryon* is Greek for a nut, and for the stone of a fruit; biology took the word for the nucleus of a cell. Apache 2.0.

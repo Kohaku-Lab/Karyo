@@ -1,29 +1,32 @@
-/** The smallest agent: a model, one tool, one message. The answers are written down before. */
+/** The smallest whole agent: a model, one tool, one message. */
 import { load } from "../dist/index.js";
-import type { Input } from "../dist/index.js";
+import type { Input, Message } from "../dist/index.js";
 
-const answers: ((request: number) => Input)[] = [
-  (request) => ({ type: "model_called", request, tool_call: { id: "a", name: "look", args: { at: "fern" } } }),
-  (request) => ({ type: "model_said", request, content: "It is dry." }),
-];
+/** Stands in for your model service: it asks for the tool, then answers. */
+function model(messages: Message[], request: number): Input {
+  return messages.at(-1)!.role === "user"
+    ? { type: "model_called", request, tool_call: { id: "a", name: "look", args: { at: "fern" } } }
+    : { type: "model_said", request, content: "It is dry." };
+}
+
+const look = (_args: unknown) => "dry";
 
 const core = (await load()).open();
-const left = core.step({ type: "event", content: "How is the fern?" });
-for (let want = left.shift(); want !== undefined; want = left.shift()) {
+const wants = core.step({ type: "event", content: "How is the fern?" });
+for (let want = wants.shift(); want !== undefined; want = wants.shift()) {
   switch (want.type) {
-    case "ask_model":
-      left.push(...core.step(answers.shift()!(want.request), { type: "model_done", request: want.request }));
+    case "ask_model": {
+      const { request, messages } = want;
+      wants.push(...core.step(model(messages, request), { type: "model_done", request }));
       break;
-    case "may_call":
-      left.push(...core.step({ type: "call_decided", question: want.question, decision: { run: {} } }));
+    }
+    case "may_call": // may this call run? yes, as the model wrote it
+      wants.push(...core.step({ type: "call_decided", question: want.question, decision: { run: {} } }));
       break;
     case "call_tool":
-      console.log("run", want.run.name, want.run.args);
-      left.push(...core.step({ type: "tool_result", call: want.call, content: "dry" }));
+      wants.push(...core.step({ type: "tool_result", call: want.call, content: look(want.run.args) }));
       break;
-    case "turn_over":
-      console.log("over:", want.how);
   }
 }
-for (const one of core.look().messages) console.log(one.role.padEnd(10), one.content ?? "(calls)");
+for (const message of core.look().messages) console.log(message.role.padEnd(10) + (message.content ?? "(tool call: look)"));
 core.free();

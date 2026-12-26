@@ -1,28 +1,37 @@
-"""The smallest agent: a model, one message, an answer."""
+"""The smallest whole agent: a model, one tool, one message."""
 
 import asyncio
 
-from karyo.creature import AskModel, Kernel, TurnOver
-from models import scripted
+from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall, TurnOver
 
-model = scripted(["Hello! ", "What shall we grow?"])
+
+async def model(messages):
+    """Stands in for your model service: it asks for the tool, then answers."""
+    if messages[-1].role == "user":
+        yield ToolCall("a", "look", {"at": "fern"})
+    else:
+        yield "It is dry."
+
+
+async def look(at):
+    return "dry"
 
 
 async def main():
     kernel = Kernel()
-    kernel.add("system", "You keep a garden.")
-    kernel.put("Hi.")
-
+    kernel.put("How is the fern?")
     async for want in kernel:
         match want:
             case AskModel(messages):
-                async for piece in model(messages):
-                    want.answer(piece)
-                want.end()
+                want.start(want.answer_all(model(messages)))
+            case MayCall():  # may this call run? yes
+                want.run()
+            case CallTool("look", args):
+                want.start(look(**args))
             case TurnOver():
                 break
-
-    print(kernel.line[-1].content)
+    for message in kernel.line:  # the conversation
+        print(f"{message.role:10}{message.content or '(tool call: look)'}")
 
 
 asyncio.run(main())

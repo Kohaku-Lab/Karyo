@@ -9,7 +9,7 @@ from pathlib import Path
 DOOR = Path(__file__).resolve().parent.parent
 
 SAID = {
-    "1_smallest": ["Hello! What shall we grow?"],
+    "1_smallest": ["user      How is the fern?", "tool      dry", "assistant It is dry."],
     "2_tools": [
         "the turn ended: stopped",
         "[it goes on, and its end is told later]",

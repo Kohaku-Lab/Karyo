@@ -1,35 +1,84 @@
 # Karyo
 
-The kernel of an agent, and nothing else: something happened goes in, a list of what is to be done comes out. The model, the
-tools, the screen, the clock and the disk are yours. No thread, no async runtime, no dependency.
+Karyo is a library that runs the loop of an agent: ask the model, run the tool calls it makes, send the results back, ask again. This is the crate for Rust, without any dependency.
 
-The word is from *karyon*, Greek for nut and kernel; *karyo-* names the nucleus of a cell.
+It never calls a model or runs a tool itself. You give it what happened, and it gives back a list of **wants**: ask the model, may this call run, run this tool. It keeps the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation and the record to go on from.
 
+```
+cargo add karyo
+```
+
+A whole agent, with a stand-in for the model:
+
+<!-- code: rust/examples/smallest.rs -->
 ```rust
+//! The smallest whole agent: a model, one tool, one message.
+
+use karyo::creature::conversation::Role;
 use karyo::creature::core::{Core, Options, Texts};
 use karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};
-use karyo::creature::vocab::{EventKind, When};
+use karyo::creature::vocab::{CallEnd, Decision, EventKind, Named, RequestNo, Run, ToolCall, When};
 
-let mut core = Core::<String>::new(
-    ResumePoint::default(),
-    Box::new(NoRecorder),
-    Texts::default(),
-    Options::default(),
-);
-core.start();
-let wants = core
-    .step(Input::Event {
-        tag: 1,
+/// Stands in for your model service: it asks for the tool, then answers.
+fn model(last: Role, request: RequestNo) -> Input<String> {
+    if last == Role::User {
+        let tool_call = ToolCall::new("a", "look", "fern".into());
+        Input::ModelCalled { request, tool_call, decision: None }
+    } else {
+        Input::ModelSaid { request, content: "It is dry.".into() }
+    }
+}
+
+fn look(_at: &str) -> String {
+    "dry".into()
+}
+
+fn main() {
+    // Nothing to go on from, no record, the default texts and options.
+    let mut core = Core::<String>::new(
+        ResumePoint::default(),
+        Box::new(NoRecorder),
+        Texts::default(),
+        Options::default(),
+    );
+    let mut wants = core.start();
+    let event = Input::Event {
+        tag: 1, // your own number for this message
         content: "How is the fern?".into(),
         kind: EventKind::Person,
         sender: "user".into(),
         when: When::Shared,
-    })
-    .unwrap();
-assert!(wants.iter().any(|want| matches!(want, Want::AskModel { .. })));
+    };
+    wants.extend(core.step(event).unwrap());
+
+    while !wants.is_empty() {
+        let happened = match wants.remove(0) {
+            Want::AskModel { request, .. } => {
+                let last = core.line().messages().last().expect("a message").role;
+                let end = Input::ModelDone { request, instead: None, ask_again: false };
+                vec![model(last, request), end]
+            }
+            // May this call run? Yes, as the model wrote it.
+            Want::MayCall { question, tool_call } => {
+                let decision = Decision::Run(Run::new(tool_call.name, tool_call.args));
+                vec![Input::CallDecided { question, decision }]
+            }
+            Want::CallTool { call, run, .. } => {
+                let content = look(&run.args);
+                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]
+            }
+            _ => continue,
+        };
+        wants.extend(core.step_all(happened).unwrap());
+    }
+    for message in core.line().messages() {
+        let text = message.content().map_or("(tool call: look)", |one| one);
+        println!("{:10}{text}", message.role.name());
+    }
+}
 ```
 
-`examples/smallest.rs` goes on from here to a tool and an answer. A content is any type with the trait `Content`; `String` has it.
+A content is any type with the trait `Content`; `String` has it.
 
 | Module of `creature` | What it is |
 |---|---|
@@ -40,4 +89,4 @@ assert!(wants.iter().any(|want| matches!(want, Want::AskModel { .. })));
 | `session`, `storage` | rows of many writers in one order, and where their bytes are |
 | `protocol` | what goes in, what comes out, what is written down |
 
-What a program around it has to do is in [docs/host.md](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/host.md).
+The crate has no async loop of its own and no file store: you call `step` in your loop, and `Storage` is a trait, with a store in memory. What the program around it has to do is in [docs/host.md](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/host.md). Karyo is also there for [Python, TypeScript and C](https://github.com/Kohaku-Lab/Karyo).

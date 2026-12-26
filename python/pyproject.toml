@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "karyo"
-description = "The kernel of an agent: one step in, a list of wants out. For asyncio, or stepped by yourself"
+description = "The agent loop as a library: it says when to ask the model and run a tool, and keeps the order"
 readme = "../README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
