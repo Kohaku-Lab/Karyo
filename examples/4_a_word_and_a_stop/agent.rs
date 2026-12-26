@@ -51,7 +51,7 @@ fn main() {
                     let (begins, may_end) = (begins.clone(), may_end.clone());
                     want.start_thread(|want| tool(want, begins, may_end));
                 }
-                Want::TurnOver(_) => {}
+                _ => {}
             }
         }
     });

@@ -53,6 +53,7 @@ fn main() {
             }
             Want::CallTool(want) => want.start_thread(tool),
             Want::TurnOver(_) => break,
+            _ => {}
         }
     }
     println!("{}", kernel.last());

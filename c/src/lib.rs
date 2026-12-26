@@ -98,9 +98,32 @@ pub unsafe extern "C" fn karyo_open(
     made: *mut *mut Karyo,
 ) -> c_int {
     let options = read(options, length);
+    opened(made, || Wire::open(options))
+}
+
+/// # Safety
+/// `one` is of `karyo_open` and not freed; the others are as for `karyo_open`.
+#[no_mangle]
+pub unsafe extern "C" fn karyo_open_beside(
+    one: *const Karyo,
+    options: *const u8,
+    length: usize,
+    made: *mut *mut Karyo,
+) -> c_int {
+    let (one, options) = (&*one, read(options, length));
+    opened(made, || match &one.wire {
+        Some(wire) => wire.open_beside(options),
+        None => Err(WireError::Unreadable { at: None, why: "the other one has ended".into() }),
+    })
+}
+
+unsafe fn opened(
+    made: *mut *mut Karyo,
+    open: impl FnOnce() -> Result<(Wire, Vec<u8>), WireError>,
+) -> c_int {
     let mut one =
         Karyo { wire: None, out: Vec::new(), error: CString::default(), error_at: -1, ended: OK };
-    let how = match catch_unwind(AssertUnwindSafe(|| Wire::open(options))) {
+    let how = match catch_unwind(AssertUnwindSafe(open)) {
         Ok(Ok((wire, point))) => {
             one.wire = Some(wire);
             one.has(Ok((point, Ok(()))))

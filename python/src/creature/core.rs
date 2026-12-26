@@ -1,18 +1,22 @@
 //! The core for Python.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple, PyType};
+use pyo3::IntoPyObjectExt;
 
 use super::conversation::{Origin, PyLine, PyMessage};
 use super::faults::value_error;
 use super::protocol as classes;
 use super::session::{PyResumePoint, PySession, PyWriter};
 use super::vocab::{small, PyContent, Run as PyRun, ToolCall as PyToolCall};
+use karyo::creature::conversation::Line;
 use karyo::creature::core::{Core, Misuse as Fault, Options, Texts};
+use karyo::creature::host::{Act, End, Host, Words};
 use karyo::creature::protocol::{
     Input, NoRecorder, Notice, Recorder, ResumePoint, TurnEvent, WaitingEvent, Want,
 };
@@ -314,10 +318,18 @@ impl PyCore {
     }
 
     fn wants(&mut self, py: Python<'_>, wants: Vec<Want<PyContent>>) -> PyResult<Vec<PyObject>> {
-        wants.into_iter().map(|want| self.want(py, want)).collect()
+        wants
+            .into_iter()
+            .map(|want| self.want(py, want, None))
+            .collect()
     }
 
-    fn want(&mut self, py: Python<'_>, want: Want<PyContent>) -> PyResult<PyObject> {
+    fn want(
+        &mut self,
+        py: Python<'_>,
+        want: Want<PyContent>,
+        line: Option<Line<PyContent>>,
+    ) -> PyResult<PyObject> {
         /// The class with these fields as an object.
         macro_rules! object {
             ($name:ident { $($fields:tt)* }) => {
@@ -328,7 +340,10 @@ impl PyCore {
             Want::AskModel { request, new_input, half_answer } => {
                 object!(AskModel {
                     request,
-                    line: Py::new(py, self.line())?,
+                    line: Py::new(
+                        py,
+                        PyLine::of(line.unwrap_or_else(|| self.inner.line().clone()))
+                    )?,
                     new_input,
                     half_answer
                 })
@@ -407,6 +422,134 @@ impl PyCore {
     }
 }
 
+/// The stepped part of a `Kernel`: which wants are open, and what follows when their work ends.
+/// `acts` says what the loop has to do.
+#[pyclass(name = "Host", module = "karyo._native")]
+pub(crate) struct PyHost {
+    core: Py<PyCore>,
+    inner: Host<PyContent>,
+}
+
+#[pymethods]
+impl PyHost {
+    #[new]
+    fn new(core: Py<PyCore>, skips_commits: bool) -> Self {
+        let words = Words::plain().map(PyContent::text);
+        PyHost { core, inner: Host::new(words, skips_commits) }
+    }
+
+    fn start(&mut self, py: Python<'_>) {
+        self.inner.start(&mut self.core.borrow_mut(py).inner);
+    }
+
+    #[pyo3(signature = (*inputs))]
+    fn step(&mut self, py: Python<'_>, inputs: &Bound<'_, PyTuple>) -> PyResult<()> {
+        let mut core = self.core.borrow_mut(py);
+        let inputs = inputs
+            .iter()
+            .map(|one| core.input(&one))
+            .collect::<PyResult<Vec<_>>>()?;
+        self.inner.step(&mut core.inner, inputs).map_err(misuse_of)
+    }
+
+    /// False when the want needs no answer any more.
+    fn answer(&mut self, py: Python<'_>, no: u64, input: &Bound<'_, PyAny>) -> PyResult<bool> {
+        let mut core = self.core.borrow_mut(py);
+        let input = core.input(input)?;
+        self.inner
+            .answer(&mut core.inner, no, input)
+            .map_err(misuse_of)
+    }
+
+    fn taken(&mut self, no: u64) {
+        self.inner.taken(no);
+    }
+
+    fn started(&mut self, no: u64, patience: f64) {
+        let patience = Duration::try_from_secs_f64(patience.max(0.0)).unwrap_or(Duration::MAX);
+        self.inner.started(no, patience);
+    }
+
+    /// `how`: ok with a `content`, stopped, or error with why. False when the want had an answer.
+    #[pyo3(signature = (no, how, content = None, temporary = false))]
+    fn ended(
+        &mut self,
+        py: Python<'_>,
+        no: u64,
+        how: &str,
+        content: Option<PyObject>,
+        temporary: bool,
+    ) -> PyResult<bool> {
+        let content: PyContent = content.unwrap_or_else(|| py.None()).extract(py)?;
+        let end = match how {
+            "ok" => End::Done(Some(content)),
+            "stopped" => End::Cancelled,
+            _ => End::Failed { why: content, temporary },
+        };
+        let mut core = self.core.borrow_mut(py);
+        Ok(self.inner.ended(&mut core.inner, no, end))
+    }
+
+    fn woke(&mut self, py: Python<'_>, timer: u64) {
+        self.inner.woke(&mut self.core.borrow_mut(py).inner, timer);
+    }
+
+    fn committed(&mut self, py: Python<'_>, up_to: u64) {
+        self.inner
+            .committed(&mut self.core.borrow_mut(py).inner, up_to);
+    }
+
+    fn not_committed(&mut self, py: Python<'_>, up_to: u64) {
+        self.inner
+            .not_committed(&mut self.core.borrow_mut(py).inner, up_to);
+    }
+
+    fn commit_again(&mut self, py: Python<'_>) {
+        self.inner.commit_again(&mut self.core.borrow_mut(py).inner);
+    }
+
+    fn skip_commit(&mut self, py: Python<'_>) {
+        self.inner.skip_commit(&mut self.core.borrow_mut(py).inner);
+    }
+
+    fn kill(&mut self) {
+        self.inner.kill();
+    }
+
+    /// Whether rows are being written.
+    #[getter]
+    fn commits(&self) -> bool {
+        self.inner.commits()
+    }
+
+    /// Everything that is to be done now, each a tuple that begins with its name.
+    fn acts(&mut self, py: Python<'_>) -> PyResult<Vec<PyObject>> {
+        let mut core = self.core.borrow_mut(py);
+        let mut all = Vec::new();
+        while let Some(act) = self.inner.next(&mut core.inner) {
+            let seconds = |after: Duration| after.as_secs_f64();
+            all.push(match act {
+                Act::Give { no, want, line } => {
+                    ("give", no, core.want(py, want, line)?).into_py_any(py)?
+                }
+                Act::Cancel(no) => ("cancel", no).into_py_any(py)?,
+                Act::Commit(up_to) => ("commit", up_to).into_py_any(py)?,
+                Act::CommitRefused { up_to, again } => {
+                    let again = again.map(|(timer, after)| (timer, seconds(after)));
+                    ("refused", up_to, again).into_py_any(py)?
+                }
+                Act::Wake { timer, after } => ("wake", timer, seconds(after)).into_py_any(py)?,
+                Act::Tell(notice) => {
+                    let one = core.want(py, Want::Tell(notice), None)?;
+                    ("tell", one).into_py_any(py)?
+                }
+                Act::Quiet(is_quiet) => ("quiet", is_quiet).into_py_any(py)?,
+            });
+        }
+        Ok(all)
+    }
+}
+
 /// A `Run` or a `Refuse`.
 fn decision_of(py: Python<'_>, one: &PyObject) -> PyResult<Decision<PyContent>> {
     match one.downcast_bound::<PyRun>(py) {
@@ -424,5 +567,6 @@ fn misuse_of(misuse: Fault) -> PyErr {
 
 pub(crate) fn add(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("Misuse", module.py().get_type::<Misuse>())?;
+    module.add_class::<PyHost>()?;
     module.add_class::<PyCore>()
 }

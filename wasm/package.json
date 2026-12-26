@@ -8,6 +8,8 @@
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" },
+    "./page": { "types": "./dist/page.d.ts", "default": "./dist/page.js" },
     "./karyo.wasm": "./dist/karyo.wasm"
   },
   "files": ["dist"],

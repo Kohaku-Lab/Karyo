@@ -3,6 +3,8 @@
 Karyo has no opinion on what an agent is. It keeps the order of a turn and has a default for each decision, so that the smallest agent is short.
 Every default can be changed: with an option, with a word that you say at the right moment, or by answering a want differently.
 Options are those of `Kernel(...)` and `Core(...)`. A name with a capital that is no want is an input: `kernel.step(PauseTurns())`, from `karyo.creature.core`.
+The words here are those of Python. TypeScript has the same options in `Kernel.open({ ... })`, its methods as `toBackground`, and an input as `{ type: "pause_turns" }`;
+Rust has `Kernel::builder()` and `Input::PauseTurns`.
 
 Three programs show how far that goes, each in the way of a known agent. At their heads stands what was compared with what, and what differs:
 `examples/in_the_way_of_pi.py`, `examples/in_the_way_of_claude_code.py`, `examples/in_the_way_of_agy.py`.
@@ -36,7 +38,7 @@ Three programs show how far that goes, each in the way of a known agent. At thei
 |---|---|---|
 | after calls the model is asked again | yes | `AskModel.skip()` ends the turn as `ok`, `refuse()` as `refused`; with `suspend=True` it goes on later |
 | after an answer without calls the turn ends | yes | `ModelDone(ask_again=True)`; an event taken at `at="end"` |
-| when the model fails | what it had written stays, the turn ends as `failed` | `wait=True`: `WaitForModel` asks you to wait, and the model goes on behind its half answer |
+| when the model fails | what it had written stays, the turn ends as `failed` | `wait=True`: `WaitForModel` asks you to wait, and the model goes on behind its half answer. It comes only when waiting may help: an `OSError` in Python, `io::Error` and `Failed::for_now` in Rust; in TypeScript a line that `fetch` has lost, a time that ran out, whatever has a `status` of 408, 409, 425, 429 or 500 and more, so `throw answer`, and `Temporary` for the rest. `fail(why, temporary=)` decides it by yourself |
 | what happens before the end | nothing | `wrap_up=True`: `WrapUpTurn` waits for you |
 
 ## What a stop does

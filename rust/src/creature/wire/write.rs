@@ -1,12 +1,15 @@
 //! Wants and what is there, as bytes.
 
+use std::time::Duration;
+
 use super::raw::Raw;
 use super::read::Tags;
 use super::shelf::{KeptRow, Shelf};
 use crate::creature::conversation::Line;
+use crate::creature::host::{Act, WantNo};
 use crate::creature::packed::write::{called, message, nos, run, Fields};
 use crate::creature::protocol::{Notice, ResumePoint, TurnEvent, Want};
-use crate::creature::vocab::{Content, Named, Packer, Work};
+use crate::creature::vocab::{Content, Named, Packer, RowNo, Work};
 
 /// What the wants speak of besides.
 pub struct Around<'a> {
@@ -14,6 +17,10 @@ pub struct Around<'a> {
     pub line_no: u64,
     pub tags: &'a mut Tags,
     pub shelf: Option<&'a Shelf>,
+    /// The rows that the host was asked for last, and the last that it got with them.
+    pub asked: &'a mut (RowNo, RowNo),
+    /// The number of the want, when the loop is here; else 0.
+    pub want: WantNo,
 }
 
 pub fn messages(to: &mut Packer<'_>, line: &Line<Raw>) {
@@ -121,7 +128,8 @@ pub fn want(to: &mut Vec<u8>, one: &Want<Raw>, around: &mut Around<'_>) -> bool 
             fields = is(to, "commit_rows");
             fields.no("up_to", *up_to);
             if let Some(shelf) = around.shelf {
-                shelf.owed(*up_to, |all| fields.field("rows", |to| rows(to, all)));
+                let last = shelf.owed(|all| fields.field("rows", |to| rows(to, all)));
+                *around.asked = (*up_to, last.max(*up_to));
             }
         }
         Want::WrapUpTurn { ticket, how, background } => {
@@ -163,8 +171,43 @@ pub fn want(to: &mut Vec<u8>, one: &Want<Raw>, around: &mut Around<'_>) -> bool 
             fields.no("line", around.line_no);
         }
     }
+    if around.want != 0 {
+        fields.no("want", around.want);
+    }
     fields.done();
     true
+}
+
+/// What the loop has to say besides the wants of the core.
+pub fn act(to: &mut Vec<u8>, one: &Act<Raw>) {
+    let milliseconds = |after: &Duration| after.as_millis() as u64;
+    let mut fields;
+    match one {
+        Act::Cancel(want) => {
+            fields = Fields::of(to, "cancel");
+            fields.no("want", *want);
+        }
+        Act::CommitRefused { up_to, again } => {
+            fields = Fields::of(to, "commit_refused");
+            fields.no("up_to", *up_to);
+            if let Some((timer, after)) = again {
+                fields.no("timer", *timer);
+                fields.no("after", milliseconds(after));
+            }
+        }
+        Act::Wake { timer, after } => {
+            fields = Fields::of(to, "wake");
+            fields.no("timer", *timer);
+            fields.no("after", milliseconds(after));
+        }
+        Act::Quiet(is_quiet) => {
+            fields = Fields::of(to, "quiet");
+            fields.field("is_quiet", |to| to.bool(*is_quiet));
+        }
+        // These are wants of the core.
+        Act::Give { .. } | Act::Commit(_) | Act::Tell(_) => return,
+    }
+    fields.done();
 }
 
 /// Where the core goes on, for the host to look at before it does.

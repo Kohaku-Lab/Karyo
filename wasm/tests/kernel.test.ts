@@ -1,0 +1,372 @@
+/** What a program relies on: the cases of `Kernel` in python/tests. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate, setTimeout as sleep } from "node:timers/promises";
+
+import { AskModel, CallTool, Kernel, MemoryStorage, Misuse, Temporary, ToolCall } from "../dist/index.js";
+import type { KernelOptions, KernelWant, KeptRow, Notice, Storage } from "../dist/index.js";
+
+type Piece = string | ToolCall;
+
+function later<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+const contents = (kernel: Kernel) => kernel.line.map((one) => one.content ?? "-");
+
+/** Run the loop: the answers in their order, everything allowed. */
+async function bus(kernel: Kernel, answers: Piece[][], tool: (want: CallTool, signal: AbortSignal) => unknown = () => null, patience?: number): Promise<void> {
+  for await (const want of kernel) {
+    if (want.type === "ask_model") {
+      const pieces = answers.shift()!;
+      want.start(async function* () {
+        yield* pieces;
+      });
+    }
+    if (want.type === "may_call") want.run();
+    if (want.type === "call_tool") want.start((signal) => tool(want, signal), { patience });
+  }
+}
+
+async function next<T extends KernelWant["type"]>(kernel: Kernel, type: T): Promise<Extract<KernelWant, { type: T }>> {
+  const { value } = await kernel[Symbol.asyncIterator]().next();
+  assert.equal(value.type, type);
+  return value;
+}
+
+/** It refuses the writes with these numbers. */
+class Moody extends MemoryStorage {
+  writes = 0;
+  refused: Set<number>;
+
+  constructor(refused: Iterable<number> = []) {
+    super();
+    this.refused = new Set(refused);
+  }
+
+  override async write(rows: KeptRow[]): Promise<void> {
+    if (this.refused.has(++this.writes)) throw new Error("no room");
+    await super.write(rows);
+  }
+
+  async has(what: string): Promise<boolean> {
+    return (await this.rows()).some((row) => Buffer.from(row.bytes).includes(what));
+  }
+}
+
+test("a call that does not stop holds up nobody for long", async () => {
+  const kernel = await Kernel.open();
+  const [begins, ends] = [later<void>(), later<string>()];
+  const tool = () => (begins.resolve(), ends.promise);
+  void bus(kernel, [[new ToolCall("a", "work")], ["Done."]], tool, 10);
+  const turn = kernel.put("work");
+  await begins.promise;
+  kernel.stop();
+  assert.equal(await turn, "stopped");
+  assert.equal(await kernel.put("and now?"), "ok");
+  assert.match(String(contents(kernel)[2]), /still running/);
+  let quiet = false;
+  const done = kernel.allDone().then(() => (quiet = true));
+  await setImmediate();
+  assert.equal(quiet, false);
+  ends.resolve("late");
+  await done;
+  await kernel.close();
+});
+
+test("a stop before anybody took the call", async () => {
+  const kernel = await Kernel.open();
+  let closed = false;
+  const turn = kernel.put("work");
+  const ask = await next(kernel, "ask_model");
+  ask.start(async function* (signal) {
+    try {
+      yield new ToolCall("a", "work");
+      await sleep(3_600_000, undefined, { signal });
+    } finally {
+      closed = true;
+    }
+  });
+  (await next(kernel, "may_call")).run();
+  kernel.stop();
+  assert.equal(await turn, "stopped");
+  await kernel.allDone();
+  assert.deepEqual(contents(kernel), ["work", "-", "[stopped]"]);
+  assert.ok(closed);
+  assert.equal((await next(kernel, "turn_over")).how, "stopped");
+});
+
+test("whoever waits when it is closed is told", async () => {
+  const kernel = await Kernel.open({ storage: new MemoryStorage() });
+  const waits = [kernel.put("one"), kernel.put("other"), kernel.allDone()];
+  const loop = bus({ [Symbol.asyncIterator]: () => kernel[Symbol.asyncIterator]() } as Kernel, [["never"]]);
+  kernel.kill();
+  assert.deepEqual(await Promise.all(waits), ["suspended", "suspended", undefined]);
+  assert.equal(await kernel.put("late"), "suspended");
+  await loop;
+  await kernel.close();
+});
+
+test("a signal takes a message back, or stops the turn that has it", async () => {
+  const kernel = await Kernel.open({ choose: true });
+  const [waits, runs] = [new AbortController(), new AbortController()];
+  const first = kernel.put("first", { signal: runs.signal });
+  const want = await next(kernel, "choose_events");
+  assert.equal(want.events[0]!.tag, first);
+  want.take(want.events[0]!);
+  const later = kernel.put("later", { signal: waits.signal });
+  assert.deepEqual(kernel.waitingEvents, [later]);
+  waits.abort();
+  assert.equal(await later, "dropped");
+  assert.equal((await next(kernel, "ask_model")).messages.length, 1);
+  runs.abort();
+  assert.equal(await first, "stopped");
+  assert.equal(await kernel.put("no more", { signal: AbortSignal.abort() }), "dropped");
+});
+
+test("no call begins before the disk has its row", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  for (const refused of [[1], [2], [1, 2, 3]]) {
+    const [disk, told] = [new Moody(refused), [] as Notice[]];
+    const kernel = await Kernel.open({ storage: disk, on_notice: (one) => told.push(one) });
+    const work = (id: string) => [[new ToolCall(id, "work")], ["Done."]];
+    void bus(kernel, [...work("a"), ...work("b")], () => disk.has("work"));
+    for (let i = 0; i < 2; i++) {
+      let how: string | undefined;
+      void kernel.put("Begin.").then((end) => (how = end));
+      while (how === undefined) {
+        await setImmediate();
+        if (kernel.commitError !== undefined) kernel.commitAgain(); // without the pause before the next try
+      }
+      assert.deepEqual([how, contents(kernel).at(-2)], ["ok", true]);
+    }
+    assert.equal(told.filter((one) => one.type === "rows_not_committed").length, refused.length);
+    await kernel.close();
+  }
+});
+
+test("a disk that always refuses", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const disk = new Moody(Array.from({ length: 1000 }, (_, at) => at));
+  let began = 0;
+  const tool = () => (began++, Symbol("no content that can be kept is told by its text"));
+  let kernel = await Kernel.open({ storage: disk });
+  void bus(kernel, [[new ToolCall("a", "work")]], tool);
+  const turn = kernel.put("Begin.");
+  while (kernel.openCalls.length === 0) await setImmediate();
+  for (let i = 0; i < 3; i++) {
+    kernel.commitAgain();
+    await setImmediate();
+  }
+  assert.equal(began, 0);
+  kernel.stop();
+  assert.equal(await turn, "stopped");
+  await assert.rejects(kernel.close(), /no room/);
+  const before = contents(kernel);
+  // Once there is room it can be closed.
+  disk.refused.clear();
+  await kernel.close();
+  assert.deepEqual(contents(kernel), before);
+  // The name is free, and the next one goes on knowingly without the disk.
+  kernel = await Kernel.open({ storage: disk, skip_commits: true });
+  assert.deepEqual(contents(kernel), before);
+  disk.refused = new Set(Array.from({ length: 1000 }, (_, at) => at));
+  void bus(kernel, [[new ToolCall("b", "again")], ["Done."]], tool);
+  assert.equal(await kernel.put("Again."), "ok");
+  await kernel.allDone();
+  assert.equal(began, 1);
+  assert.match(String(contents(kernel).at(-2)), /Symbol/);
+  assert.ok(kernel.commitError instanceof Error && !(await disk.has("again")));
+  disk.refused.clear();
+  await kernel.close();
+  const read = await Kernel.open({ storage: disk, start: false });
+  assert.deepEqual(contents(read), contents(kernel));
+  await read.close();
+});
+
+test("a question outlives a word and a restart", async () => {
+  const options: KernelOptions = { storage: new MemoryStorage(), rerun: (run) => run.name === "ask" };
+  let kernel = await Kernel.open(options);
+  void kernel.put("Paint it.");
+  const ask = await next(kernel, "ask_model");
+  ask.answer(new ToolCall("a", "ask", "red?"));
+  ask.end();
+  (await next(kernel, "may_call")).run();
+  await next(kernel, "call_tool");
+  const word = kernel.put("Are you there?"); // the question goes on in the background
+  const again = await next(kernel, "ask_model");
+  again.answer("I still wait.");
+  again.end();
+  assert.equal(await word, "ok");
+  await setImmediate();
+  kernel.kill();
+  kernel = await Kernel.open(options);
+  const want = await next(kernel, "call_tool");
+  assert.deepEqual([want.name, want.args, want.id, kernel.inTurn], ["ask", "red?", "a", false]);
+  want.done("red");
+  const { messages } = await next(kernel, "ask_model");
+  assert.equal(messages.at(-1)!.content, "[ask has ended] red");
+  kernel.kill();
+});
+
+test("agents of one storage share a session, each under its name", async () => {
+  const slow = new (class extends MemoryStorage {
+    writing = 0;
+    override async write(rows: KeptRow[]): Promise<void> {
+      assert.equal(++this.writing, 1, "one thing after the other");
+      await setImmediate();
+      await super.write(rows);
+      this.writing--;
+    }
+  })();
+  const names = ["ann", "bob", "eve"];
+  for (const round of [1, 2]) {
+    const all = await Promise.all(names.map((name) => Kernel.open({ storage: slow, name })));
+    await assert.rejects(Kernel.open({ storage: slow, name: "bob" }), /bob/);
+    await Promise.all(
+      all.map(async (kernel, at) => {
+        void bus(kernel, [[new ToolCall("a", "look")], [`I am ${names[at]}.`]], () => `seen by ${names[at]}`);
+        assert.equal(await kernel.put(`${names[at]}, ${round}`), "ok");
+      }),
+    );
+    // One goes and comes back while the others stay.
+    await all[1]!.close();
+    all[1] = await Kernel.open({ storage: slow, name: "bob" });
+    all.forEach((kernel, at) => {
+      const line = contents(kernel);
+      assert.equal(line.length, 4 * round);
+      assert.deepEqual(line.slice(-4), [`${names[at]}, ${round}`, "-", `seen by ${names[at]}`, `I am ${names[at]}.`]);
+    });
+    await Promise.all(all.map((kernel) => kernel.close()));
+  }
+  const numbers = (await slow.rows()).map((row) => row.no).sort((a, b) => a - b);
+  assert.deepEqual(numbers, [...numbers.keys()]);
+});
+
+test("the other questions have their answers on them", async () => {
+  const kernel = await Kernel.open({ compose: true, wrap_up: true, wait: true });
+  const order: string[] = [];
+  const turn = kernel.put("Look.", { sender: "ann" });
+  for await (const want of kernel) {
+    if (want.type === "compose_messages") {
+      assert.throws(() => want.write([]), Misuse);
+      want.write(want.events.map((one) => `${one.sender} says: ${one.content}`));
+    } else if (want.type === "ask_model" && order.length === 0) {
+      order.push("fails");
+      want.fail("away", { temporary: true });
+    } else if (want.type === "wait_for_model") {
+      order.push("waits");
+      want.start(() => setImmediate());
+    } else if (want.type === "ask_model") {
+      order.push("answers");
+      want.answer("Green.");
+      want.end();
+    } else if (want.type === "wrap_up_turn") {
+      want.start(() => order.push(`last things, ${want.how}`));
+    } else if (want.type === "turn_over") break;
+  }
+  assert.deepEqual(order, ["fails", "waits", "answers", "last things, ok"]);
+  assert.equal(await turn, "ok");
+  assert.deepEqual(contents(kernel), ["ann says: Look.", "Green."]);
+});
+
+test("the conversation is changed", async () => {
+  const kernel = await Kernel.open();
+  kernel.add("system", "be kind");
+  await kernel.allDone();
+  void bus(kernel, [["One."], ["Two."], ["Three."]]);
+  await kernel.put("first");
+  const left = kernel.lineNumber;
+  kernel.switch([[0, 1], { role: "user", content: "in short" }], { ask_again: true });
+  kernel.switch([[0, 1]], { line: left }); // too late: that line is left
+  await kernel.allDone();
+  assert.deepEqual(contents(kernel), ["be kind", "in short", "Two."]);
+  assert.equal(await kernel.switch([[0, 1]], { content: "third" }), "ok");
+  assert.deepEqual(contents(kernel), ["be kind", "third", "Three."]);
+  assert.throws(() => kernel.switch([[0, 9]]), Misuse);
+});
+
+test("a call goes to the background", async () => {
+  const kernel = await Kernel.open();
+  const ends = later<string>();
+  void bus(kernel, [[new ToolCall("a", "dig")], ["Meanwhile."], ["There it is."]], () => (kernel.toBackground(), ends.promise));
+  assert.equal(await kernel.put("Dig."), "ok");
+  assert.deepEqual(kernel.openCalls, [{ call: 1, id: "a", name: "dig" }]);
+  ends.resolve("a pond");
+  await kernel.allDone();
+  assert.deepEqual(contents(kernel).slice(-2), ["[dig has ended] a pond", "There it is."]);
+});
+
+/** Whether the kernel would wait after this fault. */
+async function waits(fault: unknown): Promise<boolean> {
+  const kernel = await Kernel.open({ wait: true });
+  void kernel.put("Look.");
+  (await next(kernel, "ask_model")).start(async () => {
+    throw fault;
+  });
+  const { value } = await kernel[Symbol.asyncIterator]().next();
+  kernel.kill();
+  return value.type === "wait_for_model";
+}
+
+test("which faults of a model are for now", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const lost = await fetch("http://127.0.0.1:1/").catch((why) => why);
+  const wrapped = new Error("Connection error.", { cause: lost });
+  const late = await sleep(1000, undefined, { signal: AbortSignal.timeout(1) }).catch((why) => why.cause ?? why);
+  const broken = (() => {
+    try {
+      return (undefined as any).messages;
+    } catch (why) {
+      return why;
+    }
+  })();
+  const cases: [unknown, boolean][] = [
+    [lost, true],
+    [wrapped, true],
+    [late, true],
+    [new Temporary("try again"), true],
+    [new Response("", { status: 429 }), true],
+    [new Response("", { status: 503 }), true],
+    [Object.assign(new Error("overloaded"), { status: 529 }), true],
+    [Object.assign(new Error("read"), { code: "ECONNRESET" }), true],
+    [new TypeError("network error"), true],
+    [new TypeError("Load failed"), true],
+    [new Response("", { status: 401 }), false],
+    [Object.assign(new Error("bad"), { status: 400, cause: lost }), false],
+    [broken, false],
+    [new Error("no"), false],
+    ["a text", false],
+    [undefined, false],
+  ];
+  for (const [fault, expected] of cases) assert.equal(await waits(fault), expected, String(fault));
+});
+
+test("a signal of a want that was asked for late is aborted too", async () => {
+  const kernel = await Kernel.open();
+  void kernel.put("Look.");
+  const ask = await next(kernel, "ask_model");
+  assert.ok(ask instanceof AskModel);
+  kernel.stop();
+  assert.ok(ask.signal.aborted);
+  let began = false;
+  ask.start((signal) => (began = signal.aborted));
+  assert.ok(began);
+  await kernel.allDone();
+  ask.end();
+  assert.equal(kernel.inTurn, false);
+});
+
+test("a storage that cannot be read does not keep the next try from opening", async () => {
+  const disk: Storage & { broken: boolean } = Object.assign(new MemoryStorage(), { broken: true });
+  const rows = disk.rows.bind(disk);
+  disk.rows = async () => {
+    if (disk.broken) throw new Error("not there");
+    return rows();
+  };
+  await assert.rejects(Kernel.open({ storage: disk }), /not there/);
+  disk.broken = false;
+  await (await Kernel.open({ storage: disk })).close();
+});

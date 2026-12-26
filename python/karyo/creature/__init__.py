@@ -7,6 +7,7 @@ same course of turns without asyncio, one step after the other.
 
 from karyo._native import (
     Calls,
+    FileStorage,
     Line,
     MemoryStorage,
     Message,
@@ -34,6 +35,7 @@ __all__ = [
     "Calls",
     "ChooseEvents",
     "ComposeMessages",
+    "FileStorage",
     "Kernel",
     "Line",
     "MayCall",

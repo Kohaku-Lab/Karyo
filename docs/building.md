@@ -2,12 +2,13 @@
 
 | Folder | What it is |
 |---|---|
-| `rust/` | the crate `karyo`: the kernel. It depends on nothing and knows no other folder |
+| `rust/` | the crate `karyo`: the kernel, with its loop for Rust in `kernel/` and what all loops have in common in `host/`. It depends on nothing |
 | `vault/` | a session in a KohakuVault file, a crate of its own that is not published |
-| `python/` | the package `karyo` for Python: the binding in `src/`, and `Kernel` for asyncio in `karyo/creature/aio.py` |
+| `python/` | the package `karyo` for Python: the binding in `src/`, and `Kernel` for asyncio in `karyo/creature/aio.py`, on the `Host` of the crate |
 | `c/` | the C door: `include/karyo.h`, a handful of functions over MessagePack, and `include/karyo_pack.h`, which packs and reads for programs without a library for it. The same crate is built as WebAssembly |
-| `wasm/` | the package for TypeScript and JavaScript over that |
-| `courses/` | what goes in and what has to come out, as files that Rust, Python, C and TypeScript all pass |
+| `wasm/` | the package for TypeScript and JavaScript over that, with `Kernel` in `src/kernel.ts` |
+| `examples/` | the same five programs in Python, TypeScript and Rust |
+| `courses/` | what goes in and what has to come out, as files that Rust, Python, C and TypeScript all pass; `kernels.txt`, which the kernels of three languages come to with the same dice; and sessions that each of them has written |
 
 All have one version, in `Cargo.toml`; `python scripts/release.py version X.Y.Z` writes it wherever it stands. What is one agent lies below `creature` in every one of them.
 
@@ -38,7 +39,7 @@ npm run build                           # dist/: karyo.wasm, and the face as Jav
 npm run check
 npm test
 node examples/smallest.ts               # Node 24 or later runs TypeScript as it is
-node scripts/in_a_browser.ts CHROME     # examples/page.html in a browser without a window
+node scripts/in_a_browser.ts CHROME     # examples/page.html, and PageStorage, in a browser without a window
 node scripts/measure.ts
 ```
 
@@ -64,5 +65,6 @@ variables `PUBLISH_CRATES` and `PUBLISH_NPM` of the repository are `true`; all t
 ## Adding to it
 
 A new input or want gets a row in `docs/format.md` and a place in a course: a test of the crate `karyo` compares both with the names that it has seen.
+What a loop does that needs no clock, no task and no disk belongs into `rust/src/creature/host`, once for all languages.
 
 The examples run with answers written down before. `examples/with_a_real_model.py` asks a service with the API of OpenAI.

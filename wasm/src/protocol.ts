@@ -5,7 +5,19 @@ export type TurnEnd = "ok" | "stopped" | "failed" | "refused" | "suspended";
 export type EventKind = "person" | "drive" | "startup" | "other";
 
 /** A call as the model wrote it. `id` is empty for one that it wrote into its text. */
-export type ToolCall = { id: string; name: string; args: Content; extra?: Content };
+export class ToolCall {
+  id: string;
+  name: string;
+  args: Content;
+  extra?: Content;
+
+  constructor(id: string, name: string, args: Content = null, extra?: Content) {
+    this.id = id;
+    this.name = name;
+    this.args = args;
+    if (extra !== undefined) this.extra = extra;
+  }
+}
 
 /** How a call runs. `after`: the ids of earlier calls of the answer that it waits for. */
 export type Run = { name: string; args: Content; ordered?: boolean; background?: boolean; notify?: boolean; after?: string[] };
@@ -42,6 +54,12 @@ export type Options = {
   /** The rows of a session; an empty list begins one. */
   rows?: KeptRow[];
   name?: string;
+  /** Numbers may be missing between the rows, and nothing was lost all the same. */
+  gaps?: boolean;
+  /** The loop of a program: acts come out instead of wants. See "The loop" in docs/format.md. */
+  loop?: boolean;
+  /** With `loop`: after a refused commit go on without. */
+  skip_commits?: boolean;
 };
 
 export type Input =
@@ -93,6 +111,23 @@ export type Want =
   | { type: "turn_over"; how: TurnEnd }
   | { type: "event_settled"; tag: string; how: TurnEnd | "dropped" }
   | { type: "line_switched"; line: number };
+
+/** What a program with the option `loop` says besides. */
+export type Said =
+  | Input
+  | { type: "answer"; want: number; input: Input }
+  | { type: "taken"; want: number }
+  | { type: "started"; want: number; patience?: number }
+  | { type: "ended"; want: number; how?: "ok" | "error" | "stopped"; content?: Content; temporary?: boolean }
+  | { type: "woke"; timer: number }
+  | { type: "save" };
+
+/** What a core with the option `loop` has a program do. A want that needs an answer has a number, `want`. */
+export type Act =
+  | (Want & { want?: number })
+  | { type: "commit_refused"; up_to: number; timer?: number; after?: number }
+  | { type: "wake"; timer: number; after: number }
+  | { type: "quiet"; is_quiet: boolean };
 
 export type ResumePoint = {
   type: "resume_point";

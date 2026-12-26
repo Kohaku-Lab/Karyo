@@ -7,6 +7,7 @@ import { Broken, Karyo, load, Misuse, pack, unpack, Unreadable } from "../dist/i
 import type { Content, Core, Input, Options, Start } from "../dist/index.js";
 
 const FOLDER = new URL("../../courses/", import.meta.url);
+const NAMES = ["", "loop/"].flatMap((folder) => readdirSync(new URL(folder, FOLDER)).filter((name) => name.endsWith(".json")).map((name) => folder + name));
 const karyo = await load();
 
 /** JSON with `$bytes` and `$packed` as what they stand for. */
@@ -20,7 +21,7 @@ function real(one: any): any {
 
 test("it answers as the courses say", () => {
   let steps = 0;
-  for (const name of readdirSync(FOLDER).filter((name) => name.endsWith(".json"))) {
+  for (const name of NAMES) {
     const course = JSON.parse(readFileSync(new URL(name, FOLDER), "utf-8"));
     let core: Core | undefined;
     for (const [at, step] of course.steps.entries()) {
@@ -81,7 +82,7 @@ async function bare(): Promise<any> {
 test("damaged bytes are an error and never a fault", async () => {
   const has = await bare();
   const good: Uint8Array[] = [];
-  for (const name of readdirSync(FOLDER).filter((name) => name.endsWith(".json"))) {
+  for (const name of NAMES) {
     const { steps } = JSON.parse(readFileSync(new URL(name, FOLDER), "utf-8"));
     for (const step of steps) if (step.open ?? step.step) good.push(pack(real(step.open ?? step.step)).slice());
   }

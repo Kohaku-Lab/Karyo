@@ -30,6 +30,7 @@ JSON is for people. `python courses/pack.py show FILE` prints packed bytes as JS
 | start | a map, no bytes or nil | a list of wants |
 | step | a list of inputs, all of one moment | a list of wants, to be carried out in their order |
 | look | | the state |
+| open beside | the options | a resume point: another agent in the session of this one, see "Rows" |
 
 `start` comes once, right after `open`, and has the core go on by itself with what was not done when the program ended. Without it the model hears of that with the
 next turn. Its map: `rerun`, a list of the rows of open calls that are to run again; `tags`, a list of pairs `[row, tag]` that name unread events.
@@ -54,6 +55,8 @@ promised. Should there still be a fault inside Karyo, that one core ends: C says
 | `background_text`, `stopped_text`, `lost_text` | contents that the model reads; English sentences |
 | `rows` | no session. With it, even with an empty list, `commit_rows` comes. The list has the rows that the host has kept |
 | `name` | `agent`, the name under which the rows are written |
+| `gaps` | false: a number that is missing between the rows is a row that was lost, and `open` fails. True: the host knows that nothing was lost |
+| `loop`, `skip_commits` | false: see "The loop" |
 
 ## A resume point and a state
 
@@ -135,6 +138,17 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 
 A system prompt is `switch_line` with the pieces `[[0], {"role": "system", "content": ...}]` before the first event.
 
+### With the option `loop`
+
+| Type | Fields |
+|---|---|
+| `answer` | `want`, and as `input` one of the inputs above. After a misuse the want is still open. One that has its answer, or is cancelled, takes no other: nothing happens |
+| `taken` | `want`: somebody has it now |
+| `started` | `want`, `patience` (5000), milliseconds: work for it has begun |
+| `ended` | `want`, `how`: `ok`, `error`, `stopped` (`ok`); `content` (nil), what a tool has brought, or why it failed; `temporary` (false): waiting may help |
+| `woke` | `timer` |
+| `save` | |
+
 ## Wants
 
 Each is a map whose first field is `type`. Those above the notices have to be carried out. A host passes over a type that it does not know: a new one that needs an answer
@@ -158,8 +172,35 @@ only comes when an option has asked for it.
 | `event_settled` | `tag`, `how`: the same, or `dropped`. Events without a tag have none |
 | `line_switched` | `line` |
 
+### With the option `loop`
+
+| Type | Fields |
+|---|---|
+| `commit_refused` | `up_to`; `timer` and `after`, unless the loop goes on without the disk |
+| `wake` | `timer`, `after`, milliseconds |
+| `quiet` | `is_quiet` |
+
+### Events as messages
+
 Without `compose` an event becomes one message. With a sender other than `user` that stands in front: `[ann] ` before a text, `[look has ended] ` for the end of a call. In
 front of a list it is the first item, and any other content becomes a list with it.
+
+## The loop
+
+A program that runs an agent has to know which wants are open, tell work to stop, go on without work that does not, and try a refused commit again. With the option
+`loop` Karyo does that part, and the program is left with tasks, a clock and the disk. The `Kernel` of TypeScript is made of it, and those of Python and Rust stand on
+the same code. Then:
+
+1. A want that needs an answer has a number besides, `want`. Say `taken` when somebody gets it. Give its answer with `answer`.
+2. Work of your own, a request or a tool, begins with `started` and ends with `ended`. What the end means follows from the want: a request that ends `ok` is whole, a tool
+   has brought its `content`, a call about which nobody said anything is refused. When the want had an answer before, the end says nothing more.
+3. `cancel` has `want` instead of the numbers of the core. Tell the work to end, and pass over a want that nobody has taken yet. It is no answer: a call that nobody
+   has taken or that ends then is `stopped` by itself, and one whose work goes on for longer than its `patience` is `ignored_stop`.
+4. `wake` and `commit_refused` have a `timer`: say `woke` with it after so many milliseconds. One that is not needed any more does nothing.
+5. `commit_rows` is answered as always. After `rows_not_committed` it comes again after 1 s, then after twice as long each time, up to 30 s; at once after `commit_again`.
+   With `skip_commits` the loop goes on without the disk each time, as after `skip_commit`.
+6. `quiet` says whether anything runs: a turn, a call, work of yours, a commit.
+7. At the end say `close` with `stop`, wait until it is quiet, and then `save`: if `commit_rows` comes, it has all that is not kept yet.
 
 ## Rows
 
@@ -174,14 +215,55 @@ To go on with a session, give all of its rows to `open`, in any order. Of two wi
 is missing between others, or cannot be read, fails `open`, and the error names its number. Only rows missing at the end cannot be noticed: to Karyo they are what the
 program had not kept yet when it ended. Once the last `commit_rows` of a core that does nothing any more is answered, nothing is left to keep.
 
-A session that Rust or Python has kept in a storage of their own can have gaps, because the states of plugins are numbered with the rows. These doors have no states, and do
-not open such a session.
+A session that Rust or Python has kept can have gaps, because the states of plugins are numbered with the rows. These doors have no states, and open such a session only
+with `gaps`: say so when your storage notices itself that a row was lost.
 
-One session belongs to one open core. For several agents, keep a session for each.
+Several agents may have one session, each under a `name` of its own. The first is opened with `open`, each further one beside one that is open, with
+`karyo_open_beside` in C and `openBeside` in TypeScript, and with the `rows` that are kept by now. The `commit_rows` of any of them has what all have written. So do one
+thing after the other: neither open an agent while rows are written nor write the rows of two at the same time. When the last is gone, begin with `open` again.
 
 What stands in a row is MessagePack too, a map with `type`. A host need not read it.
+
+## A session in one file
+
+`FileStorage` in Rust, Python and Node keeps a session in a file that all three read and write. Numbers are little-endian.
+
+The file begins with 8 bytes: `karyo`, a zero, and the version of this format as 2 bytes, now 1. Behind that stands a record for each commit:
+
+| Bytes | |
+|---|---|
+| 4 | how many bytes the batch has |
+| 4 | the gap: how many bytes before this record are of none |
+| 8 | the place of this record in the file |
+| 4 | the CRC-32 of the batch |
+| 4 | the CRC-32 of the 20 bytes before |
+| | the batch: a list in MessagePack, as Karyo writes it (above) |
+
+An item of a batch is a row, `[number, name, bytes]`, or a state, `[name, key, bytes]`. Of two rows with one number, and of two states with one name and key, the later
+counts. The format of the rows, which is row 0 at the doors, is the state `["", "format", bytes]`.
+
+The file only grows. Nothing in it is ever changed, and to open it changes nothing.
+
+| What happens | What comes of it |
+|---|---|
+| the program is killed, or the power fails while a record is written | Bytes that are no whole record are passed over. The next record stands behind them and says so in its gap |
+| a record that was whole is damaged later | To open fails, with the place. It is told from the case above because the next record knows of no gap. Damage to the very last record cannot be told from a failure of the power: that commit is missing |
+| the disk is full, or refuses | `write` fails, and nothing of the batch stays. The rows are in the session still, and come with the next commit |
+| another program writes to the file | A record counts only when it stands at its own place, right behind what its writer had read. So of two that write at the same moment one wins, and the other's `write` fails then and from then on, until the file is opened again. Whoever only reads disturbs nobody |
+| the file is of a later format, or something else | To open fails, and the file stays as it is |
+
+When `write` returns the batch is on the disk itself: it is written with `fdatasync` (`FlushFileBuffers` on Windows, `F_FULLFSYNC` on macOS), and a new file with its
+folder. The model does not wait for that, only a call whose row is not there yet. On the SSD of a desktop of 2026 a commit takes 0.25 ms in Rust and Python and 1 ms in
+Node; on a hard disk or a cheap card it can be 10 ms and more. The file belongs on a disk of the computer: network drives do not promise that bytes are added at the end.
+
+**Which storage?** `FileStorage` needs nothing besides, three languages read it, and a commit survives a failure of the power. `VaultStorage`, in Python, is a KohakuVault
+file: take it when other data of your program lies in the same file, when others read the session while it grows, or when plugins set large states often, each of which stays in a
+`FileStorage` for good. Its commit takes 0.02 ms and survives the end of the program, but not always that of the power.
+
+A page has `PageStorage`: the rows lie in the IndexedDB `karyo` of its site, one entry for each. There the browser says when something is kept.
 
 ## Courses
 
 `courses/*.json` are courses that every door has to pass: what goes in, and what has to come out, field by field and in this order. They have each input and each want at least
-once. In JSON, `{"$bytes": "00ff"}` stands for bytes, and `{"$packed": value}` for bytes that hold a packed value.
+once. Those in `courses/loop/` are of cores with the option `loop`. `courses/files/` has a session in one file from each language, and `courses/kernels.md` is about whole
+kernels. In JSON, `{"$bytes": "00ff"}` stands for bytes, and `{"$packed": value}` for bytes that hold a packed value.

@@ -1,12 +1,24 @@
 //! Where the bytes of a session are.
 
+mod file;
 mod memory;
 
+use std::fmt;
+
+pub use file::FileStorage;
 pub use memory::MemoryStorage;
 
 /// Nothing of a batch is on disk, or something cannot be read. Says why.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StorageError(pub String);
+
+impl fmt::Display for StorageError {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for StorageError {}
 
 /// One thing to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

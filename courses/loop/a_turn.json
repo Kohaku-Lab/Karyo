@@ -1,0 +1,94 @@
+{
+  "about": "A program with the loop: every want has a number, work begins and ends, and a tool does not stop in time.",
+  "steps": [
+    {
+      "open": {"loop": true, "rows": []},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "start": null,
+      "out": [{"type": "quiet", "is_quiet": true}]
+    },
+    {
+      "step": [{"type": "event", "content": "Dig.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}], "want": 1},
+        {"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Dig."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [
+        {"type": "taken", "want": 1},
+        {"type": "started", "want": 1}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 1}],
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "content": "At once. "},
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "dig", "args": {"deep": 2}}}
+      ],
+      "out": [{"type": "may_call", "question": 1, "tool_call": {"id": "a", "name": "dig", "args": {"deep": 2}}, "want": 2}]
+    },
+    {
+      "step": [
+        {"type": "ended", "want": 1, "how": "ok"},
+        {"type": "answer", "want": 2, "input": {"type": "call_decided", "question": 1, "decision": {"run": {}}}}
+      ],
+      "out": [{"type": "commit_rows", "up_to": 5, "rows": [{"no": 5, "name": "agent", "bytes": {"$packed": {"type": "call", "text_before": [[0, "At once. "]], "tool_call": {"id": "a", "name": "dig", "args": {"deep": 2}}, "run": {"name": "dig", "args": {"deep": 2}, "ordered": false, "background": false, "notify": true}}}}, {"no": 6, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "assistant", "content": "At once. ", "calls": [{"id": "a", "name": "dig", "args": {"deep": 2}}], "call_rows": [5]}}}]}]
+    },
+    {
+      "step": [{"type": "answer", "want": 2, "input": {"type": "call_decided", "question": 1, "decision": {"refuse": "too late"}}}],
+      "out": []
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 9}],
+      "out": [{"type": "call_tool", "call": 1, "id": "a", "run": {"name": "dig", "args": {"deep": 2}, "ordered": false, "background": false, "notify": true}, "want": 3}]
+    },
+    {
+      "step": [
+        {"type": "taken", "want": 3},
+        {"type": "started", "want": 3, "patience": 250}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "stop_turn"}],
+      "out": [
+        {"type": "cancel", "want": 3},
+        {"type": "wake", "timer": 1, "after": 250},
+        {"type": "turn_over", "how": "stopped"},
+        {"type": "event_settled", "tag": "a", "how": "stopped"}
+      ]
+    },
+    {
+      "step": [{"type": "woke", "timer": 1}],
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "woke", "timer": 1},
+        {"type": "rows_committed", "up_to": 99}
+      ],
+      "out": []
+    },
+    {
+      "step": [{"type": "ended", "want": 3, "how": "ok", "content": "a hole"}],
+      "out": [{"type": "quiet", "is_quiet": true}]
+    },
+    {
+      "step": [{"type": "save"}],
+      "out": [{"type": "commit_rows", "up_to": 0, "rows": [{"no": 7, "name": "agent", "bytes": {"$packed": {"type": "turn_over", "how": "stopped"}}}, {"no": 8, "name": "agent", "bytes": {"$packed": {"type": "call_ended", "call": 5, "how": "ignored_stop", "content": "[told to stop, and still running]"}}}, {"no": 9, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "tool", "content_row": 8, "tool_call_id": "a", "source_rows": [8]}}}]}]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}, {"role": "assistant", "content": "At once. ", "calls": [{"id": "a", "name": "dig", "args": {"deep": 2}}], "call_rows": [5]}, {"role": "tool", "content": "[told to stop, and still running]", "tool_call_id": "a", "source_rows": [8]}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

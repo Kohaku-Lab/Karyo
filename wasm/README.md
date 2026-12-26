@@ -1,11 +1,32 @@
 # Karyo for JavaScript and TypeScript
 
-The kernel of an agent: what happened goes in, a list of what it wants done comes out. This is the kernel as WebAssembly with a small
-face, for Node, Deno and a page. It has no dependencies.
+The kernel of an agent: what happened goes in, what it wants done comes out. This is the kernel as WebAssembly, for Node, Deno, Bun and
+a page. It has no dependencies.
 
 ```
 npm install @kohaku-lab/karyo
 ```
+
+```ts
+import { Kernel } from "@kohaku-lab/karyo";
+import { FileStorage } from "@kohaku-lab/karyo/node"; // in a page: PageStorage, from "@kohaku-lab/karyo/page"
+
+const kernel = await Kernel.open({ storage: new FileStorage("garden") }); // or without a storage
+kernel.put("How is the fern?");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages)); // an async generator of texts and ToolCalls
+  if (want.type === "may_call") want.run(); // or refuse, or ask somebody first
+  if (want.type === "call_tool") want.start((signal) => tool(want.name, want.args, signal));
+  if (want.type === "turn_over") break;
+}
+```
+
+`if (!answer.ok) throw answer;` is all that a request needs: the kernel sees from the status, or from the fault of a lost line, whether waiting may
+help. [Five programs](https://github.com/Kohaku-Lab/Karyo/tree/main/examples) begin with the smallest and end with one that is killed and goes on.
+
+## One step at a time
+
+Under the kernel lies `Core`, which has no loop:
 
 ```ts
 import { load } from "@kohaku-lab/karyo";

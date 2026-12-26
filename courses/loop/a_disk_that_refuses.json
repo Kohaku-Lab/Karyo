@@ -1,0 +1,110 @@
+{
+  "about": "The pauses before the next try, a program that decides itself, and the end of work in every way.",
+  "steps": [
+    {
+      "open": {"loop": true, "rows": [], "wait": true, "wrap_up": true},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Go.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}], "want": 1},
+        {"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Go."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [{"type": "rows_not_committed", "up_to": 1}],
+      "out": [{"type": "commit_refused", "up_to": 1, "timer": 1, "after": 1000}]
+    },
+    {
+      "step": [{"type": "woke", "timer": 1}],
+      "out": [{"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Go."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]}]
+    },
+    {
+      "step": [{"type": "rows_not_committed", "up_to": 1}],
+      "out": [{"type": "commit_refused", "up_to": 1, "timer": 2, "after": 2000}]
+    },
+    {
+      "step": [{"type": "commit_again"}],
+      "out": [{"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Go."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]}]
+    },
+    {
+      "step": [{"type": "rows_not_committed", "up_to": 1}],
+      "out": [{"type": "commit_refused", "up_to": 1, "timer": 3, "after": 4000}]
+    },
+    {
+      "step": [
+        {"type": "skip_commit"},
+        {"type": "woke", "timer": 3}
+      ],
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "started", "want": 1},
+        {"type": "ended", "want": 1, "how": "error", "content": "the line is down", "temporary": true}
+      ],
+      "out": [{"type": "wait_for_model", "request": 1, "want": 2}]
+    },
+    {
+      "step": [
+        {"type": "started", "want": 2},
+        {"type": "ended", "want": 2}
+      ],
+      "out": [{"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}], "want": 3}]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 2, "tool_call": {"id": "a", "name": "look", "args": null}},
+        {"type": "model_called", "request": 2, "tool_call": {"id": "b", "name": "dig", "args": null}}
+      ],
+      "out": [
+        {"type": "may_call", "question": 1, "tool_call": {"id": "a", "name": "look", "args": null}, "want": 4},
+        {"type": "may_call", "question": 2, "tool_call": {"id": "b", "name": "dig", "args": null}, "want": 5}
+      ]
+    },
+    {
+      "step": [
+        {"type": "started", "want": 4},
+        {"type": "ended", "want": 4, "how": "error", "content": "nobody is there"}
+      ],
+      "out": [{"type": "commit_rows", "up_to": 6, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Go."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}, {"no": 5, "name": "agent", "bytes": {"$packed": {"type": "call", "tool_call": {"id": "a", "name": "look", "args": null}}}}, {"no": 6, "name": "agent", "bytes": {"$packed": {"type": "call_ended", "call": 5, "how": "refused", "content": "nobody is there"}}}]}]
+    },
+    {
+      "step": [
+        {"type": "answer", "want": 5, "input": {"type": "call_decided", "question": 2, "decision": {"run": {"background": true}}}},
+        {"type": "ended", "want": 3}
+      ],
+      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}], "want": 6}]
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 99}],
+      "out": [{"type": "call_tool", "call": 2, "id": "b", "run": {"name": "dig", "args": null, "ordered": false, "background": true, "notify": true}, "want": 7}]
+    },
+    {
+      "step": [
+        {"type": "started", "want": 6},
+        {"type": "ended", "want": 6, "how": "stopped"}
+      ],
+      "out": [{"type": "wrap_up_turn", "ticket": 3, "how": "failed", "background": [2], "want": 8}]
+    },
+    {
+      "step": [{"type": "stop_turn"}],
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "ended", "want": 8},
+        {"type": "ended", "want": 7}
+      ],
+      "out": [
+        {"type": "turn_over", "how": "failed"},
+        {"type": "event_settled", "tag": "a", "how": "failed"},
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 4, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}, {"role": "user", "content": ["[dig has ended] ", null], "source_rows": [12]}], "want": 9}
+      ]
+    }
+  ]
+}

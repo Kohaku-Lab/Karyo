@@ -1,16 +1,18 @@
 //! Inputs and options out of bytes.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use super::raw::Raw;
 use super::shelf::KeptRow;
 use crate::creature::conversation::{Line, Piece, Role};
 use crate::creature::core::Core;
+use crate::creature::host::{End, TimerNo, WantNo, PATIENCE};
 use crate::creature::packed::read::Fields;
 use crate::creature::protocol::Input;
 use crate::creature::vocab::{
-    CallEnd, Content, Decision, EventKind, Named, Reader, Run, StopFor, Tag, ToolCall, TurnEnd,
-    Value, WaitEnd, When,
+    CallEnd, Content, Decision, EventKind, Named, Reader, RowNo, Run, StopFor, Tag, ToolCall,
+    TurnEnd, Value, WaitEnd, When,
 };
 
 /// Why something cannot be read.
@@ -262,6 +264,59 @@ fn piece(bytes: &[u8]) -> Result<Piece<Raw>, Why> {
         }
         _ => Err(wrong()),
     }
+}
+
+/// What a program says to a loop.
+pub enum Said {
+    Input(Input<Raw>),
+    Answer(WantNo, Input<Raw>),
+    Taken(WantNo),
+    Started(WantNo, Duration),
+    Ended(WantNo, End<Raw>),
+    Woke(TimerNo),
+    Committed(RowNo),
+    NotCommitted(RowNo),
+    CommitAgain,
+    SkipCommit,
+    Save,
+}
+
+/// The same as `input`, with what only a loop understands.
+pub fn said(bytes: &[u8], tags: &mut Tags, core: &Core<Raw>, line_no: u64) -> Result<Said, Why> {
+    let mut one = Given::new("an input", bytes)?;
+    let kind = one.must_text("type")?;
+    one.what = kind.into();
+    Ok(match kind {
+        "answer" => {
+            let what = one.at("input").ok_or_else(|| one.wrong("input", "there"))?;
+            Said::Answer(one.no("want")?, input(what.0, tags, core, line_no)?)
+        }
+        "taken" => Said::Taken(one.no("want")?),
+        "started" => {
+            let patience = one.number("patience")?.map(Duration::from_millis);
+            Said::Started(one.no("want")?, patience.unwrap_or(PATIENCE))
+        }
+        "ended" => {
+            let content = one.some_content("content")?;
+            let how = match one.word("how", CallEnd::Ok)? {
+                CallEnd::Ok => End::Done(content),
+                CallEnd::Stopped => End::Cancelled,
+                CallEnd::Error => End::Failed {
+                    why: content.unwrap_or_else(|| Raw::Text(String::new())),
+                    temporary: one.is("temporary", false)?,
+                },
+                _ => return Err(one.wrong("how", "ok, error or stopped")),
+            };
+            Said::Ended(one.no("want")?, how)
+        }
+        "woke" => Said::Woke(one.no("timer")?),
+        "save" => Said::Save,
+        "rows_committed" => Said::Committed(one.no("up_to")?),
+        "rows_not_committed" => Said::NotCommitted(one.no("up_to")?),
+        "commit_again" => Said::CommitAgain,
+        "skip_commit" => Said::SkipCommit,
+        _ => Said::Input(input(bytes, tags, core, line_no)?),
+    })
 }
 
 /// One thing that happened. `line_no`: the line in use.

@@ -45,7 +45,7 @@ fn run(kernel: &Kernel, digs: Sender<()>) -> JoinHandle<()> {
                     let digs = digs.clone();
                     want.start_thread(|want| dig(want, digs));
                 }
-                Want::TurnOver(_) => {}
+                _ => {}
             }
         }
     })

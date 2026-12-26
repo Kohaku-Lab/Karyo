@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// From the bottom to the top. A module may use those before it.
-const LAYERS: [&str; 10] = [
+const LAYERS: [&str; 12] = [
     "vocab",
     "queue",
     "calls",
@@ -14,7 +14,9 @@ const LAYERS: [&str; 10] = [
     "protocol",
     "session",
     "core",
+    "host",
     "wire",
+    "kernel",
 ];
 
 fn files(folder: &Path, found: &mut Vec<PathBuf>) {

@@ -1,0 +1,402 @@
+//! The kernel with its loop: `for want in &kernel`, or `while let Some(want) = kernel.next().await`.
+//!
+//! It belongs to no async runtime. A future that a want is started with is polled by the loop
+//! itself, and a closure gets a thread of its own; both may be used side by side.
+
+mod builder;
+mod later;
+mod run;
+#[cfg(test)]
+mod tests;
+mod want;
+
+use std::fmt;
+use std::future::{poll_fn, Future};
+use std::pin::Pin;
+use std::sync::{Arc, Weak};
+use std::task::{Context, Poll, Waker};
+use std::thread;
+
+pub use builder::Builder;
+pub use later::{block_on, Later};
+use run::{locked, Inside};
+pub use want::{
+    AskModel, CallTool, ChooseEvents, ComposeMessages, Failed, MayCall, Piece, WaitForModel, Want,
+    WrapUpTurn,
+};
+
+use crate::creature::conversation::{Line, LineError, Message, Piece as Part, Role};
+use crate::creature::core::Misuse;
+use crate::creature::host::PATIENCE;
+use crate::creature::protocol::{Input, Notice};
+use crate::creature::session::Session;
+use crate::creature::storage::StorageError;
+use crate::creature::vocab::{CallNo, Content, EventKind, RowNo, StopFor, Tag, TurnEnd, When};
+
+/// What a content needs so that a kernel can carry it between threads and say why a tool failed.
+pub trait Carried: Content + From<String> + Send + Sync + 'static {}
+impl<C: Content + From<String> + Send + Sync + 'static> Carried for C {}
+
+/// One agent: what happens goes in, and the loop gives what it wants. A clone is the same agent.
+pub struct Kernel<C: Content = String>(Arc<Inside<C>>);
+
+impl<C: Content> Clone for Kernel<C> {
+    fn clone(&self) -> Self {
+        Kernel(self.0.clone())
+    }
+}
+
+/// What may be shown besides the wants. Without somebody who listens the two faults are written
+/// to the standard error.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum News {
+    Notice(Notice),
+    /// The disk refuses. No call begins whose row is not on disk, and it is tried again.
+    CommitRefused {
+        up_to: RowNo,
+        why: StorageError,
+    },
+    /// Why a request failed.
+    ModelFailed(String),
+}
+
+impl fmt::Display for News {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            News::Notice(notice) => write!(to, "{notice:?}"),
+            News::CommitRefused { why, .. } => write!(to, "the session cannot be written: {why}"),
+            News::ModelFailed(why) => write!(to, "the model did not answer: {why}"),
+        }
+    }
+}
+
+/// An event with all that can be said of it. A text alone is one of the user.
+#[derive(Clone, Debug)]
+pub struct Event<C = String> {
+    content: C,
+    sender: String,
+    kind: EventKind,
+    when: When,
+}
+
+impl<C> Event<C> {
+    pub fn new(content: impl Into<C>) -> Self {
+        Event {
+            content: content.into(),
+            sender: "user".into(),
+            kind: EventKind::Person,
+            when: When::Shared,
+        }
+    }
+
+    /// Somebody else than the user said it, who is no person unless `kind` says so.
+    pub fn from(mut self, sender: impl Into<String>) -> Self {
+        self.sender = sender.into();
+        self.kind = match self.sender.as_str() {
+            "user" => EventKind::Person,
+            _ => EventKind::Other,
+        };
+        self
+    }
+
+    pub fn kind(mut self, kind: EventKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// Whether it opens a turn, and with whom it shares it.
+    pub fn when(mut self, when: When) -> Self {
+        self.when = when;
+        self
+    }
+}
+
+impl From<&str> for Event<String> {
+    fn from(content: &str) -> Self {
+        Event::new(content)
+    }
+}
+
+impl From<String> for Event<String> {
+    fn from(content: String) -> Self {
+        Event::new(content)
+    }
+}
+
+/// How the turn of an event ends, once it has: awaited, or waited for with `wait`. `Suspended`
+/// when the kernel was closed before.
+pub struct Turn {
+    tag: Tag,
+    over: Later<TurnEnd>,
+}
+
+impl Turn {
+    /// The name of the event, as `ComposeMessages` and `ChooseEvents` have it.
+    pub fn tag(&self) -> Tag {
+        self.tag
+    }
+
+    /// Block this thread until then. Not between two wants of the loop, which would wait too.
+    pub fn wait(self) -> TurnEnd {
+        self.over.wait()
+    }
+}
+
+impl Future for Turn {
+    type Output = TurnEnd;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<TurnEnd> {
+        Pin::new(&mut self.over).poll(context)
+    }
+}
+
+impl Default for Kernel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Kernel {
+    /// An agent whose conversation lives as long as the program.
+    pub fn new() -> Self {
+        Self::builder()
+            .open()
+            .expect("nothing is read without a session")
+    }
+
+    /// Go on where `name` stands in the session. What ran when the program ended is told to the
+    /// model as lost.
+    pub fn open(session: &Session, name: &str) -> Result<Self, StorageError> {
+        Self::builder().session(session, name).open()
+    }
+
+    /// Everything that can be chosen, for contents that are texts. For others there is
+    /// [`Builder::new`].
+    pub fn builder() -> Builder {
+        Builder::default()
+    }
+}
+
+impl<C: Carried> Kernel<C> {
+    // What is there.
+
+    /// The conversation as it stands now.
+    pub fn line(&self) -> Line<C> {
+        locked(&self.0.state).core.line().clone()
+    }
+
+    /// What the last message says. Empty when it says nothing, such as one that only calls.
+    pub fn last(&self) -> C {
+        let line = self.line();
+        let last = line
+            .messages()
+            .last()
+            .and_then(|one| one.content().cloned());
+        last.unwrap_or_else(|| String::new().into())
+    }
+
+    /// Whether a turn runs. Without one, calls may still run: see `open_calls`.
+    pub fn in_turn(&self) -> bool {
+        locked(&self.0.state).core.in_turn()
+    }
+
+    /// The calls that run or wait: number, id and name.
+    pub fn open_calls(&self) -> Vec<(CallNo, String, String)> {
+        let state = locked(&self.0.state);
+        let all = state.core.open_calls().into_iter();
+        all.map(|(call, id, name)| (call, id.into(), name.into()))
+            .collect()
+    }
+
+    /// The events that no turn has taken yet.
+    pub fn waiting_events(&self) -> Vec<Tag> {
+        locked(&self.0.state).core.waiting_events()
+    }
+
+    /// Why the session is not on disk, when the last try failed.
+    pub fn commit_error(&self) -> Option<StorageError> {
+        locked(&self.0.state).commit_error.clone()
+    }
+
+    // What happens.
+
+    /// Something came in. What is returned says how its turn ended.
+    pub fn put(&self, said: impl Into<Event<C>>) -> Turn {
+        let (turn, how) = self.event(said.into(), false, Vec::new());
+        how.expect("an event always fits");
+        turn
+    }
+
+    /// End the turn.
+    pub fn stop(&self) {
+        self.fits(Input::StopTurn(StopFor::Nothing));
+    }
+
+    /// End only this call.
+    pub fn stop_call(&self, call: CallNo) {
+        self.fits(Input::StopCall(call));
+    }
+
+    /// Take back what `put` brought, if no turn has it. `stop_turn`: else stop that turn.
+    pub fn drop_event(&self, tag: Tag, stop_turn: bool) {
+        self.fits(Input::DropEvent { tag, stop_turn });
+    }
+
+    /// The turn waits for this call no longer.
+    pub fn to_background(&self, call: CallNo) {
+        self.fits(Input::MoveToBackground(call));
+    }
+
+    /// Go on with a line made of `parts` of `from`, the present one or one that was. When the
+    /// agent has left `from` meanwhile, nothing happens.
+    pub fn switch(&self, from: Line<C>, parts: Vec<Part<C>>) -> Result<(), Misuse> {
+        let (any_origin, keep_turn) = (false, false);
+        self.step([Input::SwitchLine { from, pieces: parts, any_origin, keep_turn }])
+    }
+
+    /// The same, and say this there at once, before everything that waits.
+    pub fn switch_and_put(
+        &self,
+        from: Line<C>,
+        parts: Vec<Part<C>>,
+        said: impl Into<Event<C>>,
+    ) -> Result<Turn, Misuse> {
+        let (any_origin, keep_turn) = (false, false);
+        let switch = Input::SwitchLine { from, pieces: parts, any_origin, keep_turn };
+        let (turn, how) = self.event(said.into(), true, vec![switch]);
+        how.map(|()| turn)
+    }
+
+    /// Put a message behind the line while no turn runs, such as a system prompt.
+    pub fn add(&self, role: Role, content: C) -> Result<(), LineError> {
+        self.within(|state| state.core.add(Message::new(role, content)))
+    }
+
+    /// Try now to put on disk what it has refused.
+    pub fn commit_again(&self) {
+        self.within(|state| state.host.commit_again(&mut state.core));
+    }
+
+    /// Go on although some rows are not on disk. They go there with the next commit.
+    pub fn skip_commit(&self) {
+        self.within(|state| state.host.skip_commit(&mut state.core));
+    }
+
+    /// Anything else that happened, all of it in one moment.
+    pub fn step(&self, inputs: impl IntoIterator<Item = Input<C>>) -> Result<(), Misuse> {
+        let inputs = inputs.into_iter().collect();
+        self.within(|state| state.host.step(&mut state.core, inputs))
+    }
+
+    /// Resolves when nothing runs any more: no turn, and no call in the background.
+    pub fn all_done(&self) -> Later<()> {
+        let (promise, over) = later::promise(());
+        self.within(|state| {
+            if !state.is_quiet {
+                state.waits_for_quiet.push(promise);
+            }
+        });
+        over
+    }
+
+    /// End everything that runs, write it down, and free the name for another kernel. After a
+    /// fault the rows are in the session still, whose `commit` can try again.
+    pub fn close(&self) -> Later<Result<(), StorageError>> {
+        self.fits(Input::Close { stop: true });
+        let (promise, over) = later::promise(Ok(()));
+        let (kernel, quiet) = (self.clone(), self.all_done());
+        thread::spawn(move || {
+            quiet.wait_for(PATIENCE);
+            kernel.kill();
+            let session = kernel.0.session.as_ref();
+            let how = session.map_or(Ok(()), |session| session.commit(0).map(drop));
+            locked(&kernel.0.writer).take();
+            promise.keep(how);
+        });
+        over
+    }
+
+    /// Leave everything as it is, as the end of the program would.
+    pub fn kill(&self) {
+        self.within(|state| state.kill());
+    }
+
+    // What it wants.
+
+    /// The next want; None when the kernel was closed. Meanwhile it polls the futures that wants
+    /// were started with, so do not wait for anything else between two of these.
+    pub fn next(&self) -> impl Future<Output = Option<Want<C>>> + Send + '_ {
+        poll_fn(|context| self.poll_next(context))
+    }
+
+    /// A want that is there already.
+    pub fn try_next(&self) -> Option<Want<C>> {
+        match self.poll_next(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(want) => want,
+            Poll::Pending => None,
+        }
+    }
+
+    // Inside.
+
+    /// What cannot fail to fit.
+    fn fits(&self, input: Input<C>) {
+        self.step([input]).expect("it fits at any time");
+    }
+
+    fn event(
+        &self,
+        said: Event<C>,
+        first: bool,
+        mut before: Vec<Input<C>>,
+    ) -> (Turn, Result<(), Misuse>) {
+        let Event { content, sender, kind, when } = said;
+        let when = if first { When::First } else { when };
+        let (promise, over) = later::promise(TurnEnd::Suspended);
+        let (tag, how) = self.within(|state| {
+            state.last_tag += 1;
+            let tag = state.last_tag;
+            if !state.is_over {
+                state.turns.insert(tag, promise);
+            }
+            before.push(Input::Event { tag, content, kind, sender, when });
+            let how = state.host.step(&mut state.core, before);
+            if how.is_err() {
+                state.turns.remove(&tag);
+            }
+            (tag, how)
+        });
+        (Turn { tag, over }, how)
+    }
+}
+
+/// A want does not keep its kernel alive.
+struct Loose<C: Content>(Weak<Inside<C>>);
+
+impl<C: Content> Loose<C> {
+    fn upgrade(&self) -> Option<Kernel<C>> {
+        self.0.upgrade().map(Kernel)
+    }
+}
+
+/// `for want in &kernel`: the same as `next`, for a program without an async runtime. It blocks
+/// the thread, and ends when the kernel was closed.
+impl<'a, C: Carried> IntoIterator for &'a Kernel<C> {
+    type Item = Want<C>;
+    type IntoIter = Wants<'a, C>;
+
+    fn into_iter(self) -> Wants<'a, C> {
+        Wants(self)
+    }
+}
+
+pub struct Wants<'a, C: Content>(&'a Kernel<C>);
+
+impl<C: Carried> Iterator for Wants<'_, C> {
+    type Item = Want<C>;
+
+    fn next(&mut self) -> Option<Want<C>> {
+        block_on(self.0.next())
+    }
+}
