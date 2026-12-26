@@ -22,7 +22,7 @@ Karyo 是一個指揮 agent 迴圈的函式庫。迴圈是這樣轉的：問模�
 | [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 以上：Linux、Windows、macOS、Android | — |
 | [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node、Deno、瀏覽器 (WebAssembly) | `step` 迴圈、保存紀錄 |
 | [**Rust**](rust)<br>`cargo add karyo` | Rust 1.87 以上，零相依 | `step` 迴圈、保存紀錄 |
-| [**C**，以及能呼叫 C 的語言](c/include/karyo.h)<br>函式庫從 [release](https://github.com/Kohaku-Lab/Karyo/releases) 下載 | Linux、Windows、macOS | `step` 迴圈、保存紀錄 |
+| [**C**，以及能呼叫 C 的語言](c/include/karyo.h)：Go、Java、C#、Swift …<br>函式庫從 [release](https://github.com/Kohaku-Lab/Karyo/releases) 下載 | Linux、Windows、macOS | `step` 迴圈、保存紀錄 |
 
 Python 版附了這個迴圈（`Kernel`，用 `async for` 跑），紀錄也能直接存成檔案。其他語言要自己寫迴圈呼叫 `step`，Karyo 會把每一筆紀錄交給你保存。
 

@@ -22,7 +22,7 @@ Your code calls the model and runs the tools; Karyo never does. It gives your co
 | [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 and newer: Linux, Windows, macOS, Android | — |
 | [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node, Deno, browsers (WebAssembly) | the loop over `step`, saving the record |
 | [**Rust**](rust)<br>`cargo add karyo` | Rust 1.87 and newer, no dependencies | the loop over `step`, saving the record |
-| [**C**, and what can call C](c/include/karyo.h)<br>the library from a [release](https://github.com/Kohaku-Lab/Karyo/releases) | Linux, Windows, macOS | the loop over `step`, saving the record |
+| [**C**, and what can call C](c/include/karyo.h): Go, Java, C#, Swift …<br>the library from a [release](https://github.com/Kohaku-Lab/Karyo/releases) | Linux, Windows, macOS | the loop over `step`, saving the record |
 
 Python comes with that loop, `Kernel`, which you iterate with `async for`, and can save the record to a file by itself. In the other languages you call `step` in a loop of your own, and Karyo hands you the rows of the record to save.
 
