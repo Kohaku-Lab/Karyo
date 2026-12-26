@@ -6,6 +6,12 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process;
+use std::thread::sleep;
+use std::time::Duration;
+
+/// How often it is tried to have it, and how long after another.
+const TRIES: usize = 10;
+const PAUSE: Duration = Duration::from_millis(20);
 
 /// Held until it is dropped.
 pub struct Claim {
@@ -19,15 +25,24 @@ impl Claim {
     pub const LATE: &'static str =
         "another program has written to it since it was opened here; open it again";
 
-    /// Fails when somebody has it, and says who.
+    /// Fails when somebody has it, and says who. One that has it for a moment only is waited for:
+    /// a single write, a kernel that was killed just now, a scanner that looks at a new file.
     pub fn take(session: &Path) -> io::Result<Self> {
         let mut path = OsString::from(session);
         path.push(".lock");
         let path = PathBuf::from(path);
-        let mut held = match system::lock(&path) {
-            Ok(Some(held)) => held,
-            Ok(None) => return Err(io::Error::other(who(&path))),
-            Err(_) => return Ok(Claim { path, held: None }),
+        let mut tries = 1;
+        let mut held = loop {
+            match system::lock(&path) {
+                Ok(Some(held)) => break held,
+                Ok(None) if tries == TRIES => return Err(io::Error::other(who(&path))),
+                Err(why) if tries == TRIES || !system::may_pass(&why) => {
+                    return Ok(Claim { path, held: None });
+                }
+                _ => {}
+            }
+            tries += 1;
+            sleep(PAUSE);
         };
         // For people: nothing depends on it.
         let name = std::env::current_exe().unwrap_or_default();
@@ -69,8 +84,6 @@ fn who(path: &Path) -> String {
 mod system {
     use super::*;
     use std::os::windows::fs::OpenOptionsExt;
-    use std::thread::sleep;
-    use std::time::Duration;
 
     const SHARE_READ: u32 = 1;
     /// `ERROR_ACCESS_DENIED` comes while the file of the one before is being removed.
@@ -82,23 +95,15 @@ mod system {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(false);
         options.share_mode(SHARE_READ);
-        let mut tries = 0;
-        loop {
-            let why = match options.open(path) {
-                Ok(held) => return Ok(Some(held)),
-                Err(why) => why,
-            };
-            let is_held = why.raw_os_error() == Some(SHARING_VIOLATION);
-            if !is_held && why.raw_os_error() != Some(ACCESS_DENIED) {
-                return Err(why);
-            }
-            // Whoever only looks at a new file, such as a scanner for viruses, is gone soon.
-            tries += 1;
-            if tries == 10 {
-                return if is_held { Ok(None) } else { Err(why) };
-            }
-            sleep(Duration::from_millis(20));
+        match options.open(path) {
+            Ok(held) => Ok(Some(held)),
+            Err(why) if why.raw_os_error() == Some(SHARING_VIOLATION) => Ok(None),
+            Err(why) => Err(why),
         }
+    }
+
+    pub fn may_pass(why: &io::Error) -> bool {
+        why.raw_os_error() == Some(ACCESS_DENIED)
     }
 
     /// Who has taken it meanwhile keeps it: it cannot be removed then.
@@ -127,6 +132,10 @@ mod system {
                 Err(TryLockError::Error(why)) => return Err(why),
             }
         }
+    }
+
+    pub fn may_pass(_: &io::Error) -> bool {
+        false
     }
 
     pub fn free(held: File, path: &Path) {

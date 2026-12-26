@@ -3,6 +3,12 @@
 What changed for somebody who uses Karyo, the newest first. While the first number is 0, a change of the second one
 may ask you to change your program, and says so here.
 
+## Not released yet
+
+- On Linux and macOS, in Rust and Python, a single write to a session file waits a moment for another one that is under way, up to 0.2 s, as it does on Windows and in Node.
+  Before, the program that writes could be refused because another one just tried to. No row was lost or mixed: such a write said that it had failed.
+  A kernel that is opened directly after another one of the same file was killed waits in the same way.
+
 ## 0.2.0
 
 The loop that Python had is there for TypeScript and Rust too. A session of 0.1 opens as it is, and 0.1 reads one that 0.2 has written.

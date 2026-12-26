@@ -165,21 +165,21 @@ fn of_two_that_write_at_the_same_moment_one_wins_and_the_other_knows() {
             let storage = FileStorage::open(own.file()).unwrap();
             start.wait();
             let row = |no| storage.write(&[Item::Row { no, name: "both", bytes: &[mark] }]);
-            (10..13).filter(|no| row(*no).is_ok()).count()
+            let kept = (10..13).filter(|no| row(*no).is_ok());
+            kept.map(|no| (no, mark)).collect::<Vec<_>>()
         };
         let kept = thread::scope(|scope| {
             let all = [1, 2].map(|mark| scope.spawn(move || write(mark)));
-            all.map(|one| one.join().unwrap())
+            all.map(|one| one.join().unwrap()).concat()
         });
         let mut found = Vec::new();
         let storage = FileStorage::open(own.file()).unwrap();
         storage
-            .rows(9, &mut |_, _, bytes| found.push(bytes[0]))
+            .rows(9, &mut |no, _, bytes| found.push((no, bytes[0])))
             .unwrap();
-        match kept {
-            [3, 0] => assert_eq!(found, [1, 1, 1]),
-            [0, 3] => assert_eq!(found, [2, 2, 2]),
-            _ => panic!("{kept:?} were kept, and {found:?} are there"),
-        }
+        // The other tries on meanwhile, and keeps the winner from none of its rows.
+        let all_of = |mark| [(10, mark), (11, mark), (12, mark)];
+        assert!(kept == all_of(1) || kept == all_of(2), "{kept:?}");
+        assert_eq!(found, kept);
     }
 }
