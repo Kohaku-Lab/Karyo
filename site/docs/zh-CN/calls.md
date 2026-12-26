@@ -19,6 +19,6 @@ case CallTool():
     want.start({"water": water, "look": look})
 ```
 
-把你所有的工具都交给它，模型指定哪一个，就用它写的参数执行哪一个。在 TypeScript 里是 `want.start(tools)`；在 Rust 里则是一个用 `want.name` 做 match 的函数。模型天天都会写错名称或参数。因为查找工具和调用工具都在这份工作里进行，写错只算一次失败的调用：模型会看到哪里错了，可以再试一次。如果自己查找，例如 `want.start(tools[name](**args))`，同样的错误就会让读取 want 的循环中断，等待这一轮的人也会永远等下去。
+把你所有的工具都交给它，模型指定哪一个，就用它写的参数执行哪一个。在 TypeScript 里是 `want.start(tools)`；在 Rust 里则是一个用 `want.name` 做 match 的函数。模型经常写错名称或参数。因为查找和调用工具都在启动的任务里完成，写错只算一次失败的调用：模型会看到哪里错了，可以再试一次。如果自己查找，例如 `want.start(tools[name](**args))`，同样的错误就会让读取 want 的循环中断，等待这一轮的人也会永远等下去。
 
 工具失败时你也会知道：`on_notice` 会收到 `WorkFailed`，里面有异常。Python 会连同 traceback 写进日志；TypeScript 和 Rust 在没有人接收时会输出到控制台。

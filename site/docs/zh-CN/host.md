@@ -4,7 +4,7 @@ summary: host 必须做哪些事、按什么顺序，以及哪些事绝对不能
 of: f2619064b1
 ---
 
-host 是包在 `Core` 外面的程序：把 want 送到模型、工具和硬盘，再把结果带回来。`Kernel` 就是现成的 host：Python 的用 asyncio，另外有 JavaScript 的，Rust 的可以用线程或任何异步运行时。这一页写给要自己写另一个 host 的人；只用 `Kernel` 的话不必读。下面的事情里，不需要时钟、也不需要同时做好几件事的部分，Rust 的 `karyo::creature::host` 已经做好了；收发字节的接口则是打开 `loop` 选项，见[字节格式](format.md#the-loop)的 The loop 一节。
+host 是包在 `Core` 外面的程序：把 want 送到模型、工具和硬盘，再把结果带回来。`Kernel` 就是现成的 host：Python 的用 asyncio，另外有 JavaScript 的，Rust 的可以用线程或任何异步运行时。这一页写给想自己再写一个 host 的人；只用 `Kernel` 的话不必读。下面的事情里，不需要时钟、也不需要同时做好几件事的部分，Rust 的 `karyo::creature::host` 已经做好了；收发字节的接口则是打开 `loop` 选项，见[字节格式](format.md#the-loop)的 The loop 一节。
 
 这里的名称是 Rust 和 Python 用的。
 
@@ -17,7 +17,7 @@ while 程序还在运行:
 
 从名称就看得出方向。动词开头的是要做的事：`AskModel`、`StopTurn`。名词开头的是已经发生的事：`ModelDone`、`RowsCommitted`、`TurnOver`。
 
-每个 want、输入和通知都只有一个名称，按各语言的习惯写：
+每个 want、输入和通知都只有一个名称，写法按各语言的命名习惯：
 
 | | Python（`karyo.creature.core`） | TypeScript，以及 C 的 map | Rust |
 |---|---|---|---|
@@ -45,7 +45,7 @@ while 程序还在运行:
 | `WrapUpTurn(ticket, ...)`，只在 `wrap_up` 时 | 一轮结束前该做的事 | `TurnWrappedUp(ticket)` | 不会开始新的一轮 |
 | `WaitForModel(request)`，只在 `wait` 时 | 等到模型服务恢复 | `WaitOver(request, why)` | 这一轮停在原地，直到有人说话（`retry_on_message=False` 时除外）或被停止 |
 
-下面这些只是告知进度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`，以及 `AnswerTakenBack(request)`：模型在这次请求里说过的话已经全部收回，因为你送出了 `forget`。有人在等某个事件的那一轮，而你没跑完就要结束时，也要通知他：`Kernel` 会说 `suspended`。这些在 Python 里全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的类，由 `Kernel` 交给你，回答的方法就在上面。
+下面这些只是告知进度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`，以及 `AnswerTakenBack(request)`：模型在这次请求里说过的话已经全部收回，因为你送出了 `forget`。如果有人在等某个事件引发的那一轮，而你不打算跑完它就要退出，也得告诉对方：`Kernel` 会回 `suspended`。这些在 Python 里全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的类，由 `Kernel` 交给你，回答的方法就在上面。
 
 每一项的默认行为和改法，见 [Karyo 决定了什么、怎么改](choices.md)。
 

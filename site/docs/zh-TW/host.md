@@ -45,7 +45,7 @@ while 程式還在執行:
 | `WrapUpTurn(ticket, ...)`，只在 `wrap_up` 時 | 一輪結束前該做的事 | `TurnWrappedUp(ticket)` | 不會開始新的一輪 |
 | `WaitForModel(request)`，只在 `wait` 時 | 等到模型服務恢復 | `WaitOver(request, why)` | 這一輪停在原地，直到有人說話（`retry_on_message=False` 時除外）或被停止 |
 
-下面這些只是告知進度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`，以及 `AnswerTakenBack(request)`：模型在這次請求裡說過的話已經全部收回，因為你送出了 `forget`。有人在等某個 event 的那一輪，而你沒跑完就要結束時，也要通知他：`Kernel` 會說 `suspended`。這些在 Python 裡全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的類別，由 `Kernel` 交給你，回答的方法就在上面。
+下面這些只是告知進度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`，以及 `AnswerTakenBack(request)`：模型在這次請求裡說過的話已經全部收回，因為你送出了 `forget`。有人在等某個 event 那一輪的結果，而你在它跑完前就要結束時，也要告訴他：`Kernel` 會說 `suspended`。這些在 Python 裡全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的類別，由 `Kernel` 交給你，回答的方法就在上面。
 
 每一項的預設和改法，見 [Karyo 決定了什麼、怎麼改](choices.md)。
 

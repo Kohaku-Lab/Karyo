@@ -68,7 +68,7 @@ Agent 该是什么样子，Karyo 没有意见。它管好一轮的顺序，每�
 |---|---|---|
 | 调用都结束后再次调用模型 | 是 | `AskModel.skip()` 以 `ok` 结束这一轮，`refuse()` 以 `refused` 结束；加上 `suspend=True` 则之后再继续 |
 | 回复里没有调用就结束这一轮 | 是 | `ModelDone(ask_again=True)`；或在 `at="end"` 时选一个事件 |
-| 模型出错 | 已输出的内容保留，这一轮以 `failed` 结束 | `retry=True`：`Kernel` 自己重新调用，隔 1 秒、2 秒、4 秒，一直到十分钟，或按 `Retry` 指定的时间；写到一半的回复会收回，并用 `AnswerTakenBack` 通知界面。`wait=True`：由 `WaitForModel` 请你等待，之后模型从中断的半条回复接着写。两者都只在等待可能有用时才会发生。Python：`OSError`，httpx、aiohttp 和以它们为底层的客户端断线，`status_code` 是下面列出的那几种，以及 `Temporary`。Rust：`io::Error` 和 `Failed::for_now`。TypeScript：`fetch` 断线、超时，以及 `status` 是 408、409、425、429 或 500 及以上的对象，所以写 `throw answer` 就行；其他情况用 `Temporary`。要自己决定就用 `fail(why, temporary=)` |
+| 模型出错 | 已输出的内容保留，这一轮以 `failed` 结束 | `retry=True`：`Kernel` 自己重新调用，隔 1 秒、2 秒、4 秒，一直到十分钟，或按 `Retry` 指定的时间；写到一半的回复会收回，并用 `AnswerTakenBack` 通知界面。`wait=True`：由 `WaitForModel` 请你等待，之后模型从中断的半条回复接着写。两者都只在等待可能有用时才会发生。Python：`OSError`，httpx、aiohttp 和以它们为底层的客户端断线，`status_code` 是后面 TypeScript 那几个数字，以及 `Temporary`。Rust：`io::Error` 和 `Failed::for_now`。TypeScript：`fetch` 断线、超时，以及 `status` 是 408、409、425、429 或 500 及以上的对象，所以写 `throw answer` 就行；其他情况用 `Temporary`。要自己决定就用 `fail(why, temporary=)` |
 | 结束前要做的事 | 没有 | `wrap_up=True`：`WrapUpTurn` 会等你做完 |
 
 ## 停止时会发生什么
@@ -88,7 +88,7 @@ Agent 该是什么样子，Karyo 没有意见。它管好一轮的顺序，每�
 |---|---|---|
 | 调用移到后台时 | `background_text` | 改这个选项，或用 `compose=True` 逐个调用写 |
 | 调用还没开始就被停止，包括你还在决定的时候 | `stopped_text`，`how` 是 `stopped` | 改这个选项 |
-| 调用跑到一半被停止 | 工具最后说的话：停止后返回或抛出的内容，就是它做到哪里。什么都没说时是 `halfway_text`。`how` 都是 `stopped` | 改这个选项 |
+| 调用跑到一半被停止 | 工具最后给出的内容：停止后返回或抛出的东西，说明它做到了哪一步。什么都没给时用 `halfway_text`。`how` 都是 `stopped` | 改这个选项 |
 | 程序结束时还在跑的调用 | `lost_text`，`how` 是 `lost` | 改这个选项；`rerun` 让它重跑 |
 | 后台的调用结束时 | 自成一个事件，会开始新的一轮 | `notify=False`；需要时再自己发 `Event` |
 

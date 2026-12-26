@@ -68,7 +68,7 @@ Karyo 不預設 agent 該長什麼樣子。它管好一輪的順序，每個決�
 |---|---|---|
 | call 都結束後再次呼叫模型 | 是 | `AskModel.skip()` 以 `ok` 結束這一輪，`refuse()` 以 `refused` 結束；加上 `suspend=True` 則之後再繼續 |
 | 回覆裡沒有 call 就結束這一輪 | 是 | `ModelDone(ask_again=True)`；或在 `at="end"` 時選一個 event |
-| 模型出錯 | 已輸出的內容保留，這一輪以 `failed` 結束 | `retry=True`：`Kernel` 自己重新呼叫，隔 1 秒、2 秒、4 秒，一直到十分鐘，或照 `Retry` 指定的時間；寫到一半的回覆會收回，並用 `AnswerTakenBack` 通知畫面。`wait=True`：由 `WaitForModel` 請你等待，之後模型從中斷的半則回覆接著寫。兩者都只在等待可能有用時才會發生。Python：`OSError`，httpx、aiohttp 和以它們為底層的 client 斷線，`status_code` 是下面列出的那幾種，以及 `Temporary`。Rust：`io::Error` 和 `Failed::for_now`。TypeScript：`fetch` 斷線、逾時，以及 `status` 是 408、409、425、429 或 500 以上的物件，所以寫 `throw answer` 就行；其他情況用 `Temporary`。要自己決定就用 `fail(why, temporary=)` |
+| 模型出錯 | 已輸出的內容保留，這一輪以 `failed` 結束 | `retry=True`：`Kernel` 自己重新呼叫，間隔 1 秒、2 秒、4 秒地拉長，持續十分鐘，或照 `Retry` 指定的時間；寫到一半的回覆會收回，並用 `AnswerTakenBack` 通知畫面。`wait=True`：由 `WaitForModel` 請你等待，之後模型從中斷的半則回覆接著寫。兩者都只在等待可能有用時才會發生。Python：`OSError`，httpx、aiohttp 和以它們為底層的 client 斷線，`status_code` 是後面 TypeScript 那幾個數字，以及 `Temporary`。Rust：`io::Error` 和 `Failed::for_now`。TypeScript：`fetch` 斷線、逾時，以及 `status` 是 408、409、425、429 或 500 以上的物件，所以寫 `throw answer` 就行；其他情況用 `Temporary`。要自己決定就用 `fail(why, temporary=)` |
 | 結束前要做的事 | 沒有 | `wrap_up=True`：`WrapUpTurn` 會等你做完 |
 
 ## 停止時會發生什麼
@@ -88,7 +88,7 @@ Karyo 不預設 agent 該長什麼樣子。它管好一輪的順序，每個決�
 |---|---|---|
 | call 移到背景時 | `background_text` | 改這個選項，或用 `compose=True` 逐個 call 寫 |
 | call 還沒開始就被停止，包括你還在決定的時候 | `stopped_text`，`how` 是 `stopped` | 改這個選項 |
-| call 跑到一半被停止 | tool 最後說的話：停止後回傳或丟出的內容，就是它做到哪裡。什麼都沒說時是 `halfway_text`。`how` 都是 `stopped` | 改這個選項 |
+| call 跑到一半被停止 | tool 最後說的話：停止後回傳或丟出的內容，就當作它做到哪裡的回報。什麼都沒說時是 `halfway_text`。`how` 都是 `stopped` | 改這個選項 |
 | 程式結束時還在跑的 call | `lost_text`，`how` 是 `lost` | 改這個選項；`rerun` 讓它重跑 |
 | 背景中的 call 結束時 | 自成一個 event，會開始新的一輪 | `notify=False`；需要時再自己送 `Event` |
 
