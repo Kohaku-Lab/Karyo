@@ -5,7 +5,11 @@
 //! are in the table `karyo` under `r` and their number, the states under `s`, the length of
 //! their name, the name and the key. Numbers are big-endian.
 
-use karyo::creature::storage::{Item, Storage, StorageError};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use karyo::creature::storage::{Claim, Item, Storage, StorageError};
 use karyo::creature::vocab::{Packer, Reader};
 use kohakuvault::{EncodingType, Header, HeaderFlags, KVault, KVaultOptions, HEADER_SIZE};
 
@@ -21,7 +25,17 @@ const STATE: u8 = b's';
 const WRITER: &str = "writer";
 
 /// The program may have no other handle on the file that comes with a SQLite of its own.
-pub struct VaultStorage(KVault);
+///
+/// One program at a time writes a session to it, and another one is refused and hears who that is.
+/// Whoever only reads is let in at any time, and so is whoever uses other tables of the file.
+pub struct VaultStorage {
+    vault: KVault,
+    path: PathBuf,
+    /// The last row that was read or written here.
+    last: AtomicU64,
+    /// While somebody here writes.
+    claim: Mutex<Option<Claim>>,
+}
 
 fn fault(why: impl ToString) -> StorageError {
     StorageError(why.to_string())
@@ -31,8 +45,21 @@ impl VaultStorage {
     pub fn open(path: &str) -> Result<Self, StorageError> {
         let options = KVaultOptions { page_size: PAGE_SIZE, ..KVaultOptions::default() };
         KVault::open_with(path, options.with_table(TABLE))
-            .map(VaultStorage)
+            .map(|vault| VaultStorage {
+                vault,
+                path: path.into(),
+                last: AtomicU64::new(0),
+                claim: Mutex::new(None),
+            })
             .map_err(fault)
+    }
+
+    fn claimed(&self) -> MutexGuard<'_, Option<Claim>> {
+        self.claim.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn of_this(&self, why: impl ToString) -> StorageError {
+        fault(format!("{}: {}", self.path.display(), why.to_string()))
     }
 }
 
@@ -101,14 +128,42 @@ impl Storage for VaultStorage {
             .iter()
             .map(|(key, value)| (key.as_slice(), value.as_slice()))
             .collect();
-        self.0.put_many(&entries).map(drop).map_err(fault)
+        self.vault.put_many(&entries).map_err(fault)?;
+        let numbers = batch.iter().filter_map(|item| match item {
+            Item::Row { no, .. } => Some(*no),
+            Item::State { .. } => None,
+        });
+        self.last
+            .fetch_max(numbers.max().unwrap_or(0), Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn claim(&self) -> Result<(), StorageError> {
+        let mut claim = self.claimed();
+        // One in memory, no other program can open.
+        if claim.is_some() || self.path == Path::new(":memory:") {
+            return Ok(());
+        }
+        let taken = Claim::take(&self.path).map_err(|why| self.of_this(why))?;
+        // Rows with the same numbers would take the place of those that somebody wrote meanwhile.
+        let last = row_key(self.last.load(Ordering::Relaxed));
+        let newer = self.vault.scan_items(Some(&[ROW]), Some(1), Some(&last));
+        if !newer.map_err(fault)?.is_empty() {
+            return Err(self.of_this(Claim::LATE));
+        }
+        *claim = Some(taken);
+        Ok(())
+    }
+
+    fn release(&self) {
+        *self.claimed() = None;
     }
 
     fn rows(&self, after: u64, each: &mut dyn FnMut(u64, &str, &[u8])) -> Result<(), StorageError> {
         let mut last = row_key(after);
         loop {
             let page = self
-                .0
+                .vault
                 .scan_items(Some(&[ROW]), Some(AT_ONCE), Some(&last))
                 .map_err(fault)?;
             for (key, value) in &page {
@@ -120,6 +175,7 @@ impl Storage for VaultStorage {
                     return Err(fault("a row of the session cannot be read"));
                 };
                 each(no, name, &row);
+                self.last.fetch_max(no, Ordering::Relaxed);
             }
             match page.into_iter().next_back() {
                 Some((key, _)) => last = key,
@@ -129,7 +185,7 @@ impl Storage for VaultStorage {
     }
 
     fn state(&self, name: &str, key: &str) -> Result<Option<Vec<u8>>, StorageError> {
-        let Some(value) = self.0.get(&state_key(name, key)).map_err(fault)? else {
+        let Some(value) = self.vault.get(&state_key(name, key)).map_err(fault)? else {
             return Ok(None);
         };
         let found = body(&value).ok_or_else(|| fault("a state of the session cannot be read"))?;

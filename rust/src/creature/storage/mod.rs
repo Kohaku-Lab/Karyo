@@ -1,10 +1,12 @@
 //! Where the bytes of a session are.
 
+mod claim;
 mod file;
 mod memory;
 
 use std::fmt;
 
+pub use claim::Claim;
 pub use file::FileStorage;
 pub use memory::MemoryStorage;
 

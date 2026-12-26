@@ -47,7 +47,7 @@ fn main() {
             Want::MayCall(want) => want.start_thread(ask_the_user), // only this call waits, not the program
             Want::CallTool(want) => want.start_thread(tool),
             Want::TurnOver(_) => break,
-            _ => {}
+            _ => {} // the other wants come only when an option asks for them, so nothing is missed here
         }
     }
     for one in kernel.line().messages() {

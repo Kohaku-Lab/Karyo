@@ -21,7 +21,8 @@ impl PyMemoryStorage {
     }
 }
 
-/// A session in one KohakuVault file.
+/// A session in one KohakuVault file. While a kernel is open on it a second program that writes a
+/// session there gets an `OSError`, which says who has it.
 #[pyclass(name = "VaultStorage", module = "karyo.creature", frozen)]
 pub(crate) struct PyVaultStorage(Arc<VaultStorage>);
 

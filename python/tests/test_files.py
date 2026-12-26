@@ -12,7 +12,16 @@ import zlib
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
-from karyo.creature import AskModel, FileStorage, Kernel, MayCall, Session, ToolCall, TurnOver
+from karyo.creature import (
+    AskModel,
+    FileStorage,
+    Kernel,
+    MayCall,
+    Session,
+    ToolCall,
+    TurnOver,
+    VaultStorage,
+)
 
 COURSES = Path(__file__).parents[2] / "courses"
 FILES = COURSES / "files"
@@ -142,6 +151,28 @@ sys.stdin.read()
         writer.close()
         Session(FileStorage(self.path)).writer("a").close()
         self.assertEqual([one.name for one in self.path.parent.iterdir()], [self.path.name])
+
+    def test_a_vault_takes_no_rows_of_two_programs(self):
+        def session():
+            return Session(VaultStorage(self.path))
+
+        late, one = session(), session()
+        writer = one.writer("a")
+        writer.write("note", text="first")
+        writer.commit()
+        with self.assertRaisesRegex(OSError, "this program has it open already"):
+            late.writer("a")
+        self.assertEqual(len(session().rows()), 1)  # whoever only reads disturbs nobody
+        writer.close()
+        with self.assertRaisesRegex(OSError, "open it again"):
+            late.writer("a")
+        with_both = session().writer("a")
+        with_both.write("note", text="second")
+        with_both.commit()
+        with_both.close()
+        self.assertEqual([row["text"] for row in session().rows()], ["first", "second"])
+        Session(VaultStorage(":memory:")).writer("a").close()
+        self.assertEqual(list(Path.cwd().glob("*memory*")), [])
 
     def test_a_disk_without_room(self):
         # The disk takes a part of the bytes, or none, and nothing of the batch stays.

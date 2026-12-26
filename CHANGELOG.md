@@ -17,6 +17,8 @@ may ask you to change your program, and says so here.
 - A message has `how`, by which an adapter sees that a call failed, and `sender` and `call_id`, which tell the end of a call in the background from a word of the
   user. Sessions of older versions have them too.
 - `last_answer` is what the model has said last, or nothing when something else stands at the end.
+- **Changed:** `VaultStorage` keeps a second program out too. Before, two that wrote to one file were both told that all was well, and the rows of one took the
+  place of the other's.
 - **Changed:** `kill()` frees the name in the session, as the end of the program does.
 - **Changed:** In Python more faults of a model count as such that may pass: those of httpx, aiohttp and the clients made of them, by their class or status.
 - In TypeScript a `ToolCall` is a class now. A plain object with the same fields is taken as before.

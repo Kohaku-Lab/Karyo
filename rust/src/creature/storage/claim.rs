@@ -15,6 +15,10 @@ pub struct Claim {
 }
 
 impl Claim {
+    /// What somebody is told who has not read what another program wrote.
+    pub const LATE: &'static str =
+        "another program has written to it since it was opened here; open it again";
+
     /// Fails when somebody has it, and says who.
     pub fn take(session: &Path) -> io::Result<Self> {
         let mut path = OsString::from(session);

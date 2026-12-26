@@ -1,6 +1,5 @@
 //! A session in one file that only grows.
 
-mod claim;
 mod format;
 #[cfg(test)]
 mod tests;
@@ -11,8 +10,7 @@ use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{Item, Storage, StorageError};
-use claim::Claim;
+use super::{Claim, Item, Storage, StorageError};
 use format::{Begin, BEFORE, HEAD};
 
 /// A session in one file, which the storages of the same name for Python and Node read too.
@@ -145,7 +143,7 @@ fn folder(path: &Path) -> &Path {
 }
 
 fn taken() -> io::Error {
-    io::Error::other("another program has written to it since it was opened here; open it again")
+    io::Error::other(Claim::LATE)
 }
 
 impl Inside {
