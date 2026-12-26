@@ -23,10 +23,11 @@
 這個迴圈你大概寫過：呼叫模型、執行它要的 tool、再呼叫一次。後來要處理 tool 跑到一半使用者插話、某個 tool call 不准執行、程式中途被砍掉，迴圈越長越大，最後沒人敢動。Karyo 就是把這些都處理好的那個迴圈，除此之外什麼都沒有。以 Rust 實作，可以從 Python、TypeScript 或 Rust 使用，也不限定 agent 的形式。它告訴你要做什麼，你來執行。
 
 ```bash
-pip install karyo
+pip install karyo                # Python
+cargo add karyo                  # Rust
 ```
 
-TypeScript 和 Rust 的套件（npm 的 `@kohaku-lab/karyo`、crates.io 的 `karyo`）這幾天會跟上；在那之前，兩個都可以[從這裡自己建](docs/building.md)。
+TypeScript、JavaScript 的 `@kohaku-lab/karyo` 這幾天會上 npm；檔案已經在 [Release](https://github.com/Kohaku-Lab/Karyo/releases) 裡。
 
 ```python
 from karyo.creature import AskModel, CallTool, Kernel, MayCall, TurnOver

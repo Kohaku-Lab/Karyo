@@ -23,10 +23,11 @@
 You have written this loop: ask the model, run what it calls, ask again. Then somebody speaks while a tool runs, a call has to be refused, the program is killed halfway, and the loop grows until nobody wants to touch it. Karyo is that loop with all of this in it and nothing else, written in Rust and used from Python, TypeScript or Rust. It prescribes no kind of agent. It tells you what it wants, and you do it.
 
 ```bash
-pip install karyo
+pip install karyo                # Python
+cargo add karyo                  # Rust
 ```
 
-The packages for TypeScript and Rust, `@kohaku-lab/karyo` on npm and `karyo` on crates.io, follow in the next days; until then both can be [built from here](docs/building.md).
+For TypeScript and JavaScript `@kohaku-lab/karyo` comes to npm in the next days; its file is in the [release](https://github.com/Kohaku-Lab/Karyo/releases) already.
 
 ```python
 from karyo.creature import AskModel, CallTool, Kernel, MayCall, TurnOver
