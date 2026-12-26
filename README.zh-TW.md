@@ -26,18 +26,18 @@ Karyo 是一個指揮 agent 迴圈的函式庫。迴圈是這樣轉的：問模�
 
 ## 支援的語言
 
-| 語言與安裝方式 | 執行環境 | 你另外要寫 |
-|---|---|---|
-| [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 以上：Linux、Windows、macOS、Android | — |
-| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node、Deno、瀏覽器 (WebAssembly) | — |
-| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.89 以上，零相依 | — |
-| [**C**，以及能呼叫 C 的語言](c/include/karyo.h)：Go、Java、C#、Swift …<br>函式庫從 [release](https://github.com/Kohaku-Lab/Karyo/releases) 下載 | Linux、Windows、macOS | `step` 迴圈、保存紀錄 |
+| 語言與安裝方式 | 執行環境 |
+|---|---|
+| [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 以上：Linux、Windows、macOS、Android |
+| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node、Deno、瀏覽器 (WebAssembly) |
+| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.89 以上，零相依 |
+| [**C**，以及能呼叫 C 的語言](c/include/karyo.h)：Go、Java、C#、Swift …<br>函式庫從 [release](https://github.com/Kohaku-Lab/Karyo/releases) 下載 | Linux、Windows、macOS |
 
-Python、TypeScript 和 Rust 都附了這個迴圈（`Kernel`，用 `async for`、`for await`、`for` 跑），紀錄也能直接存成檔案。用 C 的話要自己寫迴圈呼叫 `step`，Karyo 會把每一筆紀錄交給你保存。
+Python、TypeScript 和 Rust 都附了迴圈，也就是 `Kernel`。`FileStorage` 把 session 存成一個檔案，Python、Rust、Node 都讀得了彼此的檔案；瀏覽器裡用 `PageStorage`。用 C 的話要自己呼叫 `step`，Karyo 會把 session 的每一筆紀錄交給你。
 
 ## 最小的 agent
 
-你要寫呼叫模型的函式和 tool，tool 的名稱和 schema 由你放進給模型的請求。接著逐一回覆 want 就好。下面三支程式是同一個 agent，模型用假的代替；它們都是這個 repository 裡的檔案，測試時會實際執行，輸出都是：
+你要寫呼叫模型的函式和 tool，tool 的名稱和 schema 由你放進給模型的請求。接著逐一回覆 want：`want.start(tools)` 會執行模型點名的 tool，Rust 則是自己用 `match` 比對名稱。下面三支程式是同一個 agent，模型用假的代替；它們都是這個 repository 裡的檔案，測試時會實際執行，輸出都是：
 
 ```text
 user      How is the fern?
@@ -203,10 +203,11 @@ asyncio.run(main())
 ## 幫你處理掉的事
 
 - **tool 還在跑，有人傳訊息**。模型馬上就讀得到。執行中的 call 移到背景繼續跑：模型會先知道它還在跑，有結果時再收到結果。模型自己正在輸出的話，訊息要等這段回覆結束。[詳細說明](docs/messages.md)
-- **模型一次要好幾個 tool**。它們平行執行；你也可以指定哪些要一個接一個。每個 call 都剛好有一個結果，模型讀到的順序就是它發出呼叫的順序。[詳細說明](docs/calls.md)
-- **你按停止**。call 會被要求停止，而且每個仍然都有結果，模型服務才會接受下一次請求。[詳細說明](docs/stop.md)
+- **模型一次要好幾個 tool**。它們平行執行；你也可以指定哪些要一個接一個。每個 call 都剛好有一個結果，模型讀到的順序就是它發出呼叫的順序。tool 不存在或執行失敗，也是一種結果。[詳細說明](docs/calls.md)
+- **你按停止**。call 會被要求停止，而且每個仍然都有結果，模型服務才會接受下一次請求。背景中的 call 會繼續跑，除非你要求全部停止。[詳細說明](docs/stop.md)
+- **模型服務沒回應**。打開一個選項就會自動重試：先等 1 秒，再等 2 秒、4 秒。[詳細說明](docs/choices.md#how-a-turn-goes-on-and-ends)
 - **編輯、開分支、做摘要**。對話不會被原地修改：這三種操作都是另外組出一條新的對話，較早的訊息兩條共用。[詳細說明](docs/lines.md)
-- **程式被砍掉**。有 session 時，call 會先寫進硬碟，tool 才開始跑。重新打開後 agent 接著做，除非你要求，否則沒有任何 call 會執行第二次，模型也會知道哪些被中斷了。[詳細說明](docs/sessions.md)
+- **程式被砍掉**。session 存在檔案裡（瀏覽器是 `PageStorage`）的話，call 會先存下來，tool 才開始跑。重新打開後 agent 接著做，除非你要求，否則沒有任何 call 會執行第二次，模型也會知道哪些被中斷了。[詳細說明](docs/sessions.md)
 
 這些都是預設行為。[Karyo 決定了什麼、怎麼改](docs/choices.md)。
 
@@ -248,7 +249,7 @@ Karyo 沒有外掛機制：原本要靠外掛做的事，在收到 want 和回�
 
 [五支程式](examples)各有 Python、TypeScript、Rust 三種寫法：從最小的 agent 開始，接著是先問使用者、call 的順序、停止，最後一支會中途被砍掉再接著跑。
 
-[`python/examples/`](python/examples) 另外有十一支不需要 API key 就能跑的程式：tool、規則、重新打開 session、兩個 agent、串流等等。另外一支 [`with_a_real_model.py`](python/examples/with_a_real_model.py) 接真的模型，任何 OpenAI 相容 API 都行。另有三支是照知名 agent 處理訊息、call 和停止的先後順序寫的：[pi](python/examples/in_the_way_of_pi.py) 和 [Claude Code](python/examples/in_the_way_of_claude_code.py) 在檔案開頭列出的情況下，跟 pi-agent-core 1.12.0 和 Claude Code 2.1.358 比對過；[agy](python/examples/in_the_way_of_agy.py) 只依照文件寫成，沒有比對過。
+[`python/examples/`](python/examples) 另外有十一支不需要 API key 就能跑的程式：tool、規則、重新打開 session、兩個 agent、串流等等。另外一支 [`with_a_real_model.py`](python/examples/with_a_real_model.py) 接真的模型，任何 OpenAI 相容 API 都行。十一支裡有三支是照知名 agent 處理訊息、call 和停止的先後順序寫的：[pi](python/examples/in_the_way_of_pi.py) 和 [Claude Code](python/examples/in_the_way_of_claude_code.py) 在檔案開頭列出的情況下，跟 pi-agent-core 1.12.0 和 Claude Code 2.1.358 比對過；[agy](python/examples/in_the_way_of_agy.py) 只依照文件寫成，沒有比對過。
 
 另外有[瀏覽器頁面的範例](wasm/examples/page.html)，以及自己寫 `step` 迴圈的最小 agent：[TypeScript](wasm/examples/steps.ts)、[Rust](rust/examples/steps.rs)、[C](c/examples/smallest.c)。
 
