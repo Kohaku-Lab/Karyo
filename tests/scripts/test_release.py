@@ -149,6 +149,8 @@ class Release(unittest.TestCase):
         self.assertEqual(tries["windows-11-arm"], ["3.11", "3.14"])
         self.assertEqual(sum(map(len, planned()[1].values())), 15)
         self.assertEqual(sum(map(len, planned("--every")[1].values())), 29)
+        mac, every = "macos-latest", ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        self.assertEqual(planned("--private", "--mac"), ([mac], {mac: every}, False))
 
     def test_files_that_do_not_fit_are_named(self):
         def pack(wheel: str, body: str, version: str = "1.2.3") -> tuple[int, str]:

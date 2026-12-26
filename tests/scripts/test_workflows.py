@@ -37,6 +37,14 @@ class AMacOfOurOwn(unittest.TestCase):
                 self.assertEqual(said.count("save-if: ${{ !inputs.mac }}"), caches)
         self.assertEqual(found, {"core", "library", "wheels", "try"})
 
+    def test_alone_it_brings_along_only_what_its_jobs_need(self):
+        """GitHub counts the minutes of every other machine."""
+        for file, name, said in jobs():
+            if file != "ci.yml" or "needs: plan" in said or name == "plan":
+                continue
+            with self.subTest(job=name):
+                self.assertIn("    if: ${{ !inputs.mac || inputs.every_target }}\n", said)
+
     def test_a_push_and_a_pull_request_name_none(self):
         for file, text in TEXTS.items():
             with self.subTest(file=file):
