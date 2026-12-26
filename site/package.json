@@ -12,6 +12,6 @@
     "test": "node --test tests/site.test.mjs"
   },
   "devDependencies": {
-    "kohaku-docs": "file:vendor/kohaku-docs-0.4.0.tgz"
+    "kohaku-docs": "^0.4.1"
   }
 }

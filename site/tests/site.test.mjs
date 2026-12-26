@@ -8,6 +8,7 @@ import { before, test } from 'node:test'
 import there from '../src/data/there.json' with { type: 'json' }
 import DOORS from '../src/snippets/karyo/languages.mjs'
 import { CODES, missing } from '../src/words/index.mjs'
+import { strangers } from '../src/words/rows.mjs'
 
 const site = path.resolve(import.meta.dirname, '..')
 const dist = path.join(site, 'dist')
@@ -23,6 +24,12 @@ test('every word has its three languages, and each language has the same pages',
   const [first, ...rest] = CODES.map((code) => Object.keys(pages).filter((name) => name === `/${code}` || name.startsWith(`/${code}/`)).map((name) => name.slice(code.length + 1)).sort())
   for (const other of rest) assert.deepEqual(other, first)
   assert.ok(first.length > 20)
+})
+
+test('every row of words has English, zh-TW and zh-CN, in this order', async () => {
+  const odd = []
+  for (const name of fs.readdirSync(path.join(site, 'src/words')).filter((name) => name.endsWith('.mjs'))) odd.push(...strangers(await import(`../src/words/${name}`), name))
+  assert.deepEqual(odd, [])
 })
 
 test('no link inside the site leads nowhere, and no id is there twice', () => {
