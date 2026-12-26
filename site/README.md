@@ -1,7 +1,7 @@
 # karyo.kohaku-lab.org
 
 The website for developers: Karyo on `/`, KohakuTerrarium as a framework on `/terrarium`, and the docs of Karyo on `/docs`.
-All of it is one build of [Kohaku-Docs](https://github.com/Kohaku-Lab/Kohaku-Docs) 0.4, which lies packed in `vendor/`.
+All of it is one build of [Kohaku-Docs](https://github.com/Kohaku-Lab/Kohaku-Docs) 0.4, from npm.
 Cloudflare builds it with Node 22 from every push of `main`: `npm run build`, into `dist/`.
 
 `src/data/there.json` says what exists already: the public repository, the package on PyPI, KohakuTerrarium 3.0. Links and
