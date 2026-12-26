@@ -27,7 +27,8 @@ const WRITER: &str = "writer";
 /// The program may have no other handle on the file that comes with a SQLite of its own.
 ///
 /// One program at a time writes a session to it, and another one is refused and hears who that is.
-/// Whoever only reads is let in at any time, and so is whoever uses other tables of the file.
+/// Whoever only reads is let in at any time, and so is whoever uses other tables of the file. The
+/// lock is the file `<path>.lock`; see [`without_lock`](Self::without_lock).
 pub struct VaultStorage {
     vault: KVault,
     path: PathBuf,
@@ -35,6 +36,7 @@ pub struct VaultStorage {
     last: AtomicU64,
     /// While somebody here writes.
     claim: Mutex<Option<Claim>>,
+    locks: bool,
 }
 
 fn fault(why: impl ToString) -> StorageError {
@@ -50,8 +52,14 @@ impl VaultStorage {
                 path: path.into(),
                 last: AtomicU64::new(0),
                 claim: Mutex::new(None),
+                locks: true,
             })
             .map_err(fault)
+    }
+
+    /// For a program that sees to it itself that nobody else writes, with a lock of its own perhaps.
+    pub fn without_lock(self) -> Self {
+        VaultStorage { locks: false, ..self }
     }
 
     fn claimed(&self) -> MutexGuard<'_, Option<Claim>> {
@@ -141,7 +149,7 @@ impl Storage for VaultStorage {
     fn claim(&self) -> Result<(), StorageError> {
         let mut claim = self.claimed();
         // One in memory, no other program can open.
-        if claim.is_some() || self.path == Path::new(":memory:") {
+        if !self.locks || claim.is_some() || self.path == Path::new(":memory:") {
             return Ok(());
         }
         let taken = Claim::take(&self.path).map_err(|why| self.of_this(why))?;

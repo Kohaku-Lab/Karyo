@@ -3,7 +3,29 @@
 What changed for somebody who uses Karyo, the newest first. While the first number is 0, a change of the second one
 may ask you to change your program, and says so here.
 
-## Not released
+## 0.2.0
+
+The loop that Python had is there for TypeScript and Rust too. A session of 0.1 opens as it is, and 0.1 reads one that 0.2 has written.
+
+**From 0.1, in Python**
+
+1. Whoever waits for what `put` gives back, or matches it, meets `"suspended"` now, when the kernel is closed or killed while the event waits.
+2. Two programs that write to one `VaultStorage`: the second gets an `OSError`. When yours has a lock of its own on the file, say `VaultStorage(path, lock=False)`.
+3. `kill()` frees the name in the session at once, and after a `Misuse` from `kernel.step(...)` what stood before the wrong input holds: do not give it again.
+
+**From 0.1, in TypeScript**
+
+1. A program that uses `Core` works as before; new ones begin with `Kernel`.
+2. `ToolCall` is a class: `new ToolCall(id, name, args)`. A plain object with the same fields goes in as before, also where its type is written.
+3. The wants of a `Core` are the same.
+
+**From 0.1, in Rust**
+
+1. Rust 1.89 is the oldest that builds it (1.87 before).
+2. `NameTaken` is `NoWriter::NameTaken`, beside `NoWriter::Storage` for a storage that lets nobody write.
+3. New fields: `forget` in `Input::ModelFailed`, `no_wake` in `Row::CallEnded`, how a call ended as the fourth of `ResumePoint::ended_calls` and of `Message::answer`; and `Input::StopAll`.
+
+**What is new**
 
 - TypeScript and Rust have a `Kernel` with its loop, as Python has: `for await (const want of kernel)`, and `for want in &kernel` or `kernel.next().await`.
   The three are tried against each other. For C and every other language the option `loop` does that part of the work.
@@ -18,7 +40,7 @@ may ask you to change your program, and says so here.
   user. Sessions of older versions have them too.
 - `last_answer` is what the model has said last, or nothing when something else stands at the end.
 - **Changed:** `VaultStorage` keeps a second program out too. Before, two that wrote to one file were both told that all was well, and the rows of one took the
-  place of the other's.
+  place of the other's. `lock=False` leaves that to your program.
 - **Changed:** `kill()` frees the name in the session, as the end of the program does.
 - **Changed:** In Python more faults of a model count as such that may pass: those of httpx, aiohttp and the clients made of them, by their class or status.
 - In TypeScript a `ToolCall` is a class now. A plain object with the same fields is taken as before.

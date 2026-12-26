@@ -22,19 +22,24 @@ impl PyMemoryStorage {
 }
 
 /// A session in one KohakuVault file. While a kernel is open on it a second program that writes a
-/// session there gets an `OSError`, which says who has it.
+/// session there gets an `OSError`, which says who has it. `lock=False` is for a program that sees to that
+/// itself; Karyo's lock is the file `<path>.lock`.
 #[pyclass(name = "VaultStorage", module = "karyo.creature", frozen)]
 pub(crate) struct PyVaultStorage(Arc<VaultStorage>);
 
 #[pymethods]
 impl PyVaultStorage {
     #[new]
-    fn new(py: Python<'_>, path: std::path::PathBuf) -> PyResult<Self> {
+    #[pyo3(signature = (path, *, lock = true))]
+    fn new(py: Python<'_>, path: std::path::PathBuf, lock: bool) -> PyResult<Self> {
         let path = path.to_string_lossy().into_owned();
-        Ok(PyVaultStorage(Arc::new(
-            py.allow_threads(|| VaultStorage::open(&path))
-                .map_err(os_error)?,
-        )))
+        let storage = py
+            .allow_threads(|| VaultStorage::open(&path))
+            .map_err(os_error)?;
+        Ok(PyVaultStorage(Arc::new(match lock {
+            true => storage,
+            false => storage.without_lock(),
+        })))
     }
 }
 

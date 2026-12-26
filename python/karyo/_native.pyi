@@ -629,9 +629,10 @@ class FileStorage:
     def state(self, name: str, key: str) -> bytes | None: ...
 
 class VaultStorage:
-    """One KohakuVault file."""
+    """One KohakuVault file. One program at a time writes a session to it, which `lock=False` leaves
+    to yours."""
 
-    def __init__(self, path: str | PathLike[str]) -> None: ...
+    def __init__(self, path: str | PathLike[str], *, lock: bool = True) -> None: ...
 
 class Session:
     def __init__(

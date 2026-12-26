@@ -276,6 +276,7 @@ second program learns of it when it writes.
 file: take it when other data of your program lies in the same file, when others read the session while it grows, or when plugins set large states often, each of which stays in a
 `FileStorage` for good. Its commit takes 0.02 ms and survives the end of the program, but not always that of the power.
 It keeps a second program that writes a session out in the same way; whoever reads, or uses other tables of the file, is let in.
+A program that has a lock of its own on the file says `VaultStorage(path, lock=False)`.
 
 A page has `PageStorage`: the rows lie in the IndexedDB `karyo` of its site, one entry for each. There the browser says when something is kept, and its locks (`navigator.locks`, in pages with https)
 keep a second page out.
