@@ -1,5 +1,5 @@
 {
   "github": true,
-  "pypi": false,
+  "pypi": true,
   "kt": false
 }
