@@ -1,6 +1,6 @@
 # Rules and plugins
 
-Karyo knows no plugins. Whatever wants a say is plain code between a want and its answer. In Python:
+Karyo knows no plugins. Whatever wants a say is plain code between a want and its answer:
 
 ```python
 case AskModel() if money <= 0:
