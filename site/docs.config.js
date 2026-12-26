@@ -43,7 +43,7 @@ function settings(code) {
       wordmark: [{ text: 'Karyo', tone: 'plain' }],
       logo: './src/pictures/mark-small.svg',
       favicon: './src/pictures/mark-small.svg',
-      image: './src/pictures/card.png',
+      image: `./src/pictures/card-${code}.png`,
       homeUrl: '/{locale}',
       nav,
     },

@@ -27,6 +27,7 @@ After a change of the library, its README or its pictures, with a Python that ha
 python tools/karyo/library.py FOLDER   # reference, examples, docs/en, costs; says which words the README lacks
 python tools/karyo/run.py              # runs Karyo's code in every language, with the released packages; --check compares it with the file
 python tools/pictures.py FOLDER        # the pictures
+python tools/cards.py                 # after a change of the headline: the picture of a link; needs playwright
 python tools/gems.py FOLDER            # after a new piece of Kohaku Gems came into use
 ```
 

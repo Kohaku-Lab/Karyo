@@ -1,6 +1,6 @@
 /** What one decides oneself, and the three agents that were rebuilt so. */
 export default {
-  'home.lead': ['A solid base for any kind of them. How yours works is up to you.', '哪一種 agent 都能拿它當底層，怎麼運作由你決定。', '哪种 Agent 都能拿它当底层，怎么运作由你决定。'],
+  'home.lead': ['A base for any kind of agent. How yours works is up to you.', '哪一種 agent 都能拿它當底層，怎麼運作由你決定。', '哪种 Agent 都能拿它当底层，怎么运作由你决定。'],
   'yours.h': ['Yours to decide', '由你決定', '由你决定'],
   'yours.p': ['When a message is heard, which calls run together, what a stop does and what the model is told are written by you.', '訊息何時讀取、哪些 tool call 一起跑、停止時怎麼處理、模型看到什麼，都由你寫；沒寫的部分，就照本頁描述的預設行為。', '消息何时读取、哪些工具调用一起跑、停止时怎么处理、模型看到什么，都由你写。'],
   'yours.you': ['You write', '寫法', '写法'],
