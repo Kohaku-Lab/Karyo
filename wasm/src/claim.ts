@@ -14,11 +14,22 @@ const ALONE_ON_WINDOWS = 0x1000_0000;
 const LOCKED_ON_BSD = 0x20;
 const FLAGS = constants.O_RDWR | constants.O_CREAT;
 
+/** What is held: a file of `node:fs`, or one of Deno, which has a call for the lock. */
+type Held = Pick<FileHandle, "truncate" | "close"> & { write(text: string, at: number): Promise<unknown> };
+type DenoFile = {
+  tryLock(exclusive: boolean): Promise<boolean>;
+  stat(): Promise<{ ino: number | null; dev: number }>;
+  truncate(length: number): Promise<void>;
+  write(bytes: Uint8Array): Promise<number>;
+  close(): void;
+};
+const { Deno: deno } = globalThis as { Deno?: { open(path: string, how: { read: true; write: true; create: true }): Promise<DenoFile> } };
+
 export class Claim {
   readonly #path: string;
-  readonly #held: FileHandle;
+  readonly #held: Held;
 
-  private constructor(path: string, held: FileHandle) {
+  private constructor(path: string, held: Held) {
     this.#path = path;
     this.#held = held;
   }
@@ -26,13 +37,13 @@ export class Claim {
   /** Rejects when somebody has it, and says who. Undefined where it cannot be had: then only what is written tells two programs apart. */
   static async take(session: string): Promise<Claim | undefined> {
     const path = `${session}.lock`;
-    let held: FileHandle | "taken" = "taken";
+    let held: Held | "taken" = "taken";
     // A kernel that was killed here just now lets go in a moment, and so does whoever only looks
     // at a new file, such as a scanner for viruses.
     for (let tries = 1; tries <= 10 && held === "taken"; tries++) {
       if (tries > 1) await new Promise((resolve) => setTimeout(resolve, 20));
       try {
-        held = await (IS_WINDOWS ? onWindows(path) : elsewhere(path));
+        held = await (deno !== undefined ? inDeno(path) : IS_WINDOWS ? onWindows(path) : elsewhere(path));
       } catch {
         return undefined;
       }
@@ -40,7 +51,7 @@ export class Claim {
     if (held === "taken") throw new Error(await who(path));
     // For people: nothing depends on it. Windows lets nobody read the file itself.
     const me = `${process.pid} ${basename(process.argv[1] ?? process.execPath)}\n`;
-    await (IS_WINDOWS ? writeFile(`${path}:who`, me) : held.truncate(0).then(() => (held as FileHandle).write(me, 0))).catch(() => {});
+    await (IS_WINDOWS ? writeFile(`${path}:who`, me) : held.truncate(0).then(() => (held as Held).write(me, 0))).catch(() => {});
     return new Claim(path, held);
   }
 
@@ -49,6 +60,28 @@ export class Claim {
     if (IS_WINDOWS) await this.#held.close();
     await unlink(this.#path).catch(() => {});
     if (!IS_WINDOWS) await this.#held.close();
+  }
+}
+
+async function inDeno(path: string): Promise<Held | "taken"> {
+  for (;;) {
+    let file: DenoFile;
+    try {
+      file = await deno!.open(path, { read: true, write: true, create: true });
+    } catch (why) {
+      // Windows: Node, Rust and Python have it open alone.
+      if (IS_WINDOWS && (await stat(path).catch(() => undefined)) !== undefined) return "taken";
+      throw why;
+    }
+    if (!(await file.tryLock(true))) {
+      file.close();
+      return "taken";
+    }
+    const [mine, there] = await Promise.all([file.stat(), stat(path).catch(() => undefined)]);
+    if (IS_WINDOWS || (mine.ino === there?.ino && mine.dev === there?.dev)) {
+      return { truncate: (length = 0) => file.truncate(length), write: (text) => file.write(new TextEncoder().encode(text)), close: async () => file.close() };
+    }
+    file.close();
   }
 }
 

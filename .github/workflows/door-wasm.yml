@@ -43,6 +43,7 @@ jobs:
       - run: npm run check
       - run: deno run --allow-read --no-lock --node-modules-dir=none examples/smallest.ts
       - run: deno run --allow-read --no-lock --node-modules-dir=none examples/steps.ts
+      - run: deno test -A --no-lock --no-check --node-modules-dir=none tests/files.test.ts tests/kernel.test.ts
       - run: node scripts/in_a_browser.ts google-chrome
       - run: node scripts/in_a_browser.ts firefox
       - run: node scripts/measure.ts

@@ -37,7 +37,7 @@ The loop that Python had is there for TypeScript and Rust too. A session of 0.1 
 - TypeScript and Rust have a `Kernel` with its loop, as Python has: `for await (const want of kernel)`, and `for want in &kernel` or `kernel.next().await`.
   The three are tried against each other. For C and every other language the option `loop` does that part of the work.
 - `FileStorage` keeps a session in one file, for Rust, Python and Node, which read each other's. A commit is on the disk itself, also when
-  the power fails. While one program writes to it a second one is refused, until the first has ended or was killed. `PageStorage` keeps one in the IndexedDB of a browser.
+  the power fails. While one program writes to it a second one is refused, until the first has ended or was killed, in Deno too. `PageStorage` keeps one in the IndexedDB of a browser.
 - In TypeScript and C several agents can share a session, as in Python and Rust.
 - `want.start(tools)` runs the tool that the model named, with the arguments that it wrote, from all that you give. A wrong name or argument is told to the model, and no longer ends your loop.
 - What goes wrong is told to the program too, with the exception itself: `RequestFailed`, `WorkFailed` for a tool or other work, `TurnOver.fault`. Python writes the traceback to the log.

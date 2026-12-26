@@ -888,8 +888,8 @@ export class Kernel {
         if (one.timer !== undefined) this.#again.model = this.#wake(one.timer, one.after!);
         return this.#onNotice({ type: "request_failed", why: one.why, again: one.after, fault: this._fault });
       case "wake":
-        // Only a tool that does not stop: no reason to keep the program.
-        (this.#wake(one.timer, one.after) as { unref?(): void }).unref?.();
+        // It keeps the program alive: what was said meanwhile waits for the tool that does not stop.
+        this.#wake(one.timer, one.after);
         return;
       case "quiet":
         this.#isQuiet = one.is_quiet;

@@ -179,10 +179,13 @@ test("a second program is refused until the first was killed", async () => {
   const program = `
     import { Kernel } from ${JSON.stringify(new URL("../dist/index.js", import.meta.url))};
     import { FileStorage } from ${JSON.stringify(new URL("../dist/node.js", import.meta.url))};
-    await Kernel.open({ storage: new FileStorage(process.argv[1]) });
+    await Kernel.open({ storage: new FileStorage(process.argv[2]) });
     console.log("it has it");
     setInterval(() => {}, 1000);`;
-  const running = spawn(process.execPath, ["--input-type=module", "-e", program, path], { stdio: ["ignore", "pipe", "inherit"] });
+  // Deno takes a program in a file only.
+  const file = `${path}.mjs`;
+  writeFileSync(file, program);
+  const running = spawn(process.execPath, [file, path], { stdio: ["ignore", "pipe", "inherit"] });
   await once(running.stdout!, "data");
   const open = (name?: string) => Kernel.open({ storage: new FileStorage(path), name });
   await assert.rejects(open(), new RegExp(`process ${running.pid} .* has it open`));
