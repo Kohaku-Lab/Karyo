@@ -270,12 +270,18 @@ impl PyCore {
                 let instead = one.instead.as_ref().map(|said| said.extract(py)).transpose()?;
                 Input::ModelDone { request: one.request, instead, ask_again: one.ask_again }
             },
-            ModelFailed => Input::ModelFailed { request: one.request, temporary: one.temporary },
+            ModelFailed => {
+                let instead = one.instead.as_ref().map(|said| said.extract(py)).transpose()?;
+                Input::ModelFailed { request: one.request, temporary: one.temporary, instead }
+            },
             ModelNotAsked => Input::ModelNotAsked { request: one.request, how: small("end of a turn", &one.how)? },
             MessagesComposed => Input::MessagesComposed {
                 ticket: one.ticket,
                 messages: contents(&one.messages)?,
                 background_texts: contents(&one.background_texts)?,
+                drop_events: one.drop_events,
+                also: self.tags.all(py, &one.also)?,
+                ask_anyway: one.ask_anyway,
             },
             EventsChosen => Input::EventsChosen { ticket: one.ticket, events: one.events.clone() },
             TurnWrappedUp => Input::TurnWrappedUp(one.ticket),
@@ -291,7 +297,7 @@ impl PyCore {
             UnblockBehind => Input::UnblockBehind(one.call),
             SwitchLine => {
                 let Origin { from, pieces } = one.line.borrow(py).origin();
-                Input::SwitchLine { from, pieces, any_origin: one.any_origin }
+                Input::SwitchLine { from, pieces, any_origin: one.any_origin, keep_turn: one.keep_turn }
             },
             AskAgain => { let _ = &one; Input::AskAgain },
             WakeFor => Input::WakeFor(self.tags.all(py, &one.tags)?),

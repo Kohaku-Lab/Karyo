@@ -16,6 +16,8 @@ from karyo.creature.core import (
     Core,
     Event,
     EventsChosen,
+    EventSettled,
+    LineSwitched,
     MayCall,
     MessagesComposed,
     Misuse,
@@ -26,6 +28,7 @@ from karyo.creature.core import (
     ModelSaid,
     Run,
     StopTurn,
+    SwitchLine,
     ToolCall,
     ToolResult,
     TurnBegan,
@@ -109,6 +112,72 @@ class Host(unittest.TestCase):
         ):
             with self.subTest(wrong=wrong), self.assertRaises(Misuse):
                 self.machine.step(wrong)
+
+    def test_an_event_that_says_nothing_asks_nobody(self):
+        machine = Core(compose=True)
+        ticket = machine.step(Event("  "))[0].ticket
+        wants = machine.step(MessagesComposed(ticket, [], drop_events=True))
+        self.assertEqual(kinds(wants)[:2], [TurnBegan, TurnOver])
+        self.assertEqual(len(machine.line), 0)
+
+    def test_an_event_that_says_nothing_has_the_model_asked_when_the_host_wants_it(self):
+        for ask, wants in ((False, [TurnBegan, WrapUpTurn]), (True, [TurnBegan, AskModel])):
+            machine = Core(compose=True, wrap_up=True)
+            write = machine.step(Event(""))[0]
+            answer = MessagesComposed(write.ticket, [], drop_events=True, ask_anyway=ask)
+            self.assertEqual(kinds(machine.step(answer)), wants)
+
+    def test_what_came_while_the_messages_were_written_stands_in_them(self):
+        machine = Core(compose=True, choose=True)
+        asked = machine.step(Event("One.", tag="first"))[0]
+        write = machine.step(EventsChosen(asked.ticket, [asked.events[0].event]))[0]
+        machine.step(Event("Two.", tag="late"))
+        wants = machine.step(MessagesComposed(write.ticket, ["One. Two."], also=["late"]))
+        self.assertEqual(kinds(wants), [TurnBegan, AskModel])
+        self.assertEqual(machine.waiting_events, [])
+        settled = [
+            one.tag for one in machine.step(StopTurn(), ModelDone(1)) if type(one) is EventSettled
+        ]
+        self.assertEqual(settled, ["first", "late"])
+
+    def test_the_ends_of_calls_in_the_text_make_one_message(self):
+        machine = Core(compose=True)
+        ticket = machine.step(Event("Look."))[0].ticket
+        machine.step(MessagesComposed(ticket, ["Look."]))
+        in_text = ToolCall("", "look", {})
+        wants = machine.step(
+            ModelSaid(1, "[look][look]"),
+            ModelCalled(1, in_text, RUNS),
+            ModelCalled(1, in_text, RUNS),
+            ModelDone(1),
+        )
+        first, second = (want.call for want in wants)
+        machine.step(ToolResult(first, "green"))
+        (told,) = machine.step(ToolResult(second, "red"))
+        self.assertEqual(
+            [(one.call, one.content) for one in told.events], [(first, "green"), (second, "red")]
+        )
+        wants = machine.step(MessagesComposed(told.ticket, ["green, then red"]))
+        self.assertEqual(kinds(wants), [AskModel])
+        self.assertEqual(
+            [(one.role, one.content, len(one.calls)) for one in machine.line],
+            [
+                ("user", "Look.", 0),
+                ("assistant", "[look][look]", 0),
+                ("user", "green, then red", 0),
+            ],
+        )
+
+    def test_a_changed_message_is_still_the_same(self):
+        asked = self.machine.line
+        shorter = asked[0].changed(content="L.")
+        self.assertTrue(shorter.is_same(asked[0]))
+        wants = self.machine.step(SwitchLine(asked.grow(shorter)))
+        self.assertEqual(kinds(wants), [LineSwitched], "the request goes on")
+        self.assertEqual(self.machine.line[0].content, "L.")
+        self.machine.step(ModelCalled(1, LOOK, RUNS), ModelDone(1))
+        with self.assertRaises(ValueError):
+            self.machine.line[1].changed(calls=[ToolCall("b", "look", {})])
 
     def test_what_stood_before_a_misuse_holds(self):
         machine = Core()

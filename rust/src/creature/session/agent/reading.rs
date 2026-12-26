@@ -198,7 +198,13 @@ impl<C: Content> Reading<C> {
             .messages()
             .iter()
             .rfind(|one| !one.calls.is_empty());
-        let mut waits: HashSet<RowNo> = self.half.iter().copied().collect();
+        // The end of a call without an id comes as an event.
+        let has_id = |row: &&RowNo| {
+            self.calls
+                .get(row)
+                .is_some_and(|one| !one.said.id.is_empty())
+        };
+        let mut waits: HashSet<RowNo> = self.half.iter().filter(has_id).copied().collect();
         if let Some(last) = last {
             let open = point.line.open_calls();
             let pairs = last.calls.iter().zip(&last.call_rows);

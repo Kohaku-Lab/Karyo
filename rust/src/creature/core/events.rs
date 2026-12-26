@@ -54,6 +54,7 @@ impl<C: Content> Core<C> {
     }
 
     pub(super) fn ask_again(&mut self) {
+        self.close_forgotten_calls();
         let event = self.course.ask_again();
         self.source(event, String::new(), None, 0, None);
     }
@@ -131,7 +132,7 @@ impl<C: Content> Core<C> {
             self.course.not_told(&cut);
         }
         if heard.is_empty() && self.composing.now_in_background.is_empty() {
-            self.course.composed(ticket);
+            self.course.composed(ticket, true);
         } else if self.options.compose {
             let (cut, now_in_background) =
                 (self.cut_words(&cut), self.composing.now_in_background.clone());
@@ -146,11 +147,35 @@ impl<C: Content> Core<C> {
             let messages = heard.iter().map(words).collect();
             let answers =
                 vec![self.texts.background_text.clone(); self.composing.now_in_background.len()];
-            self.composed(ticket, messages, answers);
+            self.composed(ticket, messages, answers, false);
         }
     }
 
-    pub(super) fn composed(&mut self, ticket: TicketNo, messages: Vec<C>, answers: Vec<C>) {
+    /// The host has written these events into the messages as well.
+    pub(super) fn takes_also(&mut self, ticket: TicketNo, tags: &[Tag]) {
+        if ticket != self.course.ticket() || self.composing_is_over() {
+            return;
+        }
+        for event in self.course.takes_also(&self.known(tags)) {
+            let Some(source) = self.events.get(&event) else {
+                continue;
+            };
+            if let Some(call) = source.call {
+                self.course.has_heard(call);
+            }
+            if source.content.is_some() && !source.written {
+                self.composing.events.push(event);
+            }
+        }
+    }
+
+    pub(super) fn composed(
+        &mut self,
+        ticket: TicketNo,
+        messages: Vec<C>,
+        answers: Vec<C>,
+        ask_anyway: bool,
+    ) {
         if ticket != self.course.ticket() || self.composing_is_over() {
             return;
         }
@@ -158,13 +183,19 @@ impl<C: Content> Core<C> {
         for (call, content) in composing.now_in_background.into_iter().zip(answers) {
             if let Some(one) = self.running.get_mut(&call) {
                 one.unanswered = false;
-                self.answers.push((call, one.id.clone(), content, 0));
+                if !one.id.is_empty() {
+                    self.answers.push((call, one.id.clone(), content, 0));
+                }
             }
         }
         self.add_answers();
         let row = |event: &u64| self.events.get(event).map(|source| source.row);
         let rows = composing.events.iter().filter_map(row);
         let mut takes: Vec<RowNo> = rows.filter(|row| *row > 0).collect();
+        let is_dropped = messages.is_empty() && !composing.events.is_empty();
+        if is_dropped && !takes.is_empty() {
+            self.keep(Row::EventsDropped(&takes));
+        }
         // As many messages as events: each holds one. Else the first holds them all.
         let each = messages.len() == takes.len();
         for content in messages {
@@ -181,7 +212,8 @@ impl<C: Content> Core<C> {
         if composing.names_cut {
             self.write_cut();
         }
-        self.course.composed(ticket);
+        self.course
+            .composed(ticket, !is_dropped || ask_anyway || self.line.owes_answer());
     }
 
     /// Whether nobody makes words any more, for the turn has ended meanwhile.

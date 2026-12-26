@@ -52,7 +52,8 @@ pub(crate) fn show(one: &Bound<'_, PyAny>, name: &str, fields: &[&str]) -> PyRes
 pub(crate) use classes;
 
 classes! {
-    /// A call as the model wrote it. `extra`: what its service wants back with it.
+    /// A call as the model wrote it. `extra`: what its service wants back with it. `id`: empty
+    /// for one that stands in the text of the answer; its end comes with `ComposeMessages`.
     ToolCall {
         id: String, name: String, args: PyObject, extra: Option<PyObject>,
     } (id, name, args, extra = None);

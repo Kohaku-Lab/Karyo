@@ -51,6 +51,7 @@ impl<C: Content> Core<C> {
             Input::ModelCalled { request, tool_call: said, decision } => {
                 self.known_request(*request)?;
                 let twice = self.course.is_current(*request)
+                    && !said.id.is_empty()
                     && (self.asking.has_call(&said.id)
                         || self.wrote.iter().any(|(.., other)| other.id == said.id));
                 refuse(twice, &|| format!("the answer has a call {:?} already", said.id))?;
@@ -84,12 +85,20 @@ impl<C: Content> Core<C> {
             Input::StopCall(call) | Input::MoveToBackground(call) | Input::UnblockBehind(call) => {
                 self.known_call(*call)
             }
-            Input::MessagesComposed { ticket, messages, background_texts: answers } => {
+            Input::MessagesComposed {
+                ticket,
+                messages,
+                background_texts: answers,
+                drop_events,
+                also,
+                ..
+            } => {
                 self.known_ticket(*ticket)?;
                 if *ticket != self.course.ticket() || self.composing_is_over() {
                     return Ok(());
                 }
-                let missing = messages.is_empty() && !self.composing.events.is_empty();
+                let has_events = !(self.composing.events.is_empty() && also.is_empty());
+                let missing = messages.is_empty() && has_events && !drop_events;
                 refuse(missing, &|| "events were taken, but no message holds them".into())?;
                 let wanted = self.composing.now_in_background.len();
                 refuse(answers.len() != wanted, &|| {
@@ -97,15 +106,18 @@ impl<C: Content> Core<C> {
                 })
             }
             Input::TurnWrappedUp(ticket) => self.known_ticket(*ticket),
-            Input::SwitchLine { from: of, pieces, any_origin } => {
+            Input::SwitchLine { from: of, pieces, any_origin, keep_turn } => {
                 let base = match self.line.is(of) {
                     true => &self.line,
                     false if *any_origin => of,
                     false => return Ok(()),
                 };
-                base.grow_unrecorded(pieces)
-                    .map(|_| ())
-                    .map_err(|why| why.to_string())
+                let new = base
+                    .grow_unrecorded(pieces)
+                    .map_err(|why| why.to_string())?;
+                let other =
+                    *keep_turn && !self.is_at_rest() && new.open_calls() != self.line.open_calls();
+                refuse(other, &|| "the turn waits for other calls than this line".into())
             }
             _ => Ok(()),
         }

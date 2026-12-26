@@ -51,7 +51,14 @@ impl Agent {
                 Want::ComposeMessages { ticket, events, cut_requests: cut, .. } => {
                     named.extend(cut.into_iter().map(|one| one.0));
                     let messages = events.into_iter().map(|one| one.content).collect();
-                    MessagesComposed { ticket, messages, background_texts: vec![] }
+                    MessagesComposed {
+                        ticket,
+                        messages,
+                        background_texts: vec![],
+                        drop_events: false,
+                        also: vec![],
+                        ask_anyway: false,
+                    }
                 }
                 Want::WrapUpTurn { ticket, .. } if self.ends => TurnWrappedUp(ticket),
                 Want::CommitRows(row) => RowsCommitted(row),

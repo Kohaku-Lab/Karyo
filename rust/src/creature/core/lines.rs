@@ -5,13 +5,19 @@ use std::sync::Arc;
 
 use super::step::{Running, Source};
 use super::Core;
-use crate::creature::conversation::{Line, Message, Piece, Role};
+use crate::creature::conversation::{Line, Message, Piece};
 use crate::creature::protocol::{Notice, OpenCall};
 use crate::creature::vocab::{CallEnd, CallNo, Content, RowNo, ToolCall, TurnEnd, When};
 
 impl<C: Content> Core<C> {
     /// `pieces` fit, or `check` had refused them.
-    pub(super) fn switch_line(&mut self, of: Line<C>, pieces: &[Piece<C>], any_origin: bool) {
+    pub(super) fn switch_line(
+        &mut self,
+        of: Line<C>,
+        pieces: &[Piece<C>],
+        any_origin: bool,
+        keep_turn: bool,
+    ) {
         let here = self.line.is(&of);
         if !here && !any_origin {
             return;
@@ -21,11 +27,12 @@ impl<C: Content> Core<C> {
             return;
         };
         // The running turn goes on when the new line ends as the old one does.
-        let stays = here
-            && match (self.line.messages().last(), new.messages().last()) {
-                (Some(old), Some(new)) => Arc::ptr_eq(old, new),
-                (old, new) => old.is_none() && new.is_none(),
-            };
+        let stays = keep_turn
+            || here
+                && match (self.line.messages().last(), new.messages().last()) {
+                    (Some(old), Some(new)) => old.mark.is(&new.mark),
+                    (old, new) => old.is_none() && new.is_none(),
+                };
         if !stays {
             self.leave(&new);
         }
@@ -40,11 +47,11 @@ impl<C: Content> Core<C> {
 
     /// End the turn, with what the old line has and the new one has not.
     fn leave(&mut self, new: &Line<C>) {
-        let there: HashSet<*const Message<C>> = new.messages().iter().map(Arc::as_ptr).collect();
+        let there: HashSet<_> = new.messages().iter().map(|one| one.mark.place()).collect();
         let stands = |message: &Option<Arc<Message<C>>>| {
             message
                 .as_ref()
-                .is_some_and(|one| there.contains(&Arc::as_ptr(one)))
+                .is_some_and(|one| there.contains(&one.mark.place()))
         };
         let gone: Vec<CallNo> = self
             .running
@@ -78,6 +85,51 @@ impl<C: Content> Core<C> {
 
     /// Answer the calls that the line leaves open and that nobody runs any more.
     fn close_calls(&mut self) {
+        self.close_named_calls();
+        let there: HashSet<_> = self
+            .line
+            .messages()
+            .iter()
+            .map(|one| one.mark.place())
+            .collect();
+        let stands = |one: &Running<C>| {
+            let message = one.message.as_ref();
+            message.is_some_and(|message| there.contains(&message.mark.place()))
+        };
+        let is_left = |one: &Running<C>| one.id.is_empty() && one.unanswered && stands(one);
+        let left = self.running.iter().filter(|(_, one)| is_left(one));
+        for call in left.map(|(call, _)| *call).collect::<Vec<_>>() {
+            let Some(one) = self.running.get_mut(&call) else {
+                continue;
+            };
+            one.unanswered = false;
+            let lost = || (self.texts.lost_text.clone(), one.row);
+            let (content, row) = one.result.take().unwrap_or_else(lost);
+            self.answers.push((call, String::new(), content, row));
+        }
+        self.add_answers();
+    }
+
+    /// Whether the line may end with calls that the core does not know: no turn runs, and
+    /// no call that it still has to answer.
+    pub(super) fn is_at_rest(&self) -> bool {
+        !self.in_turn() && !self.running.values().any(|one| one.unanswered)
+    }
+
+    /// Answer calls that came with another line and that nobody runs.
+    pub(super) fn close_forgotten_calls(&mut self) {
+        let runs = |id: &String| {
+            self.running
+                .values()
+                .any(|one| one.unanswered && one.id == *id)
+                || self.answers.iter().any(|(_, answered, ..)| answered == id)
+        };
+        if self.line.open_calls().iter().any(|id| !runs(id)) {
+            self.close_named_calls();
+        }
+    }
+
+    fn close_named_calls(&mut self) {
         let Some(last) = self
             .line
             .messages()
@@ -105,16 +157,7 @@ impl<C: Content> Core<C> {
             return Vec::new();
         };
         if let Some(half_answer) = resume.half_answer {
-            let (rows, calls) = half_answer.calls.into_iter().unzip();
-            let (role, said) = (Role::Assistant, half_answer.said);
-            self.say(Message {
-                role,
-                said,
-                calls,
-                call_rows: rows,
-                tool_call_id: None,
-                source_rows: Vec::new(),
-            });
+            self.say(Message::of_model(half_answer.said, half_answer.calls));
         }
         let (background, open) = resume
             .open_calls

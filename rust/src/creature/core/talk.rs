@@ -10,6 +10,9 @@ impl<C: Content> Core<C> {
     /// Put a message behind the line. The rules of calls and those of the line agree, so it
     /// fits.
     pub(super) fn say(&mut self, one: Message<C>) {
+        if one.role == Role::User {
+            self.close_forgotten_calls();
+        }
         if let Err(why) = self.line.add(one, self.keeping.record()) {
             panic!("a message does not fit: {why}; {:?}", self.lately);
         }
@@ -41,6 +44,9 @@ impl<C: Content> Core<C> {
             (content, end)
         });
         let (id, name) = (said.id.clone(), said.name.clone());
+        if id.is_empty() {
+            self.course.tells_apart(call);
+        }
         let one = Running { id, name, row, run, message: None, result, unanswered: true };
         self.running.insert(call, one);
         self.wrote.push((call, row, said));
@@ -53,21 +59,11 @@ impl<C: Content> Core<C> {
             return false;
         }
         let numbers: Vec<CallNo> = wrote.iter().map(|(call, ..)| *call).collect();
-        let rows = wrote
-            .iter()
-            .map(|(_, row, _)| *row)
-            .filter(|row| *row > 0)
+        let wrote = wrote
+            .into_iter()
+            .map(|(_, row, said)| (row, said))
             .collect();
-        let calls = wrote.into_iter().map(|(.., said)| said).collect();
-        let role = Role::Assistant;
-        self.say(Message {
-            role,
-            said,
-            calls,
-            call_rows: rows,
-            tool_call_id: None,
-            source_rows: Vec::new(),
-        });
+        self.say(Message::of_model(said, wrote));
         let message = self.line.messages().last().cloned();
         for call in &numbers {
             if let Some(one) = self.running.get_mut(call) {
@@ -125,12 +121,20 @@ impl<C: Content> Core<C> {
         }
     }
 
-    /// Answer the calls that are over, in the order in which the model wrote them.
+    /// Answer the calls that are over, in the order in which the model wrote them. The end of one
+    /// without an id is a message of its own.
     pub(super) fn add_answers(&mut self) {
         let mut answers = std::mem::take(&mut self.answers);
-        answers.sort_by_key(|(call, ..)| *call);
-        for (_, id, content, row) in answers {
-            self.say(Message::answer(id, content, row));
+        answers.sort_by_key(|(call, id, ..)| (id.is_empty(), *call));
+        for (call, id, content, row) in answers {
+            if !id.is_empty() {
+                self.say(Message::answer(id, content, row));
+            } else if self.line.open_calls().is_empty() {
+                let source_rows = if row > 0 { vec![row] } else { Vec::new() };
+                self.say(Message { source_rows, ..Message::new(Role::User, content) });
+            } else {
+                self.answers.push((call, id, content, row));
+            }
         }
     }
 }

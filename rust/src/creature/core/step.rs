@@ -295,11 +295,14 @@ impl<C: Content> Core<C> {
             Input::ModelDone { request, instead, ask_again } if self.course.is_current(request) => {
                 self.hears(Piece::Whole { instead, ask_again });
             }
-            Input::ModelFailed { request, temporary: passes }
+            Input::ModelFailed { request, temporary: passes, instead }
                 if self.course.is_current(request) && !self.asking.is_whole() =>
             {
                 self.course.begun();
                 self.breaks_off();
+                if let Some(content) = instead {
+                    self.said = vec![(0, content)];
+                }
                 let said = self.close_answer();
                 self.course.failed(said, passes && self.options.wait);
             }
@@ -310,8 +313,16 @@ impl<C: Content> Core<C> {
             | Input::ModelFailed { .. } => {}
             Input::ModelNotAsked { request, how } => self.course.not_asked(request, how),
             Input::ToolResult { call, content, how } => self.ended(call, content, how),
-            Input::MessagesComposed { ticket, messages, background_texts: answers } => {
-                self.composed(ticket, messages, answers)
+            Input::MessagesComposed {
+                ticket,
+                messages,
+                background_texts: answers,
+                also,
+                ask_anyway,
+                ..
+            } => {
+                self.takes_also(ticket, &also);
+                self.composed(ticket, messages, answers, ask_anyway)
             }
             Input::EventsChosen { ticket, events } => self.course.chosen(ticket, &events),
             Input::TurnWrappedUp(ticket) => self.course.wrapped_up(ticket),
@@ -330,8 +341,8 @@ impl<C: Content> Core<C> {
             Input::StopCall(call) => self.course.stop_call(call),
             Input::MoveToBackground(call) => self.course.move_to_background(call),
             Input::UnblockBehind(call) => self.course.unblock_behind(call),
-            Input::SwitchLine { from: of, pieces, any_origin } => {
-                self.switch_line(of, &pieces, any_origin)
+            Input::SwitchLine { from: of, pieces, any_origin, keep_turn } => {
+                self.switch_line(of, &pieces, any_origin, keep_turn)
             }
             Input::HoldEvents { let_waiting_join } => self.course.hold(let_waiting_join),
             Input::ReleaseEvents => self.course.release(),

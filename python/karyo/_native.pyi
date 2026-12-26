@@ -17,7 +17,8 @@ class Misuse(Exception):
 # ── a call ──
 
 class ToolCall:
-    """A call as the model wrote it."""
+    """A call as the model wrote it. ``id``: empty for one that stands in the text of the answer;
+    its end comes with ``ComposeMessages``."""
 
     id: str
     name: str
@@ -132,11 +133,12 @@ class ModelDone:
     def __init__(self, request: int, instead: Content = None, ask_again: bool = False) -> None: ...
 
 class ModelFailed:
-    """The request failed. ``temporary``: waiting may help."""
+    """The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said."""
 
     request: int
     temporary: bool
-    def __init__(self, request: int, temporary: bool = False) -> None: ...
+    instead: Content
+    def __init__(self, request: int, temporary: bool = False, instead: Content = None) -> None: ...
 
 class ModelNotAsked:
     """The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when it
@@ -157,17 +159,25 @@ class ToolResult:
 
 class MessagesComposed:
     """``messages`` for the events of a ``ComposeMessages``, ``background_texts`` for the calls that
-    are in the background now.
+    are in the background now. ``drop_events``: the events say nothing and get no message.
+    ``also``: the tags of events that still waited and that these messages hold too.
+    ``ask_anyway``: the model is asked also when no message was written.
     """
 
     ticket: int
     messages: list[Content]
     background_texts: list[Content]
+    drop_events: bool
+    also: list[Any]
+    ask_anyway: bool
     def __init__(
         self,
         ticket: int,
         messages: list[Content],
         background_texts: list[Content] = ...,
+        drop_events: bool = False,
+        also: Sequence[Any] = ...,
+        ask_anyway: bool = False,
     ) -> None: ...
 
 class EventsChosen:
@@ -237,12 +247,14 @@ class UnblockBehind:
 
 class SwitchLine:
     """Go on with this line: one that was grown from the present one, or with ``any_origin`` any
-    line. When the core has left the line it was grown from, nothing happens.
+    line. When the core has left the line it was grown from, nothing happens. A running turn goes
+    on when both lines end with the same message, and always with ``keep_turn``.
     """
 
     line: Line
     any_origin: bool
-    def __init__(self, line: Line, any_origin: bool = False) -> None: ...
+    keep_turn: bool
+    def __init__(self, line: Line, any_origin: bool = False, keep_turn: bool = False) -> None: ...
 
 class HoldEvents:
     """No turn opens. ``let_waiting_join``: what is there may still join the running one."""
@@ -518,7 +530,8 @@ class Calls:
     def blocks_turn(self) -> bool: ...
 
 class Message:
-    """It never changes."""
+    """It never changes. ``changed`` gives another one that still counts as the same: calls belong
+    to it, and a turn goes on when it stands in the place of the old one."""
 
     def __init__(
         self,
@@ -530,6 +543,10 @@ class Message:
         *,
         blocks: Sequence[Any] = ...,
     ) -> None: ...
+    def changed(
+        self, *, content: Content = None, calls: Sequence[ToolCall] | None = None
+    ) -> Message: ...
+    def is_same(self, other: Message) -> bool: ...
     @property
     def blocks(self) -> list[Any]: ...
     @property

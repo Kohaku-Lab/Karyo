@@ -143,6 +143,8 @@ pub fn message<C: Content>(fields: &mut Fields<'_>, one: &Message<C>, said: Opti
             to.list(one.calls.len());
             one.calls.iter().for_each(|call| called(to, call));
         });
+    }
+    if !(one.calls.is_empty() && one.call_rows.is_empty()) {
         fields.nos("call_rows", &one.call_rows);
     }
     if let Some(id) = &one.tool_call_id {

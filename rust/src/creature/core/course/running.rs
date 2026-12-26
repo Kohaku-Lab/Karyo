@@ -67,6 +67,7 @@ impl Course {
     }
 
     fn goes_to_background(&mut self, call: CallNo, unblock: bool) {
+        self.apart.retain(|one| *one != call);
         self.calls.move_to_background(call, unblock);
         if self.calls.get(call).is_some_and(|call| call.notify) {
             self.turn.background.push(call);
