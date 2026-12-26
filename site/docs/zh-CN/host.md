@@ -1,12 +1,12 @@
 ---
 title: host 要做的事
 summary: host 必须做哪些事、按什么顺序，以及哪些事绝对不能做。
-of: 10d8f58b05
+of: f2619064b1
 ---
 
-host 是包在 `Core` 外面的程序：把 want 送到模型、工具和硬盘，再把结果带回来。`python/karyo/creature/aio.py` 里的 `Kernel` 就是一个用 asyncio 写的 host。这一页写给要用其他语言或运行时自己写 host 的人；只用 `Kernel` 的话不必读。
+host 是包在 `Core` 外面的程序：把 want 送到模型、工具和硬盘，再把结果带回来。`Kernel` 就是现成的 host：Python 的用 asyncio，另外有 JavaScript 的，Rust 的可以用线程或任何异步运行时。这一页写给要自己写另一个 host 的人；只用 `Kernel` 的话不必读。下面的事情里，不需要时钟、也不需要同时做好几件事的部分，Rust 的 `karyo::creature::host` 已经做好了；收发字节的接口则是打开 `loop` 选项，见[字节格式](format.md#the-loop)的 The loop 一节。
 
-这里的名称是 Rust 和 Python 用的；通过 C 或 WebAssembly 使用时，`AskModel` 写作 `ask_model`，字节格式见 [format.md](format.md)。
+这里的名称是 Rust 和 Python 用的。
 
 ```
 wants = core.start()                 # 打开后调用一次
@@ -16,6 +16,19 @@ while 程序还在运行:
 ```
 
 从名称就看得出方向。动词开头的是要做的事：`AskModel`、`StopTurn`。名词开头的是已经发生的事：`ModelDone`、`RowsCommitted`、`TurnOver`。
+
+每个 want、输入和通知都只有一个名称，按各语言的习惯写：
+
+| | Python（`karyo.creature.core`） | TypeScript，以及 C 的 map | Rust |
+|---|---|---|---|
+| 打开 | `Core(choose=True)`、`Core.open(session, "agent")` | `(await load()).open({ choose: true })` | `Core::new(point, record, texts, options)` |
+| 推进一步 | `core.step(one, other)` | `core.step(one, other)` | `core.step(one)`、`core.step_all([one, other])` |
+| want | `case MayCall(question, tool_call):` | `{ type: "may_call", question, tool_call }` | `Want::MayCall { question, tool_call }` |
+| 输入 | `ToolResult(call, content, "ignored_stop")` | `{ type: "tool_result", call, content, how: "ignored_stop" }` | `Input::ToolResult { call, content, how: CallEnd::IgnoredStop }` |
+| 通知 | `TurnOver(how)` | `{ type: "turn_over", how }` | `Want::Tell(Notice::TurnOver(how))` |
+| 决定 | `CallDecided(question, Refuse(why))` | `{ type: "call_decided", question, decision: { refuse: why } }` | `Input::CallDecided { question, decision: Decision::Refuse(why) }` |
+
+每一种的字段和默认值列在[字节格式](format.md)，是 TypeScript 和 C 用的写法。在 Rust 里，没有默认值的字段要自己写出来。
 
 ## 每个 want 要做什么
 
@@ -32,7 +45,7 @@ while 程序还在运行:
 | `WrapUpTurn(ticket, ...)`，只在 `wrap_up` 时 | 一轮结束前该做的事 | `TurnWrappedUp(ticket)` | 不会开始新的一轮 |
 | `WaitForModel(request)`，只在 `wait` 时 | 等到模型服务恢复 | `WaitOver(request, why)` | 这一轮停在原地，直到有人说话（`retry_on_message=False` 时除外）或被停止 |
 
-下面这些只是告知进度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`。在 Python 里全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的类，由 `Kernel` 交给你，回答的方法就在上面。
+下面这些只是告知进度，不必回答：`TurnBegan`、`TurnOver(how)`、`CallWaits(call, behind)`、`CallInBackground(call)`、`EventSettled(tag, how)`、`LineSwitched(line)`，以及 `AnswerTakenBack(request)`：模型在这次请求里说过的话已经全部收回，因为你送出了 `forget`。有人在等某个事件的那一轮，而你没跑完就要结束时，也要通知他：`Kernel` 会说 `suspended`。这些在 Python 里全部放在 `karyo.creature.core`。其中需要回答的，加上 `TurnOver`，在 `karyo.creature` 有同名的类，由 `Kernel` 交给你，回答的方法就在上面。
 
 每一项的默认行为和改法，见 [Karyo 决定了什么、怎么改](choices.md)。
 
@@ -46,6 +59,7 @@ while 程序还在运行:
 | `HoldEvents()`、`ReleaseEvents()` | 在解除之前，任何一轮都不读新的事件 |
 | `PauseTurns()`、`ResumeTurns()` | 在恢复之前不开始新的一轮；正在跑的会继续 |
 | `StopTurn()`、`StopCall(call)` | 停止这一轮，或单个调用。用 `for_event`、`for_waiting`、`not_needed` 说明原因 |
+| `StopAll()` | 停止这一轮和所有调用，后台的也一样，而且不会因为它们结束就去调用模型 |
 | `MoveToBackground(call)`、`UnblockBehind(call)` | 这一轮不再等这个调用；或排在它后面的调用不再等它 |
 | `SwitchLine(line)`、`AskAgain()` | 换到另一条对话；或请模型重新回答最后一条。加上 `keep_turn`，进行中的这一轮会继续，例如为了正要发出的请求缩短对话时 |
 | `CommitAgain()`、`SkipCommit()` | 写入失败之后怎么办 |
@@ -66,8 +80,8 @@ while 程序还在运行:
 
 ## 绝对不能做的事
 
-- **没有写进硬盘，就不能回 `RowsCommitted`**。要回 `RowsNotCommitted(up_to)`。这样记录还没写入的调用都不会开始，模型则继续输出，由你决定下一步：`CommitAgain` 会再发出一个 `CommitRows`；`SkipCommit` 让这些调用在没有记录的情况下开始。两种情况下记录都还在 session 里，下次写入成功时会一起存进硬盘。“在硬盘上”的保证由你的 storage 决定。进程被杀掉时，`VaultStorage` 已写入的内容都在；断电或系统崩溃时，最后几次写入可能丢失，但文件不会损坏。
-- **同一个调用不能跑两次**。重启之后，只有你在 `ResumePoint` 里设了 `rerun` 的调用，core 才会再发出 `CallTool`，例如问用户的问题，重问一次没有副作用。其他的都会告诉模型已经丢失。
+- **没有写进硬盘，就不能回 `RowsCommitted`**。要回 `RowsNotCommitted(up_to)`。这样记录还没写入的调用都不会开始，模型则继续输出，由你决定下一步：`CommitAgain` 会再发出一个 `CommitRows`；`SkipCommit` 让这些调用在没有记录的情况下开始。两种情况下记录都还在 session 里，下次写入成功时会一起存进硬盘。“在硬盘上”的保证由你的 storage 决定。用 `FileStorage` 时，写入完成的内容断电后也还在。进程被杀掉时，`VaultStorage` 已写入的内容都在；断电或系统崩溃时，最后几次写入可能丢失，但文件不会损坏。
+- **同一个调用不能跑两次**。重启之后，只有你在 `ResumePoint` 里设了 `rerun` 的调用，core 才会再发出 `CallTool`，例如问用户的问题，重问一次没有副作用。其他的都会告诉模型已经丢失，消息里有 `how="lost"`。
 - **两个 core 不能用同一个名称写入**。`session.writer(name)` 会拒绝第二个。
 - **送进去的内容不能再修改**。要改就用 `line[3].changed(content=...)` 分出新的一条，它仍然算同一条消息。core 保留的就是那个对象本身。在 Python 里也可以是你自己的类的对象：用 `__content__()` 方法返回文字、数字、list 或 dict，session 存的就是那个内容。
 

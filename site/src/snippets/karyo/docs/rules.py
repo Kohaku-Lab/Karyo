@@ -49,8 +49,8 @@ async def main():
                 # It runs, but as you want it.
                 want.run(args={**args, "limit": 5})
             #: end
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
             case TurnOver():
                 break
     for message in kernel.line[2:]:

@@ -3,7 +3,7 @@ title: C and other languages
 summary: The library, its functions and what goes through them.
 ---
 
-For every language that can call C. The library has the core; the loop around it is yours, and you keep the rows of a session. What goes in and comes out is MessagePack, for which most languages have a library.
+For every language that can call C. The library has the core; the loop around it is yours, and you keep the rows of a session. With the option `loop` it also knows which wants are open, goes on without work that does not stop, and has a refused commit tried again: [The loop](format.md#the-loop). What goes in and comes out is MessagePack, for which most languages have a library.
 
 The [files of a release](https://github.com/Kohaku-Lab/Karyo/releases/latest) have it as `karyo-c-VERSION-SYSTEM`, for Windows, macOS and Linux on x86-64 and ARM: the shared and the static library, two headers and the example below. In C, `karyo_pack.h` packs and reads the bytes.
 

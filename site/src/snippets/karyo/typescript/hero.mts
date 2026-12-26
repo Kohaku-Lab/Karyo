@@ -1,75 +1,84 @@
 /** The agent of the first screen as it runs. Prints each step: which part of the picture, and what is said. */
-import { load } from "@kohaku-lab/karyo";
-import type { Core, Input, ToolCall } from "@kohaku-lab/karyo";
-import { Host as Plain } from "./host.mts";
-import type { Yours } from "./host.mts";
-import { keep, kept } from "./kept.mts";
+import * as karyo from "@kohaku-lab/karyo";
+import type { KernelOptions } from "@kohaku-lab/karyo";
+import { FileStorage } from "@kohaku-lab/karyo/node";
 
 const steps: [string, number | string][] = [];
 const named = ({ name, args }: { name: string; args: any }) =>
   `${name}(${args.it})`;
 
-class Host extends Plain {
-  constructor(core: Core, yours: Yours) {
-    super(core, {
-      ...yours,
-      see(want) {
-        if (want.type === "ask_model")
-          steps.push(["ask", want.messages.length]);
-        if (want.type === "may_call")
-          steps.push(["may", named(want.tool_call)]);
-        if (want.type === "call_tool")
-          steps.push(
-            ["rows", kept("garden").length],
-            ["call", named(want.run)],
-          );
+/** The same kernel, which writes down what goes in and what it wants. */
+const Kernel = {
+  async open(options: KernelOptions) {
+    const kernel = await karyo.Kernel.open(options);
+    const put = kernel.put.bind(kernel);
+    kernel.put = (content, how) => {
+      steps.push(["put", `${content}`]);
+      return put(content, how);
+    };
+    const wants = { [Symbol.asyncIterator]: () => own.call(kernel) };
+    const own = kernel[Symbol.asyncIterator];
+    kernel[Symbol.asyncIterator] = async function* () {
+      for await (const want of wants) {
         if (want.type === "turn_over") steps.push(["over", want.how]);
-      },
-    });
-  }
-  override happened(...inputs: Input[]) {
-    for (const one of inputs) {
-      if (one.type === "event") steps.push(["put", `${one.content}`]);
-      if (one.type === "model_said") steps.push(["said", `${one.content}`]);
-      if (one.type === "model_called")
-        steps.push(["said", named(one.tool_call)]);
-      if (one.type === "call_decided")
-        steps.push(["decide", Object.keys(one.decision)[0]!]);
-      if (one.type === "tool_result")
-        steps.push(["result", `${one.content}`]);
-    }
-    super.happened(...inputs);
-  }
-}
+        if (want.type === "may_call") {
+          steps.push(["may", named(want)]);
+          const run = want.run.bind(want);
+          want.run = (how) => {
+            steps.push(["decide", "run"]);
+            run(how);
+          };
+        }
+        yield want;
+      }
+    };
+    return kernel;
+  },
+};
 
-const fern: ToolCall = { id: "a", name: "water", args: { it: "fern" } };
+const fern = new karyo.ToolCall("a", "water", { it: "fern" });
 const answers = [
   ["I water it right now.", fern],
   ["The fern has its water."],
 ];
-async function* model() {
-  yield* answers.shift()!;
+async function* model(messages: karyo.Message[]) {
+  steps.push(["ask", messages.length]);
+  for (const piece of answers.shift()!) {
+    steps.push(["said", typeof piece === "string" ? piece : named(piece)]);
+    yield piece;
+  }
 }
 const tools = {
-  water: async ({ it }: { it: string }) => `The ${it} has a litre.`,
+  async water({ it }: { it: string }) {
+    // What was in the file before this began: the rows up to that of the call.
+    const rows = await new FileStorage("garden").rows();
+    const isCall = ({ bytes }: karyo.KeptRow) =>
+      (karyo.unpack(bytes) as { type?: string }).type === "call";
+    steps.push(["rows", rows.find(isCall)!.no]);
+    steps.push(["call", `water(${it})`]);
+    steps.push(["result", `The ${it} has a litre.`]);
+    return `The ${it} has a litre.`;
+  },
 };
 
 //: show
-const karyo = await load();
-const core = karyo.open({ rows: kept("garden") });
-const host = new Host(core, {
-  model, //= ask said
-  tools, //= call result
+const storage = new FileStorage("garden");
+const kernel = await Kernel.open({ storage }); //= rows
+kernel.put("Water the fern."); //= put
+
+for await (const want of kernel) {
+  //= ask
+  if (want.type === "ask_model") {
+    want.start(() => model(want.messages)); //= said
+  }
   //= may
-  may({ name }) {
-    if (name === "delete") return { refuse: "The user does not want that." };
-    return { run: {} }; //= decide
-  },
-  keep(rows) {
-    keep("garden", rows); //= rows
-  },
-});
-host.put("Water the fern."); //= put
-await host.allDone(); //= over
+  if (want.type === "may_call") {
+    if (want.name === "delete") want.refuse("The user does not want that.");
+    else want.run(); //= decide
+  }
+  if (want.type === "call_tool") want.start(tools); //= call result
+  if (want.type === "turn_over") break; //= over
+}
 //: end
+await kernel.close();
 console.log(JSON.stringify(steps));

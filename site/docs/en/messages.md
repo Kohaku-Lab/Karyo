@@ -9,4 +9,6 @@ A call begins as soon as the model has written it, while the sentence round it g
 
 <!-- pieces: say -->
 
+While a call waits for your permission a message waits too: [Rules and plugins](rules.md) has the way around.
+
 When a message is heard is yours to decide: [What Karyo decides, and how to choose otherwise](choices.md).

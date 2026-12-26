@@ -1,12 +1,12 @@
 ---
 title: 进程被杀，再重新打开
 summary: 工具开始前硬盘上有什么，以及记录存在哪里。
-of: 89e6fa9030
+of: a685605956
 ---
 
 <!-- pieces: power -->
 
-有 session 时，工具开始执行之前，这次调用已经写进文件。进程被杀掉后重新打开同一个文件，Agent 会从原来的地方接着做。任何工具调用都不会自动重跑，模型会知道哪些被中断。如果是电脑断电，最后一小段记录可能丢失，但文件不会损坏。
+有 session 时，工具开始执行之前，这次调用已经写进文件。进程被杀掉后重新打开同一个文件，Agent 会从原来的地方接着做。任何工具调用都不会自动重跑，模型会知道哪些被中断。这样的消息有 `how="lost"`；被人停止的则是 `"stopped"`。
 
 <!-- picture: power -->
 
@@ -14,9 +14,12 @@ of: 89e6fa9030
 
 | 语言 | 存在哪里 |
 |---|---|
-| Python | `VaultStorage`（文件）、`MemoryStorage`，或自己实现的存储 |
-| Rust | `MemoryStorage`，或自己实现 `Storage` 这个 trait |
-| TypeScript、C | 用 `rows` 选项：`commit_rows` 这个 want 把记录交给你，存好后回 `rows_committed` |
+| Python | `FileStorage`（一个文件）、`VaultStorage`（SQLite 文件）、`MemoryStorage`，或自己实现的存储 |
+| TypeScript | `@kohaku-lab/karyo/node` 的 `FileStorage`、给浏览器用的 `PageStorage`（在 `@kohaku-lab/karyo/page`）、`MemoryStorage`，或自己实现的 |
+| Rust | `FileStorage`、`MemoryStorage`，或自己实现 `Storage` 这个 trait |
+| C，以及 TypeScript 里不用 `Kernel` 的 `Core` | 用 `rows` 选项：`commit_rows` 这个 want 把记录交给你，存好后回 `rows_committed` |
+
+`FileStorage` 的文件在三种语言里都一样。它写入完成的内容，断电后也还在。用 `VaultStorage` 的话，断电时最后一小段可能丢失，但文件不会损坏。一个程序正在写入文件时，第二个会被拒绝。
 
 host 对硬盘要保证什么，请看 [host 要做的事](host.md)。
 

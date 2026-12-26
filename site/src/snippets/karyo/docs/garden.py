@@ -13,8 +13,8 @@ async def carry(kernel, model, tools, may=lambda want: want.run()):
                 want.start(want.answer_all(model(messages)))
             case MayCall():
                 may(want)
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
 
 
 #: end

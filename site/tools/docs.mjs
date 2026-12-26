@@ -41,7 +41,7 @@ function pieces(name, t) {
     const said = ran[door].docs?.[name] ?? (door === 'python' && ran.docs[path.basename(file)]) ?? ''
     return [fenced(LANGUAGE[path.extname(file)], text) + printed(said || (name in ran[door].parts ? ran[door].parts[name] : ''), t)]
   })
-  return out.join('\n') + (name === 'queue' ? '' : `\n${t['docs.host']}\n`)
+  return out.join('\n')
 }
 
 /** A picture for both themes: it follows the theme of the page. */

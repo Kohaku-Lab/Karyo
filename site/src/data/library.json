@@ -1,6 +1,6 @@
 {
- "version": "0.1.1",
- "commit": "77c5f0d380",
+ "version": "0.2.0",
+ "commit": "bacd908404",
  "modules": [
   {
    "name": "karyo.creature",
@@ -11,8 +11,8 @@
      "classes": [
       {
        "name": "Kernel",
-       "doc": "One agent: what happens goes in, and ``async for`` gives what it wants.\n\nWith a ``session`` everything is written under ``name``, and it goes on where that name\nstands. ``rerun(run)``: whether a call without a result is called again then, such as a\nquestion to the user, also one that runs in the background; the model hears that the others\nwere lost. Without ``start`` it hears so with the next turn, and an unfinished turn does\nnot go on by itself.\n\n``on_notice(one)`` gets what may be shown besides: ``TurnBegan``, ``CallWaits``,\n``CallInBackground``, ``EventSettled``, ``LineSwitched``, and ``RowsNotCommitted`` when the\ndisk refuses. Then no call begins whose row is not on disk, and it is tried again after a\nwhile, or at once with ``commit_again()``.\n``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to\nthe disk when it takes them again.\n\n``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``\nthe wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.",
-       "signature": "Kernel(\n    session=None,\n    name='agent',\n    *,\n    rerun=None,\n    on_notice=None,\n    start=True,\n    skip_commits=False,\n    **options,\n)",
+       "doc": "One agent: what happens goes in, and ``async for`` gives what it wants.\n\nWith a ``session`` everything is written under ``name``, and it goes on where that name\nstands. ``rerun(run)``: whether a call without a result is called again then, such as a\nquestion to the user, also one that runs in the background; the model hears that the others\nwere lost. Without ``start`` it hears so with the next turn, and an unfinished turn does\nnot go on by itself.\n\n``on_notice(one)`` gets what may be shown besides: ``TurnBegan``, ``CallWaits``,\n``CallInBackground``, ``EventSettled``, ``LineSwitched``, ``AnswerTakenBack``,\n``RequestFailed``, ``WorkFailed``, and ``RowsNotCommitted`` when the disk refuses. The last\nthree are written to the log too, with the traceback of what is no fault of a service. When\nthe disk has refused, no call begins whose row is not on disk, and\nit is tried again after a while, or at once with ``commit_again()``.\n``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to\nthe disk when it takes them again.\n\n``retry=True`` asks the model again when it does not answer and that may pass, such as after a\ndropped connection: after 1 s, 2 s, 4 s and so on, for ten minutes, or as a ``Retry`` says. A\nword of the user ends the wait at once, and so does ``stop``. Without it the turn fails.\n\n``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``\nthe wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.",
+       "signature": "Kernel(\n    session=None,\n    name='agent',\n    *,\n    rerun=None,\n    on_notice=None,\n    start=True,\n    skip_commits=False,\n    retry=False,\n    **options,\n)",
        "fields": [],
        "methods": [
         {
@@ -20,12 +20,16 @@
          "doc": "The conversation as it stands now."
         },
         {
+         "signature": "last_answer",
+         "doc": "What the model has said last. None when something else stands at the end, such as the\nuser's own message after a failure."
+        },
+        {
          "signature": "in_turn",
          "doc": "Whether a turn runs. Without one, calls may still run: see ``open_calls``."
         },
         {
          "signature": "open_calls",
-         "doc": "The calls that run or wait: number, id and name."
+         "doc": "The calls that run or wait, each a ``RunningCall``."
         },
         {
          "signature": "commit_error",
@@ -37,11 +41,15 @@
         },
         {
          "signature": "put(content, sender='user', **how)",
-         "doc": "Something came in. What is returned can be awaited: how its turn ended.\n\n``how``: ``own_turn``, ``first``, ``wakes`` and ``kind``, as ``Event`` has them."
+         "doc": "Something came in. What is returned can be awaited: how its turn ended, or\n``suspended`` when the kernel was closed or killed before. It is there as soon as the turn\nis over, perhaps before the loop has come to its ``TurnOver``.\n\n``how``: ``own_turn``, ``first``, ``wakes`` and ``kind``, as ``Event`` has them."
         },
         {
          "signature": "stop(call=None)",
-         "doc": "End the turn, or only this call."
+         "doc": "End the turn, but not its calls in the background, which ``stop_all`` ends too; or end\nonly ``call``.\n\nEvery call moves to the background when the user speaks while it runs. Those that go on come\nback, and each can be given to ``stop``. ``call`` is such a ``RunningCall``, a ``CallTool``,\nits number, or the id that the model gave it and that a message has as ``call_id``. One that\nis over needs nothing."
+        },
+        {
+         "signature": "stop_all()",
+         "doc": "End the turn and every call. The model reads of their ends with the next message and is\nnot asked because of them. What was put and no turn has taken waits on."
         },
         {
          "signature": "drop(*events, stop=False)",
@@ -49,7 +57,7 @@
         },
         {
          "signature": "to_background(*calls)",
-         "doc": "The turn waits for these calls no longer, by their numbers; without any, for none."
+         "doc": "The turn waits for these calls no longer, each as ``stop`` takes it; without any, for\nnone."
         },
         {
          "signature": "switch(\n    line,\n    content=None,\n    sender='user',\n    *,\n    ask_again=False,\n    any_origin=False,\n    keep_turn=False,\n)",
@@ -81,9 +89,29 @@
         },
         {
          "signature": "kill()",
-         "doc": "Leave everything as it is, as the end of the program would."
+         "doc": "Leave everything as it is, as the end of the program would. The name is free, and so is\nthe file of the session when nobody else here writes to it."
         }
        ]
+      },
+      {
+       "name": "RunningCall",
+       "doc": "A call that runs, or waits for its turn. ``call`` is its number while this program runs,\n``id`` what the model calls it, which stays.",
+       "signature": "",
+       "fields": [
+        [
+         "call",
+         "int"
+        ],
+        [
+         "id",
+         "str"
+        ],
+        [
+         "name",
+         "str"
+        ]
+       ],
+       "methods": []
       }
      ]
     },
@@ -92,8 +120,8 @@
      "classes": [
       {
        "name": "AskModel",
-       "doc": "Ask the model for the next answer.\n\n``messages``: the conversation, a new list each time. ``new_input``: something was said since\nthe last request. ``half_answer``: the last message is half an answer that is to go on.",
-       "signature": "AskModel(kernel, one)",
+       "doc": "Ask the model for the next answer.\n\n``messages``: the conversation, a new list each time. ``new_input``: something was said since\nthe last request. ``half_answer``: the last message is half an answer that is to go on. With\n``retry`` there is none: half an answer is taken back, and the request made again as it was.\n\nThe end of a call in the background comes as a message with the role ``user`` too: it has a\n``sender``, a ``call_id`` and ``how`` it ended, and the user's have none. The answer to a call\nthat failed has ``how`` too, such as ``error``, or ``lost`` when the program ended while it\nran.",
+       "signature": "AskModel(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -106,15 +134,15 @@
         },
         {
          "signature": "await answer_all(pieces)",
-         "doc": "Take every piece of an async generator, and then the end."
+         "doc": "Take every piece of an async generator, and then the end.\n\nA fault of it comes out of here for you to catch. One that you let pass within ``start``\nends the request, and ``TurnOver`` says why."
         },
         {
          "signature": "end(*, instead=None, ask_again=False)",
          "doc": "The answer is whole. ``instead`` replaces its text; ``ask_again``: ask once more."
         },
         {
-         "signature": "fail(why, *, temporary=False, instead=None)",
-         "doc": "The request failed. ``temporary``: waiting may help. ``instead`` replaces its words."
+         "signature": "fail(why, *, temporary=None, instead=None)",
+         "doc": "The request failed. ``temporary``: it may pass, and with ``retry`` it is made again;\nwithout it ``why`` says so, when that is an exception. ``instead`` replaces its words."
         },
         {
          "signature": "refuse(why=None, *, suspend=False)",
@@ -128,8 +156,8 @@
       },
       {
        "name": "MayCall",
-       "doc": "The model wants to call ``name``: may it, and how?",
-       "signature": "MayCall(kernel, one)",
+       "doc": "The model wants to call ``name``: may it, and how?\n\nUntil this is decided the answer of the model is not over: what it wrote behind the call waits,\nand so does whatever is put meanwhile. Whoever wants to talk on while a person thinks lets the\ncall ``run()`` at once and asks that person inside the tool.",
+       "signature": "MayCall(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -144,10 +172,14 @@
       },
       {
        "name": "CallTool",
-       "doc": "Run this. ``id`` is what the model calls it.",
-       "signature": "CallTool(kernel, one)",
+       "doc": "Run this: ``start({\"look\": look})`` does, with a function for each name.\n\n``id`` is what the model calls it, and stays. ``call`` is its number while this program runs;\na program that goes on with it later has another one.",
+       "signature": "CallTool(kernel, number, one)",
        "fields": [],
        "methods": [
+        {
+         "signature": "start(work, patience=5.0)",
+         "doc": "Have ``work`` do it: a coroutine, a function without arguments, or a dict of all tools.\n\nOf a dict the function with this ``name`` is called with ``args``, and may be ``async``.\nAll of it happens in a task: the model reads of a name that is not there, of arguments that\ndo not fit and of whatever the function raises, and may try once more. So the short way\n``start(tools)`` is the safe one: with ``start(tools[name](**args))`` a wrong name raises\nin the loop that reads the wants, and ends it.\n\nA tool that is told to stop may catch ``CancelledError`` and return how far it came: that\nis the result then, and ``how`` is ``stopped``. ``patience`` is as for the other wants."
+        },
         {
          "signature": "done(content)",
          "doc": ""
@@ -157,15 +189,15 @@
          "doc": ""
         },
         {
-         "signature": "stopped(content='[stopped]')",
-         "doc": ""
+         "signature": "stopped(content=None)",
+         "doc": "It was stopped. ``content`` says how far it came; without one ``halfway_text`` does."
         }
        ]
       },
       {
        "name": "TurnOver",
-       "doc": "The turn has ended: ok, stopped, failed, refused or suspended.",
-       "signature": "TurnOver(how)",
+       "doc": "The turn has ended: ok, stopped, failed, refused or suspended.\n\n``why``: what it failed of, or why the model was not asked; else None. ``fault``: the exception\nof that, if it was one.",
+       "signature": "TurnOver(how, why=None, fault=None)",
        "fields": [],
        "methods": []
       }
@@ -177,7 +209,7 @@
       {
        "name": "ChooseEvents",
        "doc": "Which of these ``events`` does the agent take in now? With ``choose``.\n\n``at``: ``idle``, when no turn runs; ``running``, when a person has spoken while calls run;\n``calls``, when those of an answer are over and the model is asked next; ``end``, when the\nturn would end. Each event has ``content``, ``sender``, ``tag``, which is what ``put``\nreturned, ``kind`` and ``when``, and ``how`` when it is the end of a call.",
-       "signature": "ChooseEvents(kernel, one)",
+       "signature": "ChooseEvents(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -189,7 +221,7 @@
       {
        "name": "ComposeMessages",
        "doc": "Make the messages of these ``events``. With ``compose``.\n\n``now_in_background``: the calls that went there, each of which needs a text.\n``cut_requests``: what a stop left unfinished. ``busy``: the turn had something to do besides.",
-       "signature": "ComposeMessages(kernel, one)",
+       "signature": "ComposeMessages(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -201,7 +233,7 @@
       {
        "name": "WrapUpTurn",
        "doc": "The turn is about to end so. ``background``: its calls that go on. With ``wrap_up``.",
-       "signature": "WrapUpTurn(kernel, one)",
+       "signature": "WrapUpTurn(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -212,8 +244,8 @@
       },
       {
        "name": "WaitForModel",
-       "doc": "The service of the model does not answer. With ``wait``.\n\nWith ``start(asyncio.sleep(10))`` the model is asked again after that.",
-       "signature": "WaitForModel(kernel, one)",
+       "doc": "The service of the model does not answer, for a program that waits itself: with ``wait``.\n``retry`` does it for you.\n\nWith ``start(asyncio.sleep(10))`` the model is asked again after that.",
+       "signature": "WaitForModel(kernel, number, one)",
        "fields": [],
        "methods": [
         {
@@ -221,6 +253,78 @@
          "doc": "Ask the model again. ``why``: time, new_model, or gave_up, which ends the turn."
         }
        ]
+      }
+     ]
+    },
+    {
+     "title": "When something goes wrong",
+     "classes": [
+      {
+       "name": "RequestFailed",
+       "doc": "A request to the model has failed, for its service or for a fault of the program.\n\n``again``: it is made again after so many seconds; None when the turn fails, or when\n``WaitForModel`` comes. ``fault``: the exception, if it was one. When half an answer was taken\nback, ``AnswerTakenBack`` says so before.",
+       "signature": "",
+       "fields": [
+        [
+         "why",
+         "str"
+        ],
+        [
+         "again",
+         "float | None"
+        ],
+        [
+         "fault",
+         "BaseException | None"
+        ]
+       ],
+       "methods": []
+      },
+      {
+       "name": "WorkFailed",
+       "doc": "The work that another want was started with has raised ``fault``. ``what`` says which one,\nsuch as ``the tool look``, whose fault the model reads too.",
+       "signature": "",
+       "fields": [
+        [
+         "what",
+         "str"
+        ],
+        [
+         "why",
+         "str"
+        ],
+        [
+         "fault",
+         "BaseException"
+        ]
+       ],
+       "methods": []
+      },
+      {
+       "name": "Retry",
+       "doc": "When the model is asked again, in seconds: after ``first``, then after twice as long each\ntime, up to ``longest``. When it has waited for ``in_all`` without an answer the turn fails.",
+       "signature": "",
+       "fields": [
+        [
+         "first",
+         "float"
+        ],
+        [
+         "longest",
+         "float"
+        ],
+        [
+         "in_all",
+         "float"
+        ]
+       ],
+       "methods": []
+      },
+      {
+       "name": "Temporary",
+       "doc": "Raise it when the model does not answer and that may pass: with ``retry`` it is asked again.\n\nWithout it the kernel sees for itself that it may: a line that was lost, a time that ran out,\nand whatever has a ``status_code`` of 408, 409, 425, 429 or 500 and more.",
+       "signature": "",
+       "fields": [],
+       "methods": []
       }
      ]
     },
@@ -346,6 +450,18 @@
          "doc": ""
         },
         {
+         "signature": "sender: str | None",
+         "doc": ""
+        },
+        {
+         "signature": "how: str | None",
+         "doc": ""
+        },
+        {
+         "signature": "call_id: str | None",
+         "doc": ""
+        },
+        {
          "signature": "source_rows: list[int]",
          "doc": ""
         }
@@ -385,7 +501,7 @@
       {
        "name": "Session",
        "doc": "",
-       "signature": "Session(storage: MemoryStorage | VaultStorage | Storage | None = None)",
+       "signature": "Session(storage: MemoryStorage | FileStorage | VaultStorage | Storage | None = None)",
        "fields": [],
        "methods": [
         {
@@ -422,9 +538,29 @@
        "methods": []
       },
       {
+       "name": "FileStorage",
+       "doc": "One file that only grows, which Rust and Node read too. What was committed is on the disk\nitself, also when the power fails. One program at a time writes to it.",
+       "signature": "FileStorage(path: str | PathLike[str])",
+       "fields": [],
+       "methods": [
+        {
+         "signature": "write(rows: Sequence[tuple[int, str, bytes]], states: Sequence[tuple[str, str, bytes]])",
+         "doc": ""
+        },
+        {
+         "signature": "rows(after: int = 0) -> list[tuple[int, str, bytes]]",
+         "doc": ""
+        },
+        {
+         "signature": "state(name: str, key: str) -> bytes | None",
+         "doc": ""
+        }
+       ]
+      },
+      {
        "name": "VaultStorage",
-       "doc": "One KohakuVault file.",
-       "signature": "VaultStorage(path: str | PathLike[str])",
+       "doc": "One KohakuVault file. One program at a time writes a session to it, which `lock=False` leaves\nto yours.",
+       "signature": "VaultStorage(path: str | PathLike[str], *, lock: bool = True)",
        "fields": [],
        "methods": []
       }
@@ -575,7 +711,7 @@
       {
        "name": "Core",
        "doc": "",
-       "signature": "Core(\n    resume: ResumePoint | None = None,\n    writer: Writer | None = None,\n    *,\n    compose: bool = False,\n    wrap_up: bool = False,\n    wait: bool = False,\n    choose: bool = False,\n    background_on_message: bool = True,\n    retry_on_message: bool = True,\n    background_text: Content = None,\n    stopped_text: Content = None,\n    lost_text: Content = None,\n)",
+       "signature": "Core(\n    resume: ResumePoint | None = None,\n    writer: Writer | None = None,\n    *,\n    compose: bool = False,\n    wrap_up: bool = False,\n    wait: bool = False,\n    choose: bool = False,\n    background_on_message: bool = True,\n    retry_on_message: bool = True,\n    background_text: Content = None,\n    stopped_text: Content = None,\n    halfway_text: Content = None,\n    lost_text: Content = None,\n)",
        "fields": [],
        "methods": [
         {
@@ -712,8 +848,8 @@
       },
       {
        "name": "ModelFailed",
-       "doc": "The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said.",
-       "signature": "ModelFailed(request: int, temporary: bool = False, instead: Content = None)",
+       "doc": "The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said.\n``forget``: what was said is taken back, when no call stands in it.",
+       "signature": "ModelFailed(\n    request: int,\n    temporary: bool = False,\n    instead: Content = None,\n    forget: bool = False,\n)",
        "fields": [],
        "methods": []
       },
@@ -798,6 +934,13 @@
        "name": "StopCall",
        "doc": "",
        "signature": "StopCall(call: int)",
+       "fields": [],
+       "methods": []
+      },
+      {
+       "name": "StopAll",
+       "doc": "Stop the turn and every call, those in the background too. The model reads of their ends\nwith the next turn, and is not asked because of them.",
+       "signature": "StopAll()",
        "fields": [],
        "methods": []
       },
@@ -975,6 +1118,13 @@
        "methods": []
       },
       {
+       "name": "AnswerTakenBack",
+       "doc": "What the model has said in this request was taken back, as before the request is made\nagain. It stands nowhere any more: a screen that shows it takes it away.",
+       "signature": "AnswerTakenBack(request: int)",
+       "fields": [],
+       "methods": []
+      },
+      {
        "name": "TurnEvent",
        "doc": "An event as a turn takes it. ``call`` and ``how``: the end of a call, whose name is\n``sender``.",
        "signature": "TurnEvent(\n    content: Content,\n    sender: str,\n    tag: Any = None,\n    call: int | None = None,\n    how: str | None = None,\n)",
@@ -1011,14 +1161,14 @@
   {
    "name": "1_smallest",
    "doc": "The smallest whole agent: a model, one tool, one message.",
-   "code": "\"\"\"The smallest whole agent: a model, one tool, one message.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    ToolCall,\n    TurnOver,\n)\n\n\nasync def model(messages):\n    \"\"\"Your model service goes here. This one calls the tool, then answers.\"\"\"\n    if messages[-1].role == \"user\":\n        yield ToolCall(\"a\", \"look\", {\"at\": \"fern\"})\n    else:\n        yield \"It is dry.\"\n\n\nasync def look(at):\n    return \"dry\"\n\n\nasync def main():\n    kernel = Kernel()\n    kernel.put(\"How is the fern?\")\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():  # may this call run? yes\n                want.run()\n            case CallTool(\"look\", args):\n                want.start(look(**args))\n            case TurnOver():\n                break\n    for message in kernel.line:  # the conversation\n        print(f\"{message.role:10}{message.content or '(tool call: look)'}\")\n\n\nasyncio.run(main())\n",
+   "code": "\"\"\"The smallest whole agent: a model, one tool, one message.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    ToolCall,\n    TurnOver,\n)\n\n\nasync def model(messages):\n    \"\"\"Your model service goes here. This one calls the tool, then answers.\"\"\"\n    if messages[-1].role == \"user\":\n        yield ToolCall(\"a\", \"look\", {\"at\": \"fern\"})\n    else:\n        yield \"It is dry.\"\n\n\nasync def look(at):\n    return \"dry\"\n\n\nasync def main():\n    kernel = Kernel()\n    kernel.put(\"How is the fern?\")\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():  # may this call run? yes\n                want.run()\n            case CallTool():\n                want.start({\"look\": look})\n            case TurnOver():\n                break\n    for message in kernel.line:  # the conversation\n        print(f\"{message.role:10}{message.content or '(tool call: look)'}\")\n\n\nasyncio.run(main())\n",
    "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
   },
   {
    "name": "2_tools",
    "doc": "Tools: two at once, ordered ones, one in the background, a word in between, a stop.",
    "code": "\"\"\"Tools: two at once, ordered ones, one in the background, a word in between, a stop.\"\"\"\n\nimport asyncio\n\nfrom bus import bus\nfrom karyo.creature import Kernel, ToolCall\nfrom models import scripted, show\n\nfar_away = asyncio.Event()\nasleep = asyncio.Event()\n\n\nasync def tool(want):\n    print(f\"   {want.name} {want.args} begins\")\n    if want.args.get(\"at\") == \"far away\":\n        await far_away.wait()\n    if want.name == \"sleep\":\n        asleep.set()\n        await asyncio.Event().wait()  # it never wakes by itself\n    return f\"{want.name} is done\"\n\n\ndef may(want):\n    # Watering goes one after the other, and growing reports later.\n    want.run(ordered=want.name == \"water\", background=want.name == \"grow\")\n\n\nasync def main():\n    model = scripted(\n        [\n            ToolCall(\"a\", \"look\", {\"at\": \"shelf\"}),\n            ToolCall(\"b\", \"look\", {\"at\": \"door\"}),\n            ToolCall(\"c\", \"water\", {\"it\": \"fern\"}),\n            ToolCall(\"d\", \"water\", {\"it\": \"moss\"}),\n        ],\n        [\"Both have water.\"],\n        [\n            \"It grows, I tell you when it is done.\",\n            ToolCall(\"e\", \"grow\", {\"it\": \"leaf\"}),\n        ],\n        [\"There is a new leaf.\"],\n        [ToolCall(\"f\", \"look\", {\"at\": \"far away\"})],\n        [\"Yes, I hear you. I am still looking.\"],\n        [\"I have seen it.\"],\n        [ToolCall(\"g\", \"sleep\", {})],\n        [\"Awake again.\"],\n    )\n    kernel = Kernel()\n    way = asyncio.create_task(bus(kernel, model, tool, may))\n    await kernel.put(\"Look around and water them.\")\n    await kernel.put(\"Grow a leaf.\")\n    await kernel.all_done()\n\n    kernel.put(\"Look far away.\")\n    await kernel.put(\"Are you there?\")  # the running call goes to the background\n    far_away.set()\n    await kernel.all_done()\n\n    turn = kernel.put(\"Sleep.\")\n    await asleep.wait()\n    kernel.stop()\n    print(\"the turn ended:\", await turn)\n    await kernel.put(\"Wake up.\")\n    show(\"the conversation\", kernel.line)\n    way.cancel()\n\n\nasyncio.run(main())\n",
-   "printed": "   look {'at': 'shelf'} begins\n   look {'at': 'door'} begins\n   water {'it': 'fern'} begins\n   water {'it': 'moss'} begins\n   grow {'it': 'leaf'} begins\n   look {'at': 'far away'} begins\n   sleep {} begins\nthe turn ended: stopped\nthe conversation\n   user      Look around and water them.\n   assistant ['look', 'look', 'water', 'water']\n   tool      look is done\n   tool      look is done\n   tool      water is done\n   tool      water is done\n   assistant Both have water.\n   user      Grow a leaf.\n   assistant It grows, I tell you when it is done.\n   tool      [it goes on, and its end is told later]\n   user      [grow has ended] grow is done\n   assistant There is a new leaf.\n   user      Look far away.\n   assistant ['look']\n   tool      [it goes on, and its end is told later]\n   user      Are you there?\n   assistant Yes, I hear you. I am still looking.\n   user      [look has ended] look is done\n   assistant I have seen it.\n   user      Sleep.\n   assistant ['sleep']\n   tool      [stopped]\n   user      Wake up.\n   assistant Awake again.\n"
+   "printed": "   look {'at': 'shelf'} begins\n   look {'at': 'door'} begins\n   water {'it': 'fern'} begins\n   water {'it': 'moss'} begins\n   grow {'it': 'leaf'} begins\n   look {'at': 'far away'} begins\n   sleep {} begins\nthe turn ended: stopped\nthe conversation\n   user      Look around and water them.\n   assistant ['look', 'look', 'water', 'water']\n   tool      look is done\n   tool      look is done\n   tool      water is done\n   tool      water is done\n   assistant Both have water.\n   user      Grow a leaf.\n   assistant It grows, I tell you when it is done.\n   tool      [it goes on, and its end is told later]\n   user      [grow has ended] grow is done\n   assistant There is a new leaf.\n   user      Look far away.\n   assistant ['look']\n   tool      [it goes on, and its end is told later]\n   user      Are you there?\n   assistant Yes, I hear you. I am still looking.\n   user      [look has ended] look is done\n   assistant I have seen it.\n   user      Sleep.\n   assistant ['sleep']\n   tool      [stopped while it ran: it may have done some of its work]\n   user      Wake up.\n   assistant Awake again.\n"
   },
   {
    "name": "3_plugin",
@@ -1041,19 +1191,19 @@
   {
    "name": "6_two_agents",
    "doc": "Two agents that send each other events, and one with a helper and a plugin that writes too.",
-   "code": "\"\"\"Two agents that send each other events, and one with a helper and a plugin that writes too.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    TurnOver,\n)\nfrom models import scripted\n\nsession = Session()  # one record for everybody\ncosts = session.writer(\"ann/costs\")  # a plugin that writes\nteam = {}\n\n\nasync def helper(caller, task):\n    \"\"\"A sub-agent is another kernel, and for its caller a call.\"\"\"\n    kernel, model = Kernel(session, f\"{caller}/helper\"), scripted([\"It is dry.\"])\n    kernel.put(task)\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                costs.write(\"cost\", dollars=0.01, agent=kernel.name)\n                want.start(want.answer_all(model(messages)))\n            case TurnOver():\n                said = kernel.line[-1].content\n                await kernel.close()\n                return said\n\n\nasync def member(name, *answers):\n    kernel, model = Kernel(session, name), scripted(*answers)\n    team[name] = kernel\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():\n                want.run()\n            case CallTool(\"helper\", args):\n                want.start(helper(name, args[\"task\"]))\n            case CallTool(\"send\", args):\n                team[args[\"to\"]].put(args[\"text\"], sender=name, own_turn=True)\n                want.done(\"sent\")\n\n\nasync def main():\n    look = ToolCall(\"a\", \"helper\", {\"task\": \"Feel the earth of the fern.\"})\n    ask_bob = ToolCall(\"b\", \"send\", {\"to\": \"bob\", \"text\": \"Will it rain?\"})\n    tell_ann = ToolCall(\"c\", \"send\", {\"to\": \"ann\", \"text\": \"Not today.\"})\n    ways = [\n        asyncio.create_task(member(\"ann\", [look, ask_bob], [\"I asked bob.\"], [\"Then I water it.\"])),\n        asyncio.create_task(member(\"bob\", [tell_ann], [\"Told her.\"])),\n    ]\n    await asyncio.sleep(0)\n\n    await team[\"ann\"].put(\"Look after the fern.\")\n    for name in (\"bob\", \"ann\"):\n        await team[name].all_done()\n\n    for row in session.rows():\n        if row[\"type\"] == \"message\":\n            said = row.get(\"content\") or [call[\"name\"] for call in row.get(\"calls\", ())]\n            print(f\"{row['row']:3} {row['writer']:11} {row['role']:9} {said}\")\n        elif row[\"type\"] == \"cost\":\n            print(f\"{row['row']:3} {row['writer']:11} {row['dollars']} dollars for {row['agent']}\")\n    for way in ways:\n        way.cancel()\n\n\nasyncio.run(main())\n",
-   "printed": "  3 ann         user      Look after the fern.\n  7 ann         assistant ['helper', 'send']\n 10 bob         user      [ann] Will it rain?\n 15 ann/helper  user      Feel the earth of the fern.\n 17 ann/costs   0.01 dollars for ann/helper\n 18 ann/helper  assistant It is dry.\n 21 bob         assistant ['send']\n 24 bob         tool      sent\n 25 bob         assistant Told her.\n 28 ann         tool      It is dry.\n 29 ann         tool      sent\n 30 ann         assistant I asked bob.\n 32 ann         user      [bob] Not today.\n 34 ann         assistant Then I water it.\n"
+   "code": "\"\"\"Two agents that send each other events, and one with a helper and a plugin that writes too.\"\"\"\n\nimport asyncio\nfrom functools import partial\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    TurnOver,\n)\nfrom models import scripted\n\nsession = Session()  # one record for everybody\ncosts = session.writer(\"ann/costs\")  # a plugin that writes\nteam = {}\n\n\nasync def helper(caller, task):\n    \"\"\"A sub-agent is another kernel, and for its caller a call.\"\"\"\n    kernel, model = Kernel(session, f\"{caller}/helper\"), scripted([\"It is dry.\"])\n    kernel.put(task)\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                costs.write(\"cost\", dollars=0.01, agent=kernel.name)\n                want.start(want.answer_all(model(messages)))\n            case TurnOver():\n                said = kernel.line[-1].content\n                await kernel.close()\n                return said\n\n\ndef send(caller, to, text):\n    team[to].put(text, sender=caller, own_turn=True)\n    return \"sent\"\n\n\nasync def member(name, *answers):\n    kernel, model = Kernel(session, name), scripted(*answers)\n    team[name] = kernel\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():\n                want.run()\n            case CallTool():\n                want.start({\"helper\": partial(helper, name), \"send\": partial(send, name)})\n\n\nasync def main():\n    look = ToolCall(\"a\", \"helper\", {\"task\": \"Feel the earth of the fern.\"})\n    ask_bob = ToolCall(\"b\", \"send\", {\"to\": \"bob\", \"text\": \"Will it rain?\"})\n    tell_ann = ToolCall(\"c\", \"send\", {\"to\": \"ann\", \"text\": \"Not today.\"})\n    ways = [\n        asyncio.create_task(member(\"ann\", [look, ask_bob], [\"I asked bob.\"], [\"Then I water it.\"])),\n        asyncio.create_task(member(\"bob\", [tell_ann], [\"Told her.\"])),\n    ]\n    await asyncio.sleep(0)\n\n    await team[\"ann\"].put(\"Look after the fern.\")\n    for name in (\"bob\", \"ann\"):\n        await team[name].all_done()\n\n    for row in session.rows():\n        if row[\"type\"] == \"message\":\n            said = row.get(\"content\") or [call[\"name\"] for call in row.get(\"calls\", ())]\n            print(f\"{row['row']:3} {row['writer']:11} {row['role']:9} {said}\")\n        elif row[\"type\"] == \"cost\":\n            print(f\"{row['row']:3} {row['writer']:11} {row['dollars']} dollars for {row['agent']}\")\n    for way in ways:\n        way.cancel()\n\n\nasyncio.run(main())\n",
+   "printed": "  3 ann         user      Look after the fern.\n  7 ann         assistant ['helper', 'send']\n 10 ann/helper  user      Feel the earth of the fern.\n 12 ann/costs   0.01 dollars for ann/helper\n 15 bob         user      [ann] Will it rain?\n 17 ann/helper  assistant It is dry.\n 21 bob         assistant ['send']\n 23 ann         tool      It is dry.\n 24 ann         tool      sent\n 25 ann         assistant I asked bob.\n 28 ann         user      [bob] Not today.\n 31 bob         tool      sent\n 32 ann         assistant Then I water it.\n 34 bob         assistant Told her.\n"
   },
   {
    "name": "7_all_your_own",
    "doc": "An agent with everything of your own: model, tool, trigger, plugin, output, session.",
-   "code": "\"\"\"An agent with everything of your own: model, tool, trigger, plugin, output, session.\"\"\"\n\nimport asyncio\nimport tempfile\nfrom pathlib import Path\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    VaultStorage,\n)\nfrom models import scripted\n\nmodel = scripted(  # or ``service(\"...\")``\n    [\n        \"I look. \",\n        ToolCall(\"a\", \"water\", {\"litres\": 1}),\n        ToolCall(\"b\", \"water\", {\"litres\": 90}),\n    ],\n    [\"The fern had its litre.\\n\"],\n    [\"Evening: all is well.\\n\"],\n)\n\n\nasync def tool(litres):\n    return f\"{litres} litres are poured\"\n\n\nasync def trigger(kernel):\n    \"\"\"A timer. It puts an event, and its turn is its own.\"\"\"\n    await asyncio.sleep(0.1)\n    await kernel.put(\"It is evening.\", sender=\"clock\", own_turn=True)\n\n\ndef plugin(want):\n    if want.args[\"litres\"] > 10:\n        want.refuse(\"That would drown it.\")\n    else:\n        want.run()\n\n\nasync def output(pieces):\n    async for piece in pieces:\n        print(\n            piece if isinstance(piece, str) else f\"[{piece.name} {piece.args}]\\n\",\n            end=\"\",\n        )\n        yield piece\n\n\nasync def bus(kernel):\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(output(model(messages))))\n            case MayCall():\n                plugin(want)\n            case CallTool(\"water\", args):\n                want.start(tool(**args))\n\n\nasync def main():\n    session = Session(VaultStorage(Path(tempfile.mkdtemp()) / \"garden\"))\n    kernel = Kernel(session, \"gardener\")\n    way = asyncio.create_task(bus(kernel))\n    evening = asyncio.create_task(trigger(kernel))\n    await kernel.put(\"Water the fern.\")\n    await evening\n    await kernel.close()\n    await way\n\n\nasyncio.run(main())\n",
+   "code": "\"\"\"An agent with everything of your own: model, tool, trigger, plugin, output, session.\"\"\"\n\nimport asyncio\nimport tempfile\nfrom pathlib import Path\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    VaultStorage,\n)\nfrom models import scripted\n\nmodel = scripted(  # or ``service(\"...\")``\n    [\n        \"I look. \",\n        ToolCall(\"a\", \"water\", {\"litres\": 1}),\n        ToolCall(\"b\", \"water\", {\"litres\": 90}),\n    ],\n    [\"The fern had its litre.\\n\"],\n    [\"Evening: all is well.\\n\"],\n)\n\n\nasync def water(litres):\n    return f\"{litres} litres are poured\"\n\n\nasync def trigger(kernel):\n    \"\"\"A timer. It puts an event, and its turn is its own.\"\"\"\n    await asyncio.sleep(0.1)\n    await kernel.put(\"It is evening.\", sender=\"clock\", own_turn=True)\n\n\ndef plugin(want):\n    if want.args[\"litres\"] > 10:\n        want.refuse(\"That would drown it.\")\n    else:\n        want.run()\n\n\nasync def output(pieces):\n    async for piece in pieces:\n        print(\n            piece if isinstance(piece, str) else f\"[{piece.name} {piece.args}]\\n\",\n            end=\"\",\n        )\n        yield piece\n\n\nasync def bus(kernel):\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(output(model(messages))))\n            case MayCall():\n                plugin(want)\n            case CallTool():\n                want.start({\"water\": water})\n\n\nasync def main():\n    session = Session(VaultStorage(Path(tempfile.mkdtemp()) / \"garden\"))\n    kernel = Kernel(session, \"gardener\")\n    way = asyncio.create_task(bus(kernel))\n    evening = asyncio.create_task(trigger(kernel))\n    await kernel.put(\"Water the fern.\")\n    await evening\n    await kernel.close()\n    await way\n\n\nasyncio.run(main())\n",
    "printed": "I look. [water {'litres': 1}]\n[water {'litres': 90}]\nThe fern had its litre.\nEvening: all is well.\n"
   },
   {
    "name": "8_streaming",
    "doc": "A model that streams: its words are on the screen as they come, its tool runs before it has\nfinished its sentence, and it answers a second message while that tool still runs.",
-   "code": "\"\"\"A model that streams: its words are on the screen as they come, its tool runs before it has\nfinished its sentence, and it answers a second message while that tool still runs.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    TurnOver,\n)\n\nwatered, answered = asyncio.Event(), asyncio.Event()\nthought = {\"type\": \"thinking\", \"thinking\": \"First the water.\", \"signature\": \"c2lnbmVk\"}\nanswers = iter(\n    [\n        [\n            thought,\n            \"I water \",\n            \"it \",\n            ToolCall(\"a\", \"water\", {\"it\": \"fern\"}),\n            \"right \",\n            \"now.\",\n        ],\n        [\"Yes, \", \"the water \", \"is still \", \"running.\"],\n        [\"The fern \", \"has \", \"its water.\"],\n    ]\n)\n\n\nasync def model(messages):\n    \"\"\"A service would send its pieces over the network like this, one by one.\"\"\"\n    for piece in next(answers):\n        await asyncio.sleep(0.01)\n        yield piece\n        if isinstance(piece, ToolCall):\n            await watered.wait()  # the tool begins although this sentence is not whole\n\n\nasync def ask(want):\n    \"\"\"Give each piece on at once, as ``want.answer_all`` does, and show it.\"\"\"\n    async for piece in model(want.messages):\n        if isinstance(piece, str):\n            print(\"   model:\", piece)\n        want.answer(piece)\n\n\nasync def water(it):\n    print(\"   water begins\")\n    watered.set()\n    await answered.wait()  # until the model has answered the second message\n    return f\"The {it} has a litre.\"\n\n\nasync def bus(kernel):\n    async for want in kernel:\n        match want:\n            case AskModel():\n                want.start(ask(want))  # the answer is whole when this returns\n            case MayCall():\n                want.run()\n            case CallTool(\"water\", args):\n                want.start(water(**args))\n            case TurnOver(how):\n                print(\"turn over:\", how)\n                answered.set()\n\n\nasync def main():\n    session = Session()\n    kernel = Kernel(session)\n    way = asyncio.create_task(bus(kernel))\n    print(\"user: Water the fern.\")\n    kernel.put(\"Water the fern.\")\n    await watered.wait()\n    print(\"user: Are you there?\")\n    kernel.put(\"Are you there?\")\n    await kernel.all_done()\n\n    print(\"the first answer, in the order in which it was written\")\n    for block in kernel.line[1].blocks:\n        print(\"  \", block)\n    way.cancel()\n\n\nasyncio.run(main())\n",
+   "code": "\"\"\"A model that streams: its words are on the screen as they come, its tool runs before it has\nfinished its sentence, and it answers a second message while that tool still runs.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    Session,\n    ToolCall,\n    TurnOver,\n)\n\nwatered, answered = asyncio.Event(), asyncio.Event()\nthought = {\"type\": \"thinking\", \"thinking\": \"First the water.\", \"signature\": \"c2lnbmVk\"}\nanswers = iter(\n    [\n        [\n            thought,\n            \"I water \",\n            \"it \",\n            ToolCall(\"a\", \"water\", {\"it\": \"fern\"}),\n            \"right \",\n            \"now.\",\n        ],\n        [\"Yes, \", \"the water \", \"is still \", \"running.\"],\n        [\"The fern \", \"has \", \"its water.\"],\n    ]\n)\n\n\nasync def model(messages):\n    \"\"\"A service would send its pieces over the network like this, one by one.\"\"\"\n    for piece in next(answers):\n        await asyncio.sleep(0.01)\n        yield piece\n        if isinstance(piece, ToolCall):\n            await watered.wait()  # the tool begins although this sentence is not whole\n\n\nasync def ask(want):\n    \"\"\"Give each piece on at once, as ``want.answer_all`` does, and show it.\"\"\"\n    async for piece in model(want.messages):\n        if isinstance(piece, str):\n            print(\"   model:\", piece)\n        want.answer(piece)\n\n\nasync def water(it):\n    print(\"   water begins\")\n    watered.set()\n    await answered.wait()  # until the model has answered the second message\n    return f\"The {it} has a litre.\"\n\n\nasync def bus(kernel):\n    async for want in kernel:\n        match want:\n            case AskModel():\n                want.start(ask(want))  # the answer is whole when this returns\n            case MayCall():\n                want.run()\n            case CallTool():\n                want.start({\"water\": water})\n            case TurnOver(how):\n                print(\"turn over:\", how)\n                answered.set()\n\n\nasync def main():\n    session = Session()\n    kernel = Kernel(session)\n    way = asyncio.create_task(bus(kernel))\n    print(\"user: Water the fern.\")\n    kernel.put(\"Water the fern.\")\n    await watered.wait()\n    print(\"user: Are you there?\")\n    kernel.put(\"Are you there?\")\n    await kernel.all_done()\n\n    print(\"the first answer, in the order in which it was written\")\n    for block in kernel.line[1].blocks:\n        print(\"  \", block)\n    way.cancel()\n\n\nasyncio.run(main())\n",
    "printed": "user: Water the fern.\n   model: I water \n   model: it \n   water begins\nuser: Are you there?\n   model: right \n   model: now.\n   model: Yes, \n   model: the water \n   model: is still \n   model: running.\nturn over: ok\n   model: The fern \n   model: has \n   model: its water.\nturn over: ok\nthe first answer, in the order in which it was written\n   {'type': 'thinking', 'thinking': 'First the water.', 'signature': 'c2lnbmVk'}\n   I water it \n   ToolCall(id='a', name='water', args={'it': 'fern'}, extra=None)\n   right now.\n"
   },
   {

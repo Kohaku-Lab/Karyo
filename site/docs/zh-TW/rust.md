@@ -1,59 +1,55 @@
 ---
 title: Rust
-summary: 用自己寫的迴圈跑核心，從第一行到把 session 存成檔案。
-of: 052eae5618
+summary: 從第一行到把 session 存成檔案，一個 agent 的完整寫法，用 thread 或你慣用的 async runtime 都行。
+of: 53986f2f63
 ---
 
-這個 crate 包含核心和各個元件。它不開 thread，也不看時鐘：把發生的事交給 `step`，它馬上回傳接下來要做什麼。外圍的迴圈由你寫，可以像這一頁用 thread，也可以用你慣用的 async runtime。現成的迴圈 `Kernel` 只有 [Python](README.md) 有。
+`Kernel` 就是一個完整的 agent，只差該由你寫的部分。用 `put` 把發生的事送進去，再用 `for` 迴圈讀它，它會告訴你接下來要做什麼：呼叫模型、決定某個 tool call 能不能跑、執行 tool。你做完之後，把結果回給同一個 want。它跟 [Python](README.md) 的 `Kernel` 一樣，而且不綁任何 async runtime。
 
 <!-- if pypi -->
 ```bash
 cargo add karyo
 ```
 
-需要 Rust 1.87 以上，沒有其他相依套件。所有名稱都在 [docs.rs](https://docs.rs/karyo)。
+需要 Rust 1.89 以上，沒有其他相依套件。所有名稱都在 [docs.rs](https://docs.rs/karyo)。
 
 <!-- end -->
 ## 一個完整的 agent
 
 <!-- code: smallest.rs -->
 
-每一步回傳的 want 要照順序做。每個事件都有 `tag`，是你自己給的編號，不能重複。這裡的內容用 `String`；想放圖片之類的東西，就替自己的型別實作 `Content` 這個 trait。
+這裡模型的回覆是事先寫好的。`start_thread` 會在另一個 thread 上執行函式，迴圈不必等它。tool 用 `Err` 回傳的內容，會變成模型看得到的錯誤。
+
+這裡的內容用 `String`；想放圖片之類的東西，就替自己的型別實作 `Content` 這個 trait。
 
 ## 它會要你做什麼
 
-| `Want` | 你要做的事 | 送回去的內容 |
+| `Want` | 你要做的事 | 怎麼回答 |
 |---|---|---|
-| `AskModel { request, .. }` | 把 `core.line()` 送給模型 | 每收到一段就送 `ModelSaid` 或 `ModelCalled`，最後送 `ModelDone`；失敗送 `ModelFailed` |
-| `MayCall { question, tool_call }` | 決定能不能執行，可以先問人 | `CallDecided`，內容是 `Decision::Run` 或 `Decision::Refuse` |
-| `CallTool { call, run, .. }` | 執行 tool | `ToolResult` |
-| `Cancel(work)` | 中止那件工作 | 不用回；但如果是 tool call，還是要送 `ToolResult` |
-| `CommitRows(up_to)` | 把 session 寫進硬碟 | `RowsCommitted` 或 `RowsNotCommitted` |
-| `Tell(notice)` | 不必處理，只是告訴你目前的狀況，例如 `TurnOver` | |
+| `AskModel` | 把 `want.messages()` 送給模型 | `want.start_thread(model)`，在裡面每收到一段文字或一個 `ToolCall`，就呼叫 `want.answer(piece)` |
+| `MayCall` | 決定能不能執行，可以先問人 | `want.run()` 或 `want.refuse(why)` |
+| `CallTool` | 用 `want.args` 執行名稱是 `want.name` 的 tool | `want.start_thread(tool)`，或 `done(result)`、`fail(why)` |
+| `TurnOver` | 不必處理。`how` 是結束的方式，`why` 是失敗的原因 | |
 
-其他的 want 要在 `Options` 打開才會出現。完整的清單，以及沒回覆會怎樣，請看 [host 要做的事](host.md)。
+其他的 want 要在 `Options` 打開才會出現：[Karyo 決定了什麼、怎麼改](choices.md)。
 
-## 可以直接複製的 host
+用 async runtime 的話，`kernel.next().await` 會給你下一個 want；`want.start(work)` 接受一個回傳 future 的函式，由迴圈自己 poll，不再需要時就丟掉。在 thread 上跑的工作，要不時用 `want.is_cancelled()` 看看還需不需要繼續。
 
-上面的範例會停下來等模型和 tool。這個檔案把它們放到 thread 上跑，所以人隨時都能插話或停止。除了這個 crate，它不需要別的套件：可以直接複製，也可以自己寫。
-
-<!-- code: karyo/rust/src/host.rs -->
-
-有了它，agent 只要寫自己的部分：模型、tool call 能不能執行，以及 tool。
+## 加上規則和 session
 
 <!-- code: karyo/rust/src/bin/hero.rs -->
 
-`my_model` 和 `my_tool` 由你寫。`open` 會把 session 存成檔案，寫法在下面。這一頁範例裡的 `karyo_pieces`，放進你自己的程式（加上 `mod host;` 和 `mod kept;`）時要改成 `crate`。
+`my_model` 和 `my_tool` 由你寫，寫法跟第一個範例一樣。session 存在 `garden` 這個檔案。
 
 ## 中途插話、停止、回到前面
 
-前兩段程式裡的 `happened` 就是 `host.sender()`，任何 thread 都能用它回報發生的事。
+`kernel.clone()` 得到的是同一個 agent，所以迴圈在跑的時候，別的 thread 也能跟它說話。
 
 tool 還在跑，有人傳了訊息。tool call 移到背景繼續跑，模型馬上被呼叫：
 
 <!-- code: karyo/rust/src/bin/cases.rs#say -->
 
-停止。執行中的 tool call 會收到 `Cancel`，等它們結束，對話就能繼續：
+停止。這一輪的 tool call 會被要求停止，有五秒收尾。停止後每個都有結果，所以對話能繼續：
 
 <!-- code: karyo/rust/src/bin/cases.rs#stop -->
 
@@ -61,25 +57,29 @@ tool 還在跑，有人傳了訊息。tool call 移到背景繼續跑，模型�
 
 <!-- code: karyo/rust/src/bin/cases.rs#back -->
 
-回覆 `MayCall` 時，可以讓會改東西的 tool call 照順序跑：
+回答 `MayCall` 時，可以讓會改東西的 tool call 照順序跑：
 
 <!-- code: karyo/rust/src/bin/cases.rs#order -->
 
-## 把 session 存成檔案
+`put` 會回傳一個 `Turn`，告訴你這一輪怎麼結束：可以 await，也可以在沒有跑迴圈的 thread 上呼叫 `wait()`。
 
-這個 crate 只提供存在記憶體的 session。要存進檔案或資料庫，就實作 `Storage` 的三個方法。下面是完整的寫法，檔案裡的每一行用 `serde_json` 讀寫：
+## 重啟後接著做
 
-<!-- code: karyo/rust/src/kept.rs -->
+<!-- code: karyo/rust/src/bin/cases.rs#power -->
 
-`open("garden")` 開啟的 session 下次還能接著用，`in_memory()` 的會隨程式結束而消失。host 一開始就會呼叫 `core.start()`，接著做程式結束時還沒做完的事。tool call 不會自己重跑，模型會知道哪些被中斷。收到 `CommitRows(up_to)` 就呼叫 `session.commit(up_to)`；tool call 寫進硬碟之前，tool 不會開始執行。
+有 session 時，每一步都會在 tool 開始前寫進檔案。重新開啟後，agent 會接著做程式結束時還沒做完的事。tool call 不會自己重跑，模型會知道哪些被中斷；哪些可以安全地重跑，用 `Kernel::builder().rerun(...)` 指定。Python 和 Node 也能讀同一個檔案。
+
+想存進資料表或別的服務，就實作 `Storage` 的三個方法。下面是完整的寫法：
+
+<!-- code: karyo/rust/src/bin/part_storage.rs -->
 
 ## 接上真的模型
 
-一個會查庫存的店員，支援任何 OpenAI 相容 API。用到上面的 host、`serde_json`，以及打開 `json` feature 的 `ureq`。
+一個會查庫存的店員，支援任何 OpenAI 相容 API。需要 `serde_json`，以及打開 `json` feature 的 `ureq`。
 
 <!-- code: karyo/rust/src/bin/clerk.rs -->
 
 ## 延伸閱讀
 
-- [Karyo 決定了什麼、怎麼改](choices.md)
-- [host 要做的事](host.md)：順序、絕對不能做的事，以及 session 需要什麼
+- [Karyo 決定了什麼、怎麼改](choices.md)，附 Rust 的寫法
+- [host 要做的事](host.md)：想直接用底層的 `Core` 自己寫迴圈時看這頁。`Core` 不開 thread，也不看時鐘，最小的範例是 [`steps.rs`](https://github.com/Kohaku-Lab/Karyo/blob/main/rust/examples/steps.rs)

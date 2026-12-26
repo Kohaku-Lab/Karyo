@@ -43,11 +43,7 @@ html[data-door="typescript"] .door[data-door="typescript"] { display: contents; 
 .player { display: grid; grid-template-columns: 31rem minmax(0, 1fr); gap: 28px 36px; align-items: center; }
 html:is([data-door="rust"], [data-door="typescript"]) .player { grid-template-columns: 41rem minmax(0, 1fr); align-items: start; }
 .player .part { min-width: 0; }
-.host { margin-top: 2px; }
 .player .hint { margin-top: 12px; color: var(--kg-text-2); }
-.host > summary { padding: 6px 0; color: var(--kg-text-2); cursor: pointer; }
-.host > p { margin: 2px 0 10px; color: var(--kg-text-2); }
-.host .kg-pre { max-height: 38rem; overflow-y: auto; }
 .sizes .door > .hint { margin-top: 10px; }
 .ln { display: block; min-height: 1.55em; }
 .player .ln { margin-inline: -14px; padding-inline: 14px; transition: background 0.2s; }

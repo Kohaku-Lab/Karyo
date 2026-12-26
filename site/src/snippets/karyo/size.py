@@ -56,10 +56,10 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case MayCall():
                 want.run()
-            case CallTool("check_stock", args):
-                want.start(check_stock(**args))
+            case CallTool():
+                want.start({"check_stock": check_stock})
             case TurnOver():
                 break
-    print(clerk.line[-1].content)
+    print(clerk.last_answer)
 
 asyncio.run(main())

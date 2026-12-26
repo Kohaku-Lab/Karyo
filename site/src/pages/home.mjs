@@ -11,7 +11,6 @@ const AT = { power: /\bturn\(/, back: /\.(append|push)\(answer/, order: /\bfor\b
 const NAMED = /(<text[^>]*>)(put|TurnOver|AskModel|MayCall|CallTool|[^<]*Python[^<]*)<\/text>/g
 const board = (t, lang) => picture('board', lang).replace(NAMED, (_, before, name) => `${before}${each((door) => DOORS[door].picture[name] ?? (name.includes('Python') && t.has(`picture.rules.${door}`) ? t(`picture.rules.${door}`) : name), 'tspan')}</text>`)
 const source = (door, name, part) => marked(file(`snippets/karyo/${DOORS[door].file(name)}`), part).text
-const within = (door) => (DOORS[door].host ? file(`snippets/karyo/${DOORS[door].host}`) : '')
 const docs = (lang, door) => `/${lang}/docs${door === 'python' ? '' : `/${door}`}`
 const KNOWN = { pi: 'pi', claude_code: 'Claude Code', agy: 'agy' }
 const EXAMPLES = ['2_tools', '3_plugin', '4_again', '6_two_agents', '7_all_your_own', '8_streaming', 'with_a_real_model']
@@ -25,14 +24,6 @@ const hero = (t, lang, version) => `<header class="opening"><div><h1>${t('home.h
 <div class="get">${doors(t)}<div class="row">${when('pypi', each((door) => install(t, DOORS[door].get)))}<a class="kg-btn" href="#first">${t('home.try')}</a></div>
 ${each((door) => `${places(t, [['github', 'GitHub', LINKS.github], ['pypi', ...PLACE[door]], ['', t('home.start'), docs(lang, door)], ['', t('nav.reference'), door === 'rust' ? LINKS.rustdoc : `/${lang}/docs/${door === 'python' ? 'reference' : 'format'}`]])}${parts(t(`home.facts.${door}`, { version }))}`)}</div></header>`
 
-/** The file that the examples of a language need besides, folded. */
-function host(t, door) {
-  const text = within(door)
-  if (!text) return ''
-  const name = `host.${DOORS[door].end}`
-  return `<p class="hint">${t('host.ready')}</p><details class="host"><summary>${t('host.h', { name, n: count(text) })}</summary><p>${t(`host.${door}`)}</p>${code(t, text, { name, language: door })}</details>`
-}
-
 /** The words of each step, from the run that was recorded, and the line of the code that does it. */
 function steps(t, hero, at) {
   let said = 0
@@ -43,7 +34,7 @@ function steps(t, hero, at) {
 function player(t, lang, ran) {
   const pieces = Object.fromEntries(NAMES.map((door) => [door, marked(file(`snippets/karyo/${DOORS[door].file('hero')}`))]))
   const all = Object.fromEntries(NAMES.map((door) => [door, steps(t, ran[door].hero, pieces[door].at)]))
-  const garden = each((door) => `<div class="part">${code(t, pieces[door].text, { name: `garden.${DOORS[door].end}`, language: door })}${host(t, door)}</div>`)
+  const garden = each((door) => `<div class="part">${code(t, pieces[door].text, { name: `garden.${DOORS[door].end}`, language: door })}</div>`)
   return `<div class="player" data-steps="${escape(JSON.stringify(all))}">${garden}<div class="stage">${board(t, lang)}<div class="deck" role="group" aria-label="${plain(t('play.h'))}"><button type="button" class="kg-btn icon small quiet" data-do="back" aria-label="${plain(t('play.back'))}"><i class="kg-i kg-i-chevron-left"></i></button><button type="button" class="kg-btn small" data-do="play" data-pause="${plain(t('play.pause'))}">${plain(t('play.play'))}</button><button type="button" class="kg-btn icon small quiet" data-do="next" aria-label="${plain(t('play.next'))}"><i class="kg-i kg-i-chevron-right"></i></button><p>${t('play.h')}</p></div></div></div>`
 }
 
@@ -128,7 +119,7 @@ function size(t) {
     'size',
     `<div class="sizes"><article><h3>${t('size.karyo.h')}</h3><p>${t('size.karyo.p')}</p>${each((door) => {
       const karyo = source(door, 'clerk')
-      return `<div class="fold">${code(t, karyo, { name: `clerk.${DOORS[door].end} <small>${lines(karyo)}</small>`, language: door })}<button type="button" class="kg-btn small" data-fold="${plain(t('size.less'))}">${t('size.more', { n: count(karyo) })}</button></div>${within(door) ? `<p class="hint">${t('size.host', { name: `host.${DOORS[door].end}` })}</p>` : ''}`
+      return `<div class="fold">${code(t, karyo, { name: `clerk.${DOORS[door].end} <small>${lines(karyo)}</small>`, language: door })}<button type="button" class="kg-btn small" data-fold="${plain(t('size.less'))}">${t('size.more', { n: count(karyo) })}</button></div>`
     })}</article>
 <article><h3>${t('size.kt.h')}</h3><p>${t('size.kt.p')}</p>${code(t, kt, { name: `clerk.py <small>${lines(kt)}</small>` })}<p class="hint">${t('size.folder')}</p>${code(t, file('snippets/terrarium/creatures/clerk/config.yaml'), { name: 'creatures/clerk/config.yaml', language: 'yaml' })}${code(t, file('snippets/terrarium/creatures/clerk/prompts/system.md'), { name: 'prompts/system.md', language: 'text', cls: 'wrap' })}
 <p class="go">${when('kt', `${t('size.true')} `)}${t('size.go')}</p></article></div>

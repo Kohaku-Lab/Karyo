@@ -1,58 +1,54 @@
 ---
 title: Rust
-summary: The core with a loop of your own, from the first line to a session in a file.
+summary: An agent from its first line to a session in a file, on threads or on the async runtime you use.
 ---
 
-The crate has the core and its parts. It starts no thread and reads no clock: you tell `step` what happened, and it gives back at once what is to be done. The loop around it is yours, with threads as on this page or with the async runtime you use. The ready loop, `Kernel`, comes with [Python](README.md) only.
+`Kernel` is a whole agent without the parts that are yours. You put in what happens, and a `for` loop over it tells you what it wants: ask the model, decide about a call, run a tool. You do it, and the answer goes back on the same want. It is the `Kernel` of [Python](README.md), and it belongs to no async runtime.
 
 <!-- if pypi -->
 ```bash
 cargo add karyo
 ```
 
-It needs Rust 1.87 or later and nothing else. [docs.rs](https://docs.rs/karyo) has every name.
+It needs Rust 1.89 or later and nothing else. [docs.rs](https://docs.rs/karyo) has every name.
 
 <!-- end -->
 ## A whole agent
 
 <!-- code: smallest.rs -->
 
-Carry out the wants of a step in their order. Each event has a `tag`, a number of your own that no other event has. What is said is a `String` here; a type of your own with the trait `Content` can hold pictures, too.
+The answers of the model are written down here. `start_thread` runs a function on a thread of its own, so that the loop goes on beside it. What a tool gives back as `Err` is an error that the model reads.
+
+What is said is a `String` here; a type of your own with the trait `Content` can hold pictures, too.
 
 ## What it wants
 
-| `Want` | What you do | What you send back |
+| `Want` | What you do | How you answer |
 |---|---|---|
-| `AskModel { request, .. }` | send `core.line()` to the model | `ModelSaid` and `ModelCalled` for each piece, then `ModelDone`, or `ModelFailed` |
-| `MayCall { question, tool_call }` | decide, at once or after asking somebody | `CallDecided` with `Decision::Run` or `Decision::Refuse` |
-| `CallTool { call, run, .. }` | run the tool | `ToolResult` |
-| `Cancel(work)` | end that work | nothing; for a call its `ToolResult` all the same |
-| `CommitRows(up_to)` | put the session on disk | `RowsCommitted` or `RowsNotCommitted` |
-| `Tell(notice)` | nothing: it says what goes on, such as `TurnOver` | |
+| `AskModel` | send `want.messages()` to the model | `want.start_thread(model)`, which calls `want.answer(piece)` for each text and each `ToolCall` |
+| `MayCall` | decide, at once or after asking somebody | `want.run()` or `want.refuse(why)` |
+| `CallTool` | run the tool `want.name` with `want.args` | `want.start_thread(tool)`, or `done(result)` and `fail(why)` |
+| `TurnOver` | nothing: `how` says how it ended, and `why` what it failed of | |
 
-Others come only when `Options` asks for them. [The duties of a host](host.md) has all of them, and what goes wrong without an answer.
+Others come only when `Options` asks for them: [What Karyo decides, and how to choose otherwise](choices.md).
 
-## A host to copy
+With an async runtime, `kernel.next().await` gives the next want, and `want.start(work)` takes a function that gives back a future. The loop polls that future itself, and drops it when nobody needs it any more. Work on a thread asks `want.is_cancelled()` now and then.
 
-The example above waits for its model and its tool. This file runs them on threads, so that a person can speak or stop at any time. It needs nothing but the crate: copy it, or write your own.
-
-<!-- code: karyo/rust/src/host.rs -->
-
-An agent on it says what is its own: the model, whether a call may run, and the tools.
+## With a rule and a session
 
 <!-- code: karyo/rust/src/bin/hero.rs -->
 
-`my_model` and `my_tool` are yours. `open` keeps the session in a file, see below. Where a piece on this page says `karyo_pieces`, a program with `mod host;` and `mod kept;` says `crate`.
+`my_model` and `my_tool` are yours, such as those of the first example. The session is in the file `garden`.
 
 ## Somebody says something, stops or goes back
 
-In the first two pieces, `happened` is `host.sender()`, with which any thread says what happened.
+`kernel.clone()` is the same agent, so another thread can speak to it while the loop runs.
 
 A person speaks while a tool runs. The call goes on in the background, and the model is asked at once:
 
 <!-- code: karyo/rust/src/bin/cases.rs#say -->
 
-A stop. Calls that run get a `Cancel`, and the conversation can go on when they have ended:
+A stop. The calls of the turn are told to stop and have five seconds for it; each has a result afterwards, so that the conversation can go on:
 
 <!-- code: karyo/rust/src/bin/cases.rs#stop -->
 
@@ -64,21 +60,25 @@ And in the answer to `MayCall`, what changes something keeps its order:
 
 <!-- code: karyo/rust/src/bin/cases.rs#order -->
 
-## A session in a file
+`put` gives back a `Turn`, which says how the turn ended: await it, or `wait()` for it on a thread that does not run the loop.
 
-The crate keeps a session in memory. For a file or a database, write the three methods of `Storage`. This is a whole one, with `serde_json` for its lines:
+## Going on after a restart
 
-<!-- code: karyo/rust/src/kept.rs -->
+<!-- code: karyo/rust/src/bin/cases.rs#power -->
 
-`open("garden")` gives a session to go on with, `in_memory()` one that ends with the program. The host calls `core.start()` first. It goes on with what was not done when the program ended. No call runs a second time by itself: the model hears which ones were cut off. Answer each `CommitRows(up_to)` with `session.commit(up_to)`; no tool begins before its call is on disk.
+With a session, every step is in the file before a tool begins. Opened again, the agent goes on with what was not done when the program ended. No call runs a second time by itself: the model hears which ones were cut off, and `Kernel::builder().rerun(...)` says for which it is safe to run again. Python and Node read the same files.
+
+For a table or a service, write the three methods of `Storage`. This is a whole one:
+
+<!-- code: karyo/rust/src/bin/part_storage.rs -->
 
 ## With a real model
 
-A clerk that looks up the stock, for every service that speaks the API of OpenAI. It uses the host above, `serde_json` and `ureq` with its feature `json`.
+A clerk that looks up the stock, for every service that speaks the API of OpenAI. It needs `serde_json`, and `ureq` with its feature `json`.
 
 <!-- code: karyo/rust/src/bin/clerk.rs -->
 
 ## Read on
 
-- [What Karyo decides, and how to choose otherwise](choices.md)
-- [The duties of a host](host.md): order, what never to do, and what a session needs
+- [What Karyo decides, and how to choose otherwise](choices.md), with the names in Rust
+- [The duties of a host](host.md): for a loop of your own around `Core`, the part inside that starts no thread and reads no clock. [`steps.rs`](https://github.com/Kohaku-Lab/Karyo/blob/main/rust/examples/steps.rs) is the smallest agent on it

@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Session, ToolCall, VaultStorage
+from karyo.creature import AskModel, CallTool, FileStorage, Kernel, MayCall, Session, ToolCall
 
 exec(Path(__file__).with_name("homemade.py").read_text("utf-8"))
 
@@ -59,8 +59,8 @@ async def bus(kernel, model, tools, may=lambda want: want.run()):
                 want.start(want.answer_all(model(messages)))
             case MayCall():
                 may(want)
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
 
 
 def rows(messages):
@@ -184,7 +184,7 @@ async def power(which, when):
             messages.append({"role": "user", "content": "Dig a hole."})
             await turn(messages, home_model([DIG]), {"dig": dig})
         return rows(messages)
-    kernel = Kernel(Session(VaultStorage("garden")))  #: power
+    kernel = Kernel(Session(FileStorage("garden")))  #: power
     asyncio.create_task(bus(kernel, karyo_model([DIG] if when == "begin" else ["Shall I dig again?"]), {"dig": dig}))
     if when == "begin":
         await kernel.put("Dig a hole.")

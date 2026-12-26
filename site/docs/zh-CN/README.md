@@ -1,12 +1,12 @@
 ---
 title: Kernel
 summary: 从第一行到重启后接着做，一个 Agent 的完整写法。这里的每段代码都不需要 API 密钥就能跑。
-of: 780b9f242c
+of: aeac5e4c97
 ---
 
 `Kernel` 就是一个完整的 Agent，只差该由你写的部分。发生的事用 `put` 送进去，`async for` 会告诉你它要什么：调用模型、决定某次工具调用能不能执行、执行工具。你做完之后，把结果回给同一个 want。
 
-`Kernel` 只有 Python 有。[Rust](rust.md)、[TypeScript 和 JavaScript](typescript.md) 以及 [C](c.md) 用的是它底层的核心，循环要自己写。
+这一页讲 Python。[Rust](rust.md) 以及 [TypeScript 和 JavaScript](typescript.md) 有同样的 `Kernel`。[C](c.md) 用的是它底层的核心，循环要自己写。
 
 <!-- if pypi -->
 ```bash
@@ -28,10 +28,12 @@ pip install karyo
 |---|---|---|
 | `AskModel(messages)` | 把消息发给模型 | `want.start(want.answer_all(pieces))`，或逐段 `answer(piece)` 再 `end()` |
 | `MayCall(name, args)` | 决定能不能执行，可以先问人 | `want.run()` 或 `want.refuse(why)` |
-| `CallTool(name, args)` | 执行工具 | `want.start(work)`，或 `done(result)`、`fail(why)` |
+| `CallTool(name, args)` | 执行工具 | `want.start(tools)`，或 `done(result)`、`fail(why)` |
 | `TurnOver(how)` | 什么都不用做。`how` 是 `ok`、`stopped`、`failed`、`refused` 或 `suspended` | |
 
 `want.start(work)` 接受一个协程，和循环并行执行，不再需要时会自动取消。返回值就是答案；抛出的异常会变成模型看得到的错误。
+
+`want.start(tools)` 接受你所有的工具，也就是一个用名称对应函数的 dict。模型指定哪一个，就用它写的参数执行哪一个。名称或参数写错了，也会变成模型看得到的错误。
 
 下面的例子都用同一个循环：
 
@@ -71,7 +73,7 @@ pip install karyo
 
 <!-- code: keep.py -->
 
-有 session 时，每一步都会在工具开始前写进文件。任何调用都不会自己重跑：模型会被告知哪些被中断了；哪些可以安全地重跑，用 `rerun` 指定。
+有 session 时，每一步都会在工具开始前写进文件。任何调用都不会自己重跑：模型会被告知哪些被中断了；哪些可以安全地重跑，用 `rerun` 指定。Rust 和 Node 也能读同一个文件。
 
 ## 子代理
 

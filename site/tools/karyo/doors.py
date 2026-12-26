@@ -1,4 +1,5 @@
-"""Runs the pieces in Rust, TypeScript and C against the packages on crates.io, npm and GitHub.
+"""Runs the pieces in Rust, TypeScript and C against the packages on crates.io, npm and GitHub, or with
+`--here` against those that were built in the checkout of `LIBRARY`.
 
 Each door gives what `run.py` keeps of it. Its five moments have to end like those of Python.
 """
@@ -20,6 +21,7 @@ SITE = Path(__file__).resolve().parents[2]
 CODE = SITE / "src/snippets/karyo"
 # Where the smallest agents are: another checkout of Karyo, or the one around the site.
 LIBRARY = Path(os.environ.get("KARYO_LIBRARY", SITE.parent))
+HERE = "--here" in sys.argv
 RELEASES = "https://github.com/Kohaku-Lab/Karyo/releases/download"
 SECRET = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD)$", re.I)
 BUILD = {key: value for key, value in os.environ.items() if not SECRET.search(key)}
@@ -36,7 +38,7 @@ def ran(command, folder, env=None):
 
 def smallest(path):
     """The smallest agent, as the library has it."""
-    return (LIBRARY / path).read_text("utf-8").replace("../dist/index.js", "@kohaku-lab/karyo")
+    return (LIBRARY / path).read_text("utf-8")
 
 
 def pieces(home, command, first, parts, service, cases):
@@ -68,7 +70,8 @@ def rust(home, service, cases):
     shutil.copytree(CODE / "rust", work, ignore=shutil.ignore_patterns("target", "Cargo.lock"))
     first = smallest("rust/examples/smallest.rs")
     (work / "src/bin/smallest.rs").write_text(first, "utf-8")
-    ran(["cargo", "build", "--quiet", "--target-dir", home / "target"], work)
+    own = ["--config", f"patch.crates-io.karyo.path='{(LIBRARY / 'rust').as_posix()}'"] if HERE else []
+    ran(["cargo", "build", "--quiet", "--target-dir", home / "target", *own], work)
     version = re.search(r'name = "karyo"\nversion = "(.+?)"', (work / "Cargo.lock").read_text("utf-8"))[1]
     parts = sorted(file.stem.removeprefix("part_") for file in (work / "src/bin").glob("part_*.rs"))
     return {"version": version} | pieces(work, lambda name: [home / "target/debug" / name], first, parts, service, cases)
@@ -80,7 +83,11 @@ def typescript(home, service, cases):
     shutil.copytree(CODE / "typescript", work, ignore=shutil.ignore_patterns("node_modules", "package-lock.json"))
     first = smallest("wasm/examples/smallest.ts")
     (work / "smallest.mts").write_text(first, "utf-8")
-    ran(["npm", "install", "--no-audit", "--no-fund"], work)
+    if HERE:
+        needs = json.loads((work / "package.json").read_text("utf-8"))
+        needs["dependencies"]["@kohaku-lab/karyo"] = f"file:{(LIBRARY / 'wasm').as_posix()}"
+        (work / "package.json").write_text(json.dumps(needs), "utf-8")
+    ran(["npm", "install", "--install-links", "--no-audit", "--no-fund"], work)
     ran(["node", "node_modules/typescript/bin/tsc"], work)
     version = json.loads((work / "node_modules/@kohaku-lab/karyo/package.json").read_text("utf-8"))["version"]
     parts = sorted(file.stem for file in (work / "parts").glob("*.mts"))
@@ -97,7 +104,8 @@ def c(home, version):
     system = {"Windows": "pc-windows-msvc", "Darwin": "apple-darwin", "Linux": "unknown-linux-gnu"}[platform.system()]
     name = f"karyo-c-{version}-{machine}-{system}"
     end = "zip" if system.endswith("msvc") else "tar.gz"
-    with urllib.request.urlopen(f"{RELEASES}/v{version}/{name}.{end}") as answer:
+    released = (LIBRARY / "dist").as_uri() if HERE else f"{RELEASES}/v{version}"
+    with urllib.request.urlopen(f"{released}/{name}.{end}") as answer:
         packed = io.BytesIO(answer.read())
     work = home / "c"
     if end == "zip":
