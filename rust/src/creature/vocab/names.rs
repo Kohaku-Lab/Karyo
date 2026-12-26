@@ -20,6 +20,12 @@ macro_rules! names {
                 match name { $($name => Some($type::$one),)+ _ => None }
             }
         }
+
+        impl std::fmt::Display for $type {
+            fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                to.write_str($crate::creature::vocab::Named::name(*self))
+            }
+        }
     )+ };
 }
 pub(crate) use names;
@@ -29,7 +35,7 @@ names! {
     When { Shared = "shared", OwnTurn = "own_turn", NoWake = "no_wake", First = "first" } else Shared
     CallEnd {
         Ok = "ok", Error = "error", Refused = "refused", Stopped = "stopped",
-        IgnoredStop = "ignored_stop",
+        IgnoredStop = "ignored_stop", Lost = "lost",
     } else Error
     TurnEnd {
         Ok = "ok", Stopped = "stopped", Failed = "failed", Refused = "refused", Suspended = "suspended",
@@ -41,7 +47,8 @@ names! {
 
 /// Number of an event, given by whoever sends it.
 pub type Tag = u64;
-/// Number of a call; the kernel counts.
+/// Number of a call while the program runs; the kernel counts. After a restart the same call has
+/// another one: what stays is the id that the model gave it.
 pub type CallNo = u64;
 /// Number of a request to the model; the kernel counts.
 pub type RequestNo = u64;
@@ -86,6 +93,9 @@ pub enum CallEnd {
     Stopped,
     /// It was told to stop and does not. Nobody waits any longer.
     IgnoredStop,
+    /// Nobody knows how: the program ended while it ran, or the conversation comes back to it
+    /// later. Only the core says so.
+    Lost,
 }
 
 /// How a turn ended.

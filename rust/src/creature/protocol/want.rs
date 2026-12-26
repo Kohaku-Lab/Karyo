@@ -104,4 +104,7 @@ pub enum Notice {
     },
     /// Another line is in use.
     LineSwitched(RowNo),
+    /// What the model has said in this request was taken back, as before the request is made
+    /// again. It stands nowhere any more: a screen that shows it takes it away.
+    AnswerTakenBack(RequestNo),
 }

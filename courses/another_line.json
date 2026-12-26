@@ -48,7 +48,7 @@
     {
       "step": [{"type": "model_done", "request": 2}, {"type": "tool_result", "call": 1, "content": "damp"}],
       "out": [
-        {"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 3, "messages": [{"role": "system", "content": "You keep a garden."}, {"role": "user", "content": "How is the moss?"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "damp", "tool_call_id": "a"}]}
+        {"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 3, "messages": [{"role": "system", "content": "You keep a garden."}, {"role": "user", "content": "How is the moss?"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "damp", "tool_call_id": "a", "how": "ok"}]}
       ]
     },
     {

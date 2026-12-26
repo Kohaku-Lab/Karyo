@@ -68,7 +68,7 @@
     },
     {
       "step": [{"type": "messages_composed", "ticket": 6, "messages": ["look: dry"]}],
-      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Water the fern. And the moss."}, {"role": "assistant", "content": "I could not."}, {"role": "assistant", "content": "I look. "}, {"role": "user", "content": "look: dry"}]}]
+      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Water the fern. And the moss."}, {"role": "assistant", "content": "I could not."}, {"role": "assistant", "content": "I look. "}, {"role": "user", "content": "look: dry", "sender": "look", "how": "ok"}]}]
     },
     {
       "step": [{"type": "switch_line", "pieces": [{"role": "user", "content": "(Shortened.)"}, [3]], "keep_turn": true}],
@@ -86,7 +86,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 2, "messages": [{"role": "user", "content": "(Shortened.)"}, {"role": "user", "content": "look: dry"}, {"role": "assistant", "content": "It is dry."}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 2, "messages": [{"role": "user", "content": "(Shortened.)"}, {"role": "user", "content": "look: dry", "sender": "look", "how": "ok"}, {"role": "assistant", "content": "It is dry."}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

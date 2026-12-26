@@ -47,6 +47,13 @@ struct Book {
     writers: BTreeSet<Arc<str>>,
 }
 
+impl Book {
+    /// Besides the session itself, whose name nobody can have.
+    fn has_no_writer(&self) -> bool {
+        self.writers.len() <= 1
+    }
+}
+
 struct Inside {
     storage: Arc<dyn Storage>,
     book: Mutex<Book>,
@@ -90,13 +97,28 @@ impl Session {
         })))
     }
 
-    /// Take this name for one writer. False when somebody has it.
-    pub(in crate::creature::session) fn take_name(&self, name: &Arc<str>) -> bool {
-        locked(&self.0.book).writers.insert(name.clone())
+    /// Take this name for one writer. False when somebody has it. The first writer claims the
+    /// storage.
+    pub(in crate::creature::session) fn take_name(
+        &self,
+        name: &Arc<str>,
+    ) -> Result<bool, StorageError> {
+        let mut book = locked(&self.0.book);
+        if book.writers.contains(name) {
+            return Ok(false);
+        }
+        if book.has_no_writer() {
+            self.0.storage.claim()?;
+        }
+        Ok(book.writers.insert(name.clone()))
     }
 
     pub(in crate::creature::session) fn free_name(&self, name: &str) {
-        locked(&self.0.book).writers.remove(name);
+        let mut book = locked(&self.0.book);
+        book.writers.remove(name);
+        if book.has_no_writer() {
+            self.0.storage.release();
+        }
     }
 
     /// Put on disk what waits. Returns the number up to which all is there, at least `up_to`.

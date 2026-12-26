@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- PageStorage in a browser, which scripts/in_a_browser.ts opens. The last line says that all is well. -->
+<meta charset="utf-8" />
+<title>PageStorage</title>
+<pre id="said"></pre>
+<script type="module">
+  import { Kernel, ToolCall } from "../dist/index.js";
+  import { PageStorage } from "../dist/page.js";
+
+  const check = (is, what) => {
+    if (!is) throw new Error(what);
+  };
+  const refused = async (work, why) => {
+    const fault = await work.then(() => undefined, (fault) => fault);
+    check(why.test(String(fault)), `${why} is not in ${fault}`);
+  };
+  const row = (no, mark = no) => ({ no, name: "a", bytes: Uint8Array.of(mark, 2, 3) });
+
+  // Rows come back as they went in, each session its own.
+  const [one, other] = [new PageStorage("one"), new PageStorage("other")];
+  check((await one.rows()).length === 0 && (await other.rows()).length === 0, "a new one is empty");
+  await one.write([row(0), row(1)]);
+  await one.write([row(1, 9), row(2)]);
+  await other.write([row(0, 77)]);
+  await one.close();
+  const kept = await one.rows();
+  check(JSON.stringify(kept.map((one) => [one.no, one.name, ...one.bytes])) === '[[0,"a",0,2,3],[1,"a",9,2,3],[2,"a",2,2,3]]', JSON.stringify(kept));
+
+  // Who has not read what another page wrote is refused from then on.
+  const late = new PageStorage("one");
+  await late.rows();
+  await one.write([row(3)]);
+  for (const _ of [1, 2]) await refused(late.write([row(3, 5)]), /another page/);
+  await refused(late.rows(), /another page/);
+  await one.write([row(4)]);
+  const read = new PageStorage("one");
+  check((await read.rows()).map((one) => one.bytes[0]).join() === "0,9,2,3,4", "nothing of the late one is there");
+
+  // Nothing of a batch stays when a part of it is refused.
+  await refused(one.write([row(5), { no: 6, name: "a", bytes: () => {} }]), /clone/i);
+  await one.close();
+  check((await one.rows()).length === 5, "nothing of it stays");
+  await one.remove();
+  check((await one.rows()).length === 0 && (await other.rows()).length === 1, "only one is forgotten");
+
+  // A kernel is killed while a tool runs, and goes on.
+  const run = async (kernel, tool) => {
+    for await (const want of kernel) {
+      if (want.type === "ask_model" && want.messages.at(-1).role === "user") want.start(async function* () { yield new ToolCall("a", "dig"); });
+      else if (want.type === "ask_model") want.start(async function* () { yield "Shall I dig again?"; });
+      if (want.type === "may_call") want.run();
+      if (want.type === "call_tool") tool();
+    }
+  };
+  let kernel = await Kernel.open({ storage: new PageStorage("garden") });
+  await new Promise((digs) => (void run(kernel, digs), kernel.put("Dig a hole.")));
+  kernel.kill();
+  kernel = await Kernel.open({ storage: new PageStorage("garden") });
+  void run(kernel, () => {});
+  await kernel.allDone();
+  await kernel.close();
+  check(kernel.line.length === 4, JSON.stringify(kernel.line));
+
+  // While a kernel is open on a session no other page writes to it.
+  const page = document.createElement("iframe");
+  page.srcdoc = `<script type="module">
+    import { Kernel } from "${new URL("../dist/index.js", location.href)}";
+    import { PageStorage } from "${new URL("../dist/page.js", location.href)}";
+    await Kernel.open({ storage: new PageStorage("pond") });
+    parent.postMessage("open", "*");
+  <\/script>`;
+  await new Promise((resolve) => (addEventListener("message", resolve, { once: true }), document.body.append(page)));
+  const pond = () => Kernel.open({ storage: new PageStorage("pond") });
+  await refused(pond(), /another page of this site has/);
+  page.remove();
+  const mine = await pond();
+  await refused(pond(), /another page/);
+  await mine.close();
+  await (await pond()).close();
+
+  // The database of a later Karyo.
+  const asked = indexedDB.open("karyo", 2);
+  await new Promise((resolve) => (asked.onsuccess = resolve));
+  asked.result.close();
+  await refused(new PageStorage("one").rows(), /later Karyo/);
+  document.querySelector("#said").textContent = "all is well";
+</script>

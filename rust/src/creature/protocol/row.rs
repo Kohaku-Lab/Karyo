@@ -38,11 +38,13 @@ pub enum Row<'a, C> {
         tool_call: &'a ToolCall<C>,
         run: Option<&'a Run<C>>,
     },
-    /// With its result, for the answers in front of it may still be missing.
+    /// With its result, for the answers in front of it may still be missing. `no_wake`: it opens
+    /// no turn.
     CallEnded {
         call: RowNo,
         how: CallEnd,
         content: &'a C,
+        no_wake: bool,
     },
     TurnBegan,
     TurnOver(TurnEnd),

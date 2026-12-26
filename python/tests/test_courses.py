@@ -95,7 +95,8 @@ def messages(line):
             said["content"] = parts[0][1]
         elif parts:
             said["blocks"] = parts
-        for name in ("calls", "call_rows", "tool_call_id", "source_rows"):
+        names = ("calls", "call_rows", "tool_call_id", "source_rows", "sender", "how", "call_id")
+        for name in names:
             if value := getattr(one, name):
                 said[name] = shown(value)
         found.append(said)

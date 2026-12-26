@@ -29,11 +29,11 @@ Karyo 是一個指揮 agent 迴圈的函式庫。迴圈是這樣轉的：問模�
 | 語言與安裝方式 | 執行環境 | 你另外要寫 |
 |---|---|---|
 | [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 以上：Linux、Windows、macOS、Android | — |
-| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node、Deno、瀏覽器 (WebAssembly) | `step` 迴圈、保存紀錄 |
-| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.87 以上，零相依 | `step` 迴圈、保存紀錄 |
+| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node、Deno、瀏覽器 (WebAssembly) | — |
+| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.89 以上，零相依 | — |
 | [**C**，以及能呼叫 C 的語言](c/include/karyo.h)：Go、Java、C#、Swift …<br>函式庫從 [release](https://github.com/Kohaku-Lab/Karyo/releases) 下載 | Linux、Windows、macOS | `step` 迴圈、保存紀錄 |
 
-Python 版附了這個迴圈（`Kernel`，用 `async for` 跑），紀錄也能直接存成檔案。其他語言要自己寫迴圈呼叫 `step`，Karyo 會把每一筆紀錄交給你保存。
+Python、TypeScript 和 Rust 都附了這個迴圈（`Kernel`，用 `async for`、`for await`、`for` 跑），紀錄也能直接存成檔案。用 C 的話要自己寫迴圈呼叫 `step`，Karyo 會把每一筆紀錄交給你保存。
 
 ## 最小的 agent
 
@@ -54,51 +54,34 @@ assistant It is dry.
 <!-- code: wasm/examples/smallest.ts -->
 ```ts
 /** The smallest whole agent: a model, one tool, one message. */
-import { load } from "@kohaku-lab/karyo";
-import type { Input, Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { Message } from "@kohaku-lab/karyo";
 
 /** Your model service goes here. This one calls the tool, then answers. */
-function model(messages: Message[], request: number): Input {
-  if (messages.at(-1)!.role !== "user") {
-    return { type: "model_said", request, content: "It is dry." };
-  }
-  const tool_call = { id: "a", name: "look", args: { at: "fern" } };
-  return { type: "model_called", request, tool_call };
-}
-
-const look = (_args: unknown) => "dry";
-
-const core = (await load()).open();
-const wants = core.step({ type: "event", content: "How is the fern?" });
-let want;
-while ((want = wants.shift())) {
-  switch (want.type) {
-    case "ask_model": {
-      const { request, messages } = want;
-      const said = model(messages, request);
-      wants.push(...core.step(said, { type: "model_done", request }));
-      break;
-    }
-    case "may_call": {
-      // May this call run? Yes, as the model wrote it.
-      const { question } = want;
-      const decision = { run: {} };
-      wants.push(...core.step({ type: "call_decided", question, decision }));
-      break;
-    }
-    case "call_tool": {
-      const { call, run } = want;
-      const content = look(run.args);
-      wants.push(...core.step({ type: "tool_result", call, content }));
-      break;
-    }
+async function* model(messages: Message[]) {
+  if (messages.at(-1)!.role === "user") {
+    yield new ToolCall("a", "look", { at: "fern" });
+  } else {
+    yield "It is dry.";
   }
 }
-for (const message of core.look().messages) {
+
+const tools = {
+  look: async (_: { at: string }) => "dry",
+};
+
+const kernel = await Kernel.open();
+kernel.put("How is the fern?");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "may_call") want.run(); // may this call run? yes
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+for (const message of kernel.line) {
   const text = message.content ?? "(tool call: look)";
   console.log(message.role.padEnd(10) + text);
 }
-core.free();
 ```
 
 接著在同一個資料夾，用 Node 24 以上執行：
@@ -120,70 +103,42 @@ node smallest.mts
 //! The smallest whole agent: a model, one tool, one message.
 
 use karyo::creature::conversation::Role;
-use karyo::creature::core::{Core, Options, Texts};
-use karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};
-use karyo::creature::vocab::{CallEnd, Decision, EventKind, Named};
-use karyo::creature::vocab::{RequestNo, Run, ToolCall, When};
+use karyo::creature::kernel::{AskModel, CallTool, Failed};
+use karyo::creature::vocab::{Named, ToolCall};
+use karyo::creature::{Kernel, Want};
 
 /// Your model service goes here. This one calls the tool, then answers.
-fn model(last: Role, request: RequestNo) -> Input<String> {
+fn model(want: AskModel) -> Result<(), Failed> {
+    let last = want.messages().last().expect("a message").role;
     if last == Role::User {
-        let tool_call = ToolCall::new("a", "look", "fern".into());
-        Input::ModelCalled { request, tool_call, decision: None }
+        want.answer(ToolCall::new("a", "look", "fern".into()));
     } else {
-        Input::ModelSaid { request, content: "It is dry.".into() }
+        want.answer("It is dry.");
     }
+    Ok(())
 }
 
-/// The model has finished its answer.
-fn done(request: RequestNo) -> Input<String> {
-    Input::ModelDone { request, instead: None, ask_again: false }
-}
-
-fn look(_at: &str) -> String {
-    "dry".into()
+/// What goes wrong in here is told to the model.
+fn tool(want: CallTool) -> Result<String, String> {
+    match want.name.as_str() {
+        "look" => Ok("dry".into()),
+        other => Err(format!("there is no tool {other}")),
+    }
 }
 
 fn main() {
-    // No earlier record, none is kept, the default texts and options.
-    let mut core = Core::<String>::new(
-        ResumePoint::default(),
-        Box::new(NoRecorder),
-        Texts::default(),
-        Options::default(),
-    );
-    let mut wants = core.start();
-    let event = Input::Event {
-        tag: 1, // your own number for this message
-        content: "How is the fern?".into(),
-        kind: EventKind::Person,
-        sender: "user".into(),
-        when: When::Shared,
-    };
-    wants.extend(core.step(event).unwrap());
-
-    while !wants.is_empty() {
-        let happened = match wants.remove(0) {
-            Want::AskModel { request, .. } => {
-                let said = core.line().messages();
-                let last = said.last().expect("a message").role;
-                vec![model(last, request), done(request)]
-            }
-            // May this call run? Yes, as the model wrote it.
-            Want::MayCall { question, tool_call } => {
-                let run = Run::new(tool_call.name, tool_call.args);
-                let decision = Decision::Run(run);
-                vec![Input::CallDecided { question, decision }]
-            }
-            Want::CallTool { call, run, .. } => {
-                let content = look(&run.args);
-                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]
-            }
-            _ => continue,
-        };
-        wants.extend(core.step_all(happened).unwrap());
+    let kernel = Kernel::new();
+    kernel.put("How is the fern?");
+    for want in &kernel {
+        match want {
+            Want::AskModel(want) => want.start_thread(model),
+            Want::MayCall(want) => want.run(), // may this call run? yes
+            Want::CallTool(want) => want.start_thread(tool),
+            Want::TurnOver(_) => break,
+            _ => {}
+        }
     }
-    for message in core.line().messages() {
+    for message in kernel.line().messages() {
         let text = message.content().map_or("(tool call: look)", |one| one);
         println!("{:10}{text}", message.role.name());
     }
@@ -232,8 +187,8 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case MayCall():  # may this call run? yes
                 want.run()
-            case CallTool("look", args):
-                want.start(look(**args))
+            case CallTool():
+                want.start({"look": look})
             case TurnOver():
                 break
     for message in kernel.line:  # the conversation
@@ -291,9 +246,11 @@ Karyo 沒有外掛機制：原本要靠外掛做的事，在收到 want 和回�
 
 ## 範例
 
-[`python/examples/`](python/examples) 有十一支不需要 API key 就能跑的程式：tool、規則、重新打開 session、兩個 agent、串流等等。另外一支 [`with_a_real_model.py`](python/examples/with_a_real_model.py) 接真的模型，任何 OpenAI 相容 API 都行。另有三支是照知名 agent 處理訊息、call 和停止的先後順序寫的：[pi](python/examples/in_the_way_of_pi.py) 和 [Claude Code](python/examples/in_the_way_of_claude_code.py) 在檔案開頭列出的情況下，跟 pi-agent-core 1.12.0 和 Claude Code 2.1.358 比對過；[agy](python/examples/in_the_way_of_agy.py) 只依照文件寫成，沒有比對過。
+[五支程式](examples)各有 Python、TypeScript、Rust 三種寫法：從最小的 agent 開始，接著是先問使用者、call 的順序、停止，最後一支會中途被砍掉再接著跑。
 
-Rust 範例在 [`rust/examples/`](rust/examples)，TypeScript 範例在 [`wasm/examples/`](wasm/examples)，其中一個是瀏覽器頁面。
+[`python/examples/`](python/examples) 另外有十一支不需要 API key 就能跑的程式：tool、規則、重新打開 session、兩個 agent、串流等等。另外一支 [`with_a_real_model.py`](python/examples/with_a_real_model.py) 接真的模型，任何 OpenAI 相容 API 都行。另有三支是照知名 agent 處理訊息、call 和停止的先後順序寫的：[pi](python/examples/in_the_way_of_pi.py) 和 [Claude Code](python/examples/in_the_way_of_claude_code.py) 在檔案開頭列出的情況下，跟 pi-agent-core 1.12.0 和 Claude Code 2.1.358 比對過；[agy](python/examples/in_the_way_of_agy.py) 只依照文件寫成，沒有比對過。
+
+另外有[瀏覽器頁面的範例](wasm/examples/page.html)，以及自己寫 `step` 迴圈的最小 agent：[TypeScript](wasm/examples/steps.ts)、[Rust](rust/examples/steps.rs)、[C](c/examples/smallest.c)。
 
 <details>
 <summary>從原始碼建置</summary>

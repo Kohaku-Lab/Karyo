@@ -8,7 +8,7 @@ use super::course::{Course, Stops};
 use super::keeping::Keeping;
 use super::Misuse;
 use crate::creature::conversation::{Line, Message};
-use crate::creature::protocol::{Input, Recorder, ResumePoint, Row, Want};
+use crate::creature::protocol::{Input, Notice, Recorder, ResumePoint, Row, Want};
 use crate::creature::vocab::{CallEnd, CallNo, Content, RowNo, Run, StopFor, Tag, ToolCall};
 
 /// What a step wants, in its order.
@@ -55,8 +55,11 @@ impl Default for Options {
 pub struct Texts<C> {
     /// It goes on in the background. Not used with `Options::compose`.
     pub background_text: C,
-    /// It was stopped before it began.
+    /// It was stopped before it began, or before somebody said whether it may.
     pub stopped_text: C,
+    /// It was stopped while it ran, and said nothing of its own. Only a loop knows of that: the
+    /// `Kernel`, or a `Host`.
+    pub halfway_text: C,
     /// The program ended while it ran, or the conversation came back to it later.
     pub lost_text: C,
 }
@@ -66,6 +69,7 @@ impl Default for Texts<String> {
         Texts {
             background_text: "[it goes on, and its end is told later]".into(),
             stopped_text: "[stopped]".into(),
+            halfway_text: "[stopped while it ran: it may have done some of its work]".into(),
             lost_text: "[cut off: it may have done some of its work]".into(),
         }
     }
@@ -85,6 +89,8 @@ pub(super) struct Source<C> {
     pub call: Option<CallNo>,
     /// How that call ended; None for what is no end of a call.
     pub how: Option<CallEnd>,
+    /// What the model calls it.
+    pub call_id: Option<String>,
     pub sender: String,
     /// None: the wish to answer once more.
     pub content: Option<C>,
@@ -106,10 +112,20 @@ pub(super) struct Running<C> {
     pub run: Option<Run<C>>,
     /// The message of the model that has it.
     pub message: Option<Arc<Message<C>>>,
-    /// Its result and the row of that.
-    pub result: Option<(C, RowNo)>,
+    /// Its result, the row of that, and how it ended.
+    pub result: Option<(C, RowNo, CallEnd)>,
     /// Whether the conversation has no answer to it yet.
     pub unanswered: bool,
+}
+
+/// The answer to a call. `how`: how it ended; None when it goes on.
+pub(super) struct Answer<C> {
+    pub call: CallNo,
+    pub id: String,
+    pub name: String,
+    pub content: C,
+    pub row: RowNo,
+    pub how: Option<CallEnd>,
 }
 
 /// What the host is making words for.
@@ -146,7 +162,7 @@ pub struct Core<C: Content> {
     pub(super) tags: HashMap<Tag, u64>,
     pub(super) running: BTreeMap<CallNo, Running<C>>,
     /// Answers to calls that are not in the conversation yet.
-    pub(super) answers: Vec<(CallNo, String, C, RowNo)>,
+    pub(super) answers: Vec<Answer<C>>,
     pub(super) composing: Composing,
     /// An event the turn makes way for as soon as it is there.
     pub(super) makes_way_for: Option<Tag>,
@@ -222,6 +238,10 @@ impl<C: Content> Core<C> {
         Ok(self.run())
     }
 
+    pub fn texts(&self) -> &Texts<C> {
+        &self.texts
+    }
+
     pub fn line(&self) -> &Line<C> {
         &self.line
     }
@@ -295,13 +315,16 @@ impl<C: Content> Core<C> {
             Input::ModelDone { request, instead, ask_again } if self.course.is_current(request) => {
                 self.hears(Piece::Whole { instead, ask_again });
             }
-            Input::ModelFailed { request, temporary: passes, instead }
+            Input::ModelFailed { request, temporary: passes, instead, forget }
                 if self.course.is_current(request) && !self.asking.is_whole() =>
             {
                 self.course.begun();
-                self.breaks_off();
+                self.breaks_off(false);
                 if let Some(content) = instead {
                     self.said = vec![(0, content)];
+                } else if forget && self.wrote.is_empty() && !self.said.is_empty() {
+                    self.said.clear();
+                    self.tell(Notice::AnswerTakenBack(request));
                 }
                 let said = self.close_answer();
                 self.course.failed(said, passes && self.options.wait);
@@ -339,6 +362,10 @@ impl<C: Content> Core<C> {
             Input::WaitOver { request, why: by } => self.course.wait_over(request, by),
             Input::StopTurn(way) => self.stop(way),
             Input::StopCall(call) => self.course.stop_call(call),
+            Input::StopAll => {
+                self.stop(StopFor::Nothing);
+                self.course.stop_background();
+            }
             Input::MoveToBackground(call) => self.course.move_to_background(call),
             Input::UnblockBehind(call) => self.course.unblock_behind(call),
             Input::SwitchLine { from: of, pieces, any_origin, keep_turn } => {

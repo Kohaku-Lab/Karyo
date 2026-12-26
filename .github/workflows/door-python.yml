@@ -169,6 +169,8 @@ jobs:
       # pip chooses among all of them, as it does on PyPI.
       - run: pip install --no-index --find-links dist --only-binary karyo karyo
       - run: python python/examples/4_again.py
+      - run: for one in examples/*/agent.py; do python -W error "$one"; done
+        shell: bash
       - run: python -W error -m unittest discover -v -s python/tests
 
   try-source:

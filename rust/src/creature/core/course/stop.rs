@@ -217,6 +217,24 @@ impl Course {
         }
     }
 
+    /// Stop the calls that no turn waits for, too.
+    pub fn stop_background(&mut self) {
+        let behind = |call: &crate::creature::calls::Call| {
+            call.waited_by == WaitedBy::Background && !call.is_over()
+        };
+        let calls = self.calls.select(behind);
+        self.hushed.extend(&calls);
+        // The last first, so that none starts because the one before it is gone.
+        for call in calls.into_iter().rev() {
+            self.stop_call(call);
+        }
+    }
+
+    /// Whether the end of this call opens no turn.
+    pub fn is_hushed(&self, call: CallNo) -> bool {
+        self.hushed.contains(&call)
+    }
+
     /// The conversation goes on elsewhere: the turn ends, and so do the calls it leaves
     /// behind. `gone` are those that ran in the background, `unheard` the events of their ends.
     pub fn leave(&mut self, gone: &[CallNo], unheard: &[u64]) {

@@ -133,12 +133,21 @@ class ModelDone:
     def __init__(self, request: int, instead: Content = None, ask_again: bool = False) -> None: ...
 
 class ModelFailed:
-    """The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said."""
+    """The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said.
+    ``forget``: what was said is taken back, when no call stands in it.
+    """
 
     request: int
     temporary: bool
     instead: Content
-    def __init__(self, request: int, temporary: bool = False, instead: Content = None) -> None: ...
+    forget: bool
+    def __init__(
+        self,
+        request: int,
+        temporary: bool = False,
+        instead: Content = None,
+        forget: bool = False,
+    ) -> None: ...
 
 class ModelNotAsked:
     """The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when it
@@ -234,6 +243,13 @@ class StopTurn:
 class StopCall:
     call: int
     def __init__(self, call: int) -> None: ...
+
+class StopAll:
+    """Stop the turn and every call, those in the background too. The model reads of their ends
+    with the next turn, and is not asked because of them.
+    """
+
+    def __init__(self) -> None: ...
 
 class MoveToBackground:
     call: int
@@ -430,6 +446,14 @@ class LineSwitched:
     line: int
     def __init__(self, line: int) -> None: ...
 
+class AnswerTakenBack:
+    """What the model has said in this request was taken back, as before the request is made
+    again. It stands nowhere any more: a screen that shows it takes it away.
+    """
+
+    request: int
+    def __init__(self, request: int) -> None: ...
+
 class TurnEvent:
     """An event as a turn takes it. ``call`` and ``how``: the end of a call, whose name is
     ``sender``.
@@ -465,6 +489,7 @@ class Core:
         retry_on_message: bool = True,
         background_text: Content = None,
         stopped_text: Content = None,
+        halfway_text: Content = None,
         lost_text: Content = None,
     ) -> None: ...
     @classmethod
@@ -560,6 +585,12 @@ class Message:
     @property
     def tool_call_id(self) -> str | None: ...
     @property
+    def sender(self) -> str | None: ...
+    @property
+    def how(self) -> str | None: ...
+    @property
+    def call_id(self) -> str | None: ...
+    @property
     def source_rows(self) -> list[int]: ...
 
 class Line:
@@ -595,13 +626,27 @@ class Storage(Protocol):
 class MemoryStorage:
     def __init__(self) -> None: ...
 
-class VaultStorage:
-    """One KohakuVault file."""
+class FileStorage:
+    """One file that only grows, which Rust and Node read too. What was committed is on the disk
+    itself, also when the power fails. One program at a time writes to it."""
 
     def __init__(self, path: str | PathLike[str]) -> None: ...
+    def write(
+        self, rows: Sequence[tuple[int, str, bytes]], states: Sequence[tuple[str, str, bytes]]
+    ) -> None: ...
+    def rows(self, after: int = 0) -> list[tuple[int, str, bytes]]: ...
+    def state(self, name: str, key: str) -> bytes | None: ...
+
+class VaultStorage:
+    """One KohakuVault file. One program at a time writes a session to it, which `lock=False` leaves
+    to yours."""
+
+    def __init__(self, path: str | PathLike[str], *, lock: bool = True) -> None: ...
 
 class Session:
-    def __init__(self, storage: MemoryStorage | VaultStorage | Storage | None = None) -> None: ...
+    def __init__(
+        self, storage: MemoryStorage | FileStorage | VaultStorage | Storage | None = None
+    ) -> None: ...
     def writer(self, name: str) -> Writer: ...
     def commit(self, up_to: int = 0) -> int: ...
     def rows(self, name: str | None = None, after: int = 0) -> list[dict[str, Any]]: ...
@@ -640,3 +685,34 @@ class OpenCall:
     run: Run
     background: bool
     rerun: bool
+
+class Host:
+    """The stepped part of ``Kernel``: which wants are open, and what follows when their work ends.
+
+    It is no part of the public face.
+    """
+
+    commits: bool
+    def __init__(
+        self,
+        core: Core,
+        skips_commits: bool,
+        retry: tuple[float, float, float] | None = None,
+    ) -> None: ...
+    def start(self) -> None: ...
+    def step(self, *inputs: Any) -> None: ...
+    def answer(self, no: int, input: Any) -> bool: ...
+    def taken(self, no: int) -> None: ...
+    def started(self, no: int, patience: float) -> None: ...
+    def because(self, no: int, why: str) -> None: ...
+    def stops(self, call: int) -> bool: ...
+    def ended(
+        self, no: int, how: str, content: Content = None, temporary: bool = False
+    ) -> bool: ...
+    def woke(self, timer: int) -> None: ...
+    def committed(self, up_to: int) -> None: ...
+    def not_committed(self, up_to: int) -> None: ...
+    def commit_again(self) -> None: ...
+    def skip_commit(self) -> None: ...
+    def kill(self) -> None: ...
+    def acts(self) -> list[tuple[Any, ...]]: ...

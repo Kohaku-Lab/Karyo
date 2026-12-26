@@ -15,7 +15,7 @@
       "step": [{"type": "messages_composed", "ticket": 1, "messages": ["ann: Dig."]}],
       "out": [
         {"type": "turn_began"},
-        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig."}]}
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig.", "sender": "ann"}]}
       ]
     },
     {
@@ -54,7 +54,7 @@
       ],
       "out": [
         {"type": "turn_began"},
-        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig."}, {"role": "assistant", "content": "I ", "calls": [{"id": "x", "name": "dig", "args": {}}, {"id": "y", "name": "dig", "args": {}}]}, {"role": "tool", "content": "(never ran)", "tool_call_id": "y"}, {"role": "tool", "content": "it digs on", "tool_call_id": "x"}, {"role": "user", "content": "ann: Water instead. (Dig was left undone.)"}]}
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig.", "sender": "ann"}, {"role": "assistant", "content": "I ", "calls": [{"id": "x", "name": "dig", "args": {}}, {"id": "y", "name": "dig", "args": {}}]}, {"role": "tool", "content": "(never ran)", "tool_call_id": "y", "how": "stopped"}, {"role": "tool", "content": "it digs on", "tool_call_id": "x", "how": "ignored_stop"}, {"role": "user", "content": "ann: Water instead. (Dig was left undone.)", "sender": "ann"}]}
       ]
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig."}, {"role": "assistant", "content": "I ", "calls": [{"id": "x", "name": "dig", "args": {}}, {"id": "y", "name": "dig", "args": {}}]}, {"role": "tool", "content": "(never ran)", "tool_call_id": "y"}, {"role": "tool", "content": "it digs on", "tool_call_id": "x"}, {"role": "user", "content": "ann: Water instead. (Dig was left undone.)"}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "ann: Dig.", "sender": "ann"}, {"role": "assistant", "content": "I ", "calls": [{"id": "x", "name": "dig", "args": {}}, {"id": "y", "name": "dig", "args": {}}]}, {"role": "tool", "content": "(never ran)", "tool_call_id": "y", "how": "stopped"}, {"role": "tool", "content": "it digs on", "tool_call_id": "x", "how": "ignored_stop"}, {"role": "user", "content": "ann: Water instead. (Dig was left undone.)", "sender": "ann"}, {"role": "assistant", "calls": [{"id": "z", "name": "water", "args": {}}]}, {"role": "tool", "content": "(never ran)", "tool_call_id": "z", "how": "stopped"}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

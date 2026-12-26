@@ -11,3 +11,23 @@ repository.workspace = true
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+
+[[example]]
+name = "1_smallest"
+path = "../examples/1_smallest/agent.rs"
+
+[[example]]
+name = "2_asking"
+path = "../examples/2_asking/agent.rs"
+
+[[example]]
+name = "3_in_order"
+path = "../examples/3_in_order/agent.rs"
+
+[[example]]
+name = "4_a_word_and_a_stop"
+path = "../examples/4_a_word_and_a_stop/agent.rs"
+
+[[example]]
+name = "5_opened_again"
+path = "../examples/5_opened_again/agent.rs"

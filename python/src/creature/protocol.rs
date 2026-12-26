@@ -29,9 +29,10 @@ classes! {
         request: u64, instead: Option<PyObject>, ask_again: bool,
     } (request, instead = None, ask_again = false);
     /// The request failed. `temporary`: waiting may help. `instead` replaces what was said.
+    /// `forget`: what was said is taken back, when no call stands in it.
     ModelFailed {
-        request: u64, temporary: bool, instead: Option<PyObject>,
-    } (request, temporary = false, instead = None);
+        request: u64, temporary: bool, instead: Option<PyObject>, forget: bool,
+    } (request, temporary = false, instead = None, forget = false);
     /// The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when
     /// it goes on in a later one.
     ModelNotAsked { request: u64, how: String } (request, how = "refused".into());
@@ -68,6 +69,9 @@ classes! {
         for_event: Option<PyObject>, for_waiting: bool, not_needed: bool,
     } (for_event = None, for_waiting = false, not_needed = false);
     StopCall { call: u64 } (call);
+    /// Stop the turn and every call, those in the background too. The model reads of their ends
+    /// with the next turn, and is not asked because of them.
+    StopAll {} ();
     MoveToBackground { call: u64 } (call);
     /// The calls behind this one wait no longer.
     UnblockBehind { call: u64 } (call);
@@ -128,6 +132,9 @@ classes! {
     EventSettled { tag: Option<PyObject>, how: String } (tag, how);
     /// Another line is in use.
     LineSwitched { line: u64 } (line);
+    /// What the model has said in this request was taken back, as before the request is made
+    /// again. It stands nowhere any more: a screen that shows it takes it away.
+    AnswerTakenBack { request: u64 } (request);
 
     /// An event that no turn has taken. `event`: its number, for `EventsChosen`. `when`: shared,
     /// own_turn or no_wake.

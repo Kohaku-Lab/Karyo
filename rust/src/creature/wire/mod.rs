@@ -1,5 +1,6 @@
 //! A core over bytes: every input, want and row is MessagePack. The C door and the WebAssembly
-//! door are this and nothing else. `docs/format.md` says what the bytes hold.
+//! door are this and nothing else. [The format](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/format.md) says
+//! what the bytes hold.
 
 mod door;
 mod raw;

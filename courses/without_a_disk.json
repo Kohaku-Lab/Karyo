@@ -75,7 +75,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig and water.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": {}}, {"id": "b", "name": "water", "args": {}}], "call_rows": [5, 6]}, {"role": "tool", "content": "[stopped]", "tool_call_id": "b", "source_rows": [7]}, {"role": "tool", "content": "dug", "tool_call_id": "a", "source_rows": [11]}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig and water.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "dig", "args": {}}, {"id": "b", "name": "water", "args": {}}, {"id": "c", "name": "sweep", "args": {}}], "call_rows": [5, 6, 8]}, {"role": "tool", "content": "[stopped]", "tool_call_id": "b", "source_rows": [7], "how": "stopped"}, {"role": "tool", "content": "[stopped]", "tool_call_id": "c", "source_rows": [9], "how": "stopped"}, {"role": "tool", "content": "dug", "tool_call_id": "a", "source_rows": [14], "how": "ok"}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

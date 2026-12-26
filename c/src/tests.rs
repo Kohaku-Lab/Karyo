@@ -54,3 +54,49 @@ fn a_failure_is_told_until_the_next_call() {
         karyo_free(none);
     }
 }
+
+/// `{"loop": true, "name": name, "rows": []}`
+fn named(name: &str) -> Vec<u8> {
+    let mut to = vec![0x83, 0xa4];
+    to.extend(b"loop\xc3\xa4name");
+    to.push(0xa0 + name.len() as u8);
+    to.extend(name.as_bytes());
+    to.extend(b"\xa4rows\x90");
+    to
+}
+
+#[test]
+fn another_agent_opens_beside_one_with_a_session() {
+    unsafe {
+        let open = |beside: *mut Karyo, name: &str| {
+            let (options, mut made) = (named(name), std::ptr::null_mut());
+            let how = match beside.is_null() {
+                true => karyo_open(options.as_ptr(), options.len(), &mut made),
+                false => karyo_open_beside(beside, options.as_ptr(), options.len(), &mut made),
+            };
+            (how, made)
+        };
+        let (how, ann) = open(std::ptr::null_mut(), "ann");
+        assert_eq!(how, OK);
+        let (how, bob) = open(ann, "bob");
+        assert_eq!(how, OK);
+        let (how, taken) = open(ann, "bob");
+        assert_eq!(
+            (how, (*taken).error.to_str()),
+            (UNREADABLE, Ok("\"bob\" has a writer already"))
+        );
+        // Each is freed by itself, in any order, and a name is free then.
+        karyo_free(ann);
+        karyo_free(taken);
+        let (how, again) = open(bob, "ann");
+        assert_eq!(how, OK);
+        karyo_free(bob);
+        karyo_free(again);
+        // One without a session has none to share.
+        let alone = opened();
+        let (how, none) = open(alone, "ann");
+        assert_eq!(how, UNREADABLE);
+        karyo_free(alone);
+        karyo_free(none);
+    }
+}

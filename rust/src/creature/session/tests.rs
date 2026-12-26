@@ -178,7 +178,14 @@ fn a_message_refers_to_the_row_that_says_the_same() {
     let mut line = Line::default();
     let ends: Vec<u64> = ["fern", "moss", "clover"]
         .iter()
-        .map(|said| writer.row(Row::CallEnded { call: 1, how: CallEnd::Ok, content: &text(said) }))
+        .map(|said| {
+            writer.row(Row::CallEnded {
+                call: 1,
+                how: CallEnd::Ok,
+                content: &text(said),
+                no_wake: false,
+            })
+        })
         .collect();
     // The second was changed on its way, the third stands in a message with something else.
     for (takes, said) in [
@@ -211,7 +218,12 @@ fn a_writer_does_not_keep_every_result_in_memory() {
     let mut ends = Vec::new();
     for no in 0..4 {
         let content = text(&format!("{no} {large}"));
-        ends.push(writer.row(Row::CallEnded { call: 1, how: CallEnd::Ok, content: &content }));
+        ends.push(writer.row(Row::CallEnded {
+            call: 1,
+            how: CallEnd::Ok,
+            content: &content,
+            no_wake: false,
+        }));
     }
     // The first is forgotten, so its message has the words itself.
     for (no, end) in ends.into_iter().enumerate() {

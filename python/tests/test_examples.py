@@ -15,7 +15,7 @@ SAID = {
         "[it goes on, and its end is told later]",
         "assistant Yes, I hear you. I am still looking.",
         "user      [look has ended] look is done",
-        "tool      [stopped]",
+        "tool      [stopped while it ran: it may have done some of its work]",
         "assistant Awake again.",
     ],
     "3_plugin": [

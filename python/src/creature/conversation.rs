@@ -60,13 +60,11 @@ impl PyMessage {
             }
         }
         Ok(PyMessage(Arc::new(Message {
-            role,
             said,
             calls,
-            call_rows: Vec::new(),
             tool_call_id,
             source_rows,
-            mark: Default::default(),
+            ..Message::empty(role)
         })))
     }
 
@@ -143,6 +141,26 @@ impl PyMessage {
     #[getter]
     fn tool_call_id(&self) -> Option<&str> {
         self.0.tool_call_id.as_deref()
+    }
+
+    /// Who says it, when it has the role of the user and is not the user's: the sender of its
+    /// event, or the name of a call that has ended in the background. Else None.
+    #[getter]
+    fn sender(&self) -> Option<&str> {
+        self.0.sender.as_deref()
+    }
+
+    /// How the call ended that it tells of, as its answer or later from the background: ok, error,
+    /// refused, stopped, ignored_stop, or lost when the program ended while it ran. Else None.
+    #[getter]
+    fn how(&self) -> Option<&'static str> {
+        self.0.how.map(Named::name)
+    }
+
+    /// The id of the call that has ended in the background, when it tells of that.
+    #[getter]
+    fn call_id(&self) -> Option<&str> {
+        self.0.call_id.as_deref()
     }
 
     #[getter]

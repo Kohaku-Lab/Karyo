@@ -1,6 +1,7 @@
 """Two agents that send each other events, and one with a helper and a plugin that writes too."""
 
 import asyncio
+from functools import partial
 
 from karyo.creature import (
     AskModel,
@@ -33,6 +34,11 @@ async def helper(caller, task):
                 return said
 
 
+def send(caller, to, text):
+    team[to].put(text, sender=caller, own_turn=True)
+    return "sent"
+
+
 async def member(name, *answers):
     kernel, model = Kernel(session, name), scripted(*answers)
     team[name] = kernel
@@ -42,11 +48,8 @@ async def member(name, *answers):
                 want.start(want.answer_all(model(messages)))
             case MayCall():
                 want.run()
-            case CallTool("helper", args):
-                want.start(helper(name, args["task"]))
-            case CallTool("send", args):
-                team[args["to"]].put(args["text"], sender=name, own_turn=True)
-                want.done("sent")
+            case CallTool():
+                want.start({"helper": partial(helper, name), "send": partial(send, name)})
 
 
 async def main():

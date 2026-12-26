@@ -1,0 +1,149 @@
+{
+  "about": "The loop asks again by itself, says why a turn failed, and stops the calls in the background with everything else.",
+  "steps": [
+    {
+      "open": {"loop": true, "retry": {"first": 100, "in_all": 300}},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Go.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}], "want": 1},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 1, "content": "At on"},
+        {"type": "ended", "want": 1, "how": "error", "content": "the line is down", "temporary": true}
+      ],
+      "out": [{"type": "answer_taken_back", "request": 1}, {"type": "request_failed", "why": "the line is down", "timer": 1, "after": 100}]
+    },
+    {
+      "step": [{"type": "woke", "timer": 1}],
+      "out": [{"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}], "want": 2}]
+    },
+    {
+      "step": [{"type": "answer", "want": 2, "input": {"type": "model_failed", "request": 2, "temporary": true}, "why": "it has too much to do"}],
+      "out": [{"type": "request_failed", "why": "it has too much to do", "timer": 2, "after": 200}]
+    },
+    {
+      "step": [{"type": "woke", "timer": 2}],
+      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}], "want": 3}]
+    },
+    {
+      "step": [{"type": "ended", "want": 3, "how": "stopped"}],
+      "out": [
+        {"type": "request_failed", "why": "its work was stopped"},
+        {"type": "turn_over", "how": "failed", "why": "its work was stopped"},
+        {"type": "event_settled", "tag": "a", "how": "failed"},
+        {"type": "quiet", "is_quiet": true}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Go.", "tag": "b"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 4, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}], "want": 4},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [{"type": "ended", "want": 4, "how": "error", "content": "one", "temporary": true}],
+      "out": [{"type": "request_failed", "why": "one", "timer": 3, "after": 100}]
+    },
+    {
+      "step": [{"type": "woke", "timer": 3}],
+      "out": [{"type": "ask_model", "request": 5, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}], "want": 5}]
+    },
+    {
+      "step": [{"type": "ended", "want": 5, "how": "error", "content": "two", "temporary": true}],
+      "out": [{"type": "request_failed", "why": "two", "timer": 4, "after": 200}]
+    },
+    {
+      "step": [{"type": "woke", "timer": 4}],
+      "out": [{"type": "ask_model", "request": 6, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}], "want": 6}]
+    },
+    {
+      "step": [{"type": "ended", "want": 6, "how": "error", "content": "three", "temporary": true}],
+      "out": [
+        {"type": "request_failed", "why": "three (asked 3 times)"},
+        {"type": "turn_over", "how": "failed", "why": "three (asked 3 times)"},
+        {"type": "event_settled", "tag": "b", "how": "failed"},
+        {"type": "quiet", "is_quiet": true}
+      ]
+    },
+    {
+      "step": [{"type": "event", "content": "Look.", "tag": "c"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 7, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}, {"role": "user", "content": "Look."}], "want": 7},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 7, "tool_call": {"id": "a", "name": "look", "args": null}, "decision": {"run": {}}},
+        {"type": "ended", "want": 7}
+      ],
+      "out": [{"type": "call_tool", "call": 1, "id": "a", "run": {"name": "look", "args": null, "ordered": false, "background": false, "notify": true}, "want": 8}]
+    },
+    {
+      "step": [
+        {"type": "taken", "want": 8},
+        {"type": "event", "content": "Are you there?", "tag": "d"}
+      ],
+      "out": [
+        {"type": "call_in_background", "call": 1, "still_blocks": false},
+        {"type": "ask_model", "request": 8, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}, {"role": "user", "content": "Look."}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?"}], "want": 9}
+      ]
+    },
+    {
+      "step": [{"type": "stop_all"}],
+      "out": [
+        {"type": "cancel", "want": 9},
+        {"type": "cancel", "want": 8},
+        {"type": "turn_over", "how": "stopped"},
+        {"type": "event_settled", "tag": "c", "how": "stopped"},
+        {"type": "event_settled", "tag": "d", "how": "stopped"}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}, {"role": "user", "content": "Look."}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?"}], "open_calls": [{"call": 1, "id": "a", "name": "look", "stops": true}], "waiting_events": []}
+    },
+    {
+      "step": [{"type": "answer", "want": 8, "input": {"type": "tool_result", "call": 1, "content": "half of it", "how": "stopped"}}],
+      "out": [{"type": "quiet", "is_quiet": true}]
+    },
+    {
+      "step": [{"type": "event", "content": "And now?"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 9, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}, {"role": "user", "content": "Go."}, {"role": "user", "content": "Look."}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?"}, {"role": "user", "content": "[look has ended] half of it", "sender": "look", "how": "stopped", "call_id": "a"}, {"role": "user", "content": "And now?"}], "want": 10},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "open": {"loop": true, "retry": true},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "step": [{"type": "event", "content": "Go."}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go."}], "want": 1},
+        {"type": "quiet", "is_quiet": false}
+      ]
+    },
+    {
+      "step": [{"type": "ended", "want": 1, "how": "error", "content": "down", "temporary": true}],
+      "out": [{"type": "request_failed", "why": "down", "timer": 1, "after": 1000}]
+    },
+    {
+      "open": {"loop": true, "retry": {"first": "soon"}},
+      "fails": "unreadable"
+    }
+  ]
+}

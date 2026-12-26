@@ -144,7 +144,8 @@ def for_people(value):
 
 
 def courses():
-    for path in sorted(HERE.glob("*.json")):
+    # Those of `loop` are for the doors that take bytes.
+    for path in sorted([*HERE.glob("*.json"), *HERE.glob("loop/*.json")]):
         yield path.stem, json.loads(path.read_text("utf-8"))
 
 

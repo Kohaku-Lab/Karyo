@@ -5,7 +5,7 @@ use std::fmt;
 use super::course::Phase;
 use super::Core;
 use crate::creature::protocol::Input;
-use crate::creature::vocab::{Content, Decision, Named, QuestionNo, TurnEnd};
+use crate::creature::vocab::{CallEnd, Content, Decision, Named, QuestionNo, TurnEnd};
 
 /// The host reported what cannot have happened. The core is as it was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,8 +77,9 @@ impl<C: Content> Core<C> {
                     None => Ok(()),
                 }
             }
-            Input::ToolResult { call, .. } => {
+            Input::ToolResult { call, how, .. } => {
                 self.known_call(*call)?;
+                refuse(*how == CallEnd::Lost, &|| "no result says that a call is lost".into())?;
                 let waits = self.keeping.is_held(*call) || self.course.calls().is_waiting(*call);
                 refuse(waits, &|| format!("the call {call} was not started"))
             }

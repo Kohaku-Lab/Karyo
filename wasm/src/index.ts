@@ -1,23 +1,31 @@
 /**
  * Karyo, the kernel of an agent.
  *
- *     const karyo = await load();
- *     const core = karyo.open();
- *     for (const want of core.step({ type: "event", content: "Hello" })) { ... }
+ *     const kernel = await Kernel.open();
+ *     kernel.put("Hello");
+ *     for await (const want of kernel) { ... }
+ *
+ * `load` and `Core` are the same without the loop: one step in, a list of wants out.
  */
 import { pack, unpack } from "./pack.ts";
 import type { Content } from "./pack.ts";
-import type { Input, Options, ResumePoint, Start, State, Want } from "./protocol.ts";
+import type { Act, Input, Options, ResumePoint, Said, Start, State, Want } from "./protocol.ts";
 
 export { pack, unpack };
 export type { Content };
-export type * from "./protocol.ts";
+export { ToolCall } from "./protocol.ts";
+export type { Act, CallEnd, Decision, EventKind, Input, KeptRow, Message, Options, Piece, ResumePoint, Retry, Run, Said, Start, State, TurnEnd, TurnEvent, WaitingEvent, Want } from "./protocol.ts";
+export { AskModel, CallTool, ChooseEvents, ComposeMessages, Kernel, MayCall, Temporary, WaitForModel, WrapUpTurn } from "./kernel.ts";
+export type { KernelOptions, KernelWant, Notice, OpenCall, PutOptions, Tools, Turn, TurnOver, WhichCall } from "./kernel.ts";
+export { MemoryStorage } from "./storage.ts";
+export type { Storage } from "./storage.ts";
 
 /** The functions of karyo.h, and two for memory. A pointer is a number. */
 type Functions = {
   memory: WebAssembly.Memory;
   karyo_format(): number;
   karyo_open(options: number, length: number, made: number): number;
+  karyo_open_beside(one: number, options: number, length: number, made: number): number;
   karyo_start(one: number, how: number, length: number): number;
   karyo_step(one: number, inputs: number, length: number): number;
   karyo_look(one: number): number;
@@ -79,8 +87,12 @@ export class Karyo {
   }
 
   open(options?: Options): Core {
+    return this.#made(options, (at, length) => this.#has.karyo_open(at, length, this.#place));
+  }
+
+  #made(options: Options | undefined, open: (at: number, length: number) => number): Core {
     const has = this.#has;
-    const made = whole(() => this.#given(options, (at, length) => has.karyo_open(at, length, this.#place)));
+    const made = whole(() => this.#given(options, open));
     const one = new DataView(has.memory.buffer).getUint32(this.#place, true);
     if (made !== 0) {
       const why = this.#why(one);
@@ -94,7 +106,8 @@ export class Karyo {
       const at = which < 0 ? undefined : which;
       throw how === MISUSE ? new Misuse(this.#why(one), (this.#out(one) ?? []) as Want[], at) : new Unreadable(this.#why(one), at);
     };
-    return new Core(one, call, this.#out(one) as unknown as ResumePoint, () => has.karyo_free(one));
+    const beside = (options: Options) => this.#made(options, (at, length) => has.karyo_open_beside(one, at, length, this.#place));
+    return new Core(one, call, this.#out(one) as unknown as ResumePoint, () => has.karyo_free(one), beside);
   }
 
   /** Call `work` with the packed value in the memory of the kernel. */
@@ -141,9 +154,10 @@ export class Core {
   #one: number;
   readonly #call: Call;
   readonly #release: () => void;
+  readonly #beside: (options: Options) => Core;
   #broken: Broken | undefined;
 
-  constructor(one: number, call: Call, resumePoint: ResumePoint, release: () => void) {
+  constructor(one: number, call: Call, resumePoint: ResumePoint, release: () => void, beside: (options: Options) => Core) {
     this.#one = one;
     this.#call = (work, given) => {
       try {
@@ -154,6 +168,7 @@ export class Core {
       }
     };
     this.#release = release;
+    this.#beside = beside;
     this.resumePoint = resumePoint;
   }
 
@@ -170,9 +185,18 @@ export class Core {
   }
 
   /** Take in what happened, all of it in one moment. The wants are carried out in their order. */
-  step(...inputs: Input[]): Want[] {
+  step(...inputs: Input[]): Want[];
+  /** With the option `loop`. */
+  step(...inputs: Said[]): Act[];
+  step(...inputs: Said[]): Act[] {
     const one = this.#mine;
     return this.#call((has, at, length) => has.karyo_step(one, at, length), inputs);
+  }
+
+  /** Another agent in the session of this one, under a `name` of its own. `rows`: what is kept by now. */
+  openBeside(options: Options): Core {
+    void this.#mine;
+    return this.#beside(options);
   }
 
   look(): State {

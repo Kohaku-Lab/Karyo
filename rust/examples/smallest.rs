@@ -1,70 +1,42 @@
 //! The smallest whole agent: a model, one tool, one message.
 
 use karyo::creature::conversation::Role;
-use karyo::creature::core::{Core, Options, Texts};
-use karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};
-use karyo::creature::vocab::{CallEnd, Decision, EventKind, Named};
-use karyo::creature::vocab::{RequestNo, Run, ToolCall, When};
+use karyo::creature::kernel::{AskModel, CallTool, Failed};
+use karyo::creature::vocab::{Named, ToolCall};
+use karyo::creature::{Kernel, Want};
 
 /// Your model service goes here. This one calls the tool, then answers.
-fn model(last: Role, request: RequestNo) -> Input<String> {
+fn model(want: AskModel) -> Result<(), Failed> {
+    let last = want.messages().last().expect("a message").role;
     if last == Role::User {
-        let tool_call = ToolCall::new("a", "look", "fern".into());
-        Input::ModelCalled { request, tool_call, decision: None }
+        want.answer(ToolCall::new("a", "look", "fern".into()));
     } else {
-        Input::ModelSaid { request, content: "It is dry.".into() }
+        want.answer("It is dry.");
     }
+    Ok(())
 }
 
-/// The model has finished its answer.
-fn done(request: RequestNo) -> Input<String> {
-    Input::ModelDone { request, instead: None, ask_again: false }
-}
-
-fn look(_at: &str) -> String {
-    "dry".into()
+/// What goes wrong in here is told to the model.
+fn tool(want: CallTool) -> Result<String, String> {
+    match want.name.as_str() {
+        "look" => Ok("dry".into()),
+        other => Err(format!("there is no tool {other}")),
+    }
 }
 
 fn main() {
-    // No earlier record, none is kept, the default texts and options.
-    let mut core = Core::<String>::new(
-        ResumePoint::default(),
-        Box::new(NoRecorder),
-        Texts::default(),
-        Options::default(),
-    );
-    let mut wants = core.start();
-    let event = Input::Event {
-        tag: 1, // your own number for this message
-        content: "How is the fern?".into(),
-        kind: EventKind::Person,
-        sender: "user".into(),
-        when: When::Shared,
-    };
-    wants.extend(core.step(event).unwrap());
-
-    while !wants.is_empty() {
-        let happened = match wants.remove(0) {
-            Want::AskModel { request, .. } => {
-                let said = core.line().messages();
-                let last = said.last().expect("a message").role;
-                vec![model(last, request), done(request)]
-            }
-            // May this call run? Yes, as the model wrote it.
-            Want::MayCall { question, tool_call } => {
-                let run = Run::new(tool_call.name, tool_call.args);
-                let decision = Decision::Run(run);
-                vec![Input::CallDecided { question, decision }]
-            }
-            Want::CallTool { call, run, .. } => {
-                let content = look(&run.args);
-                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]
-            }
-            _ => continue,
-        };
-        wants.extend(core.step_all(happened).unwrap());
+    let kernel = Kernel::new();
+    kernel.put("How is the fern?");
+    for want in &kernel {
+        match want {
+            Want::AskModel(want) => want.start_thread(model),
+            Want::MayCall(want) => want.run(), // may this call run? yes
+            Want::CallTool(want) => want.start_thread(tool),
+            Want::TurnOver(_) => break,
+            _ => {}
+        }
     }
-    for message in core.line().messages() {
+    for message in kernel.line().messages() {
         let text = message.content().map_or("(tool call: look)", |one| one);
         println!("{:10}{text}", message.role.name());
     }

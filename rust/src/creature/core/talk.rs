@@ -1,10 +1,10 @@
 //! What the model says, and what its calls bring.
 
-use super::step::Running;
+use super::step::{Answer, Running};
 use super::Core;
 use crate::creature::conversation::{Message, Role};
 use crate::creature::protocol::Row;
-use crate::creature::vocab::{CallEnd, CallNo, Content, Decision, ToolCall};
+use crate::creature::vocab::{CallEnd, CallNo, Content, Decision, RowNo, Run, ToolCall};
 
 impl<C: Content> Core<C> {
     /// Put a message behind the line. The rules of calls and those of the line agree, so it
@@ -23,11 +23,7 @@ impl<C: Content> Core<C> {
             Decision::Run(run) => (Some(run), None),
             Decision::Refuse(why) => (None, Some(why)),
         };
-        let row = self.keeping.keep(Row::Call {
-            text_before: &self.said[self.said.partition_point(|(at, _)| *at < self.wrote.len())..],
-            tool_call: &said,
-            run: run.as_ref(),
-        });
+        let row = self.is_written(&said, run.as_ref());
         let call = match &run {
             Some(run) => {
                 let named = |id: &String| self.wrote.iter().find(|(.., one)| one.id == *id);
@@ -39,9 +35,10 @@ impl<C: Content> Core<C> {
             None => self.course.called(false, false, true, true, Vec::new()),
         };
         let result = why.map(|content| {
+            let how = CallEnd::Refused;
             let end =
-                self.keep(Row::CallEnded { call: row, how: CallEnd::Refused, content: &content });
-            (content, end)
+                self.keep(Row::CallEnded { call: row, how, content: &content, no_wake: false });
+            (content, end, how)
         });
         let (id, name) = (said.id.clone(), said.name.clone());
         if id.is_empty() {
@@ -49,6 +46,26 @@ impl<C: Content> Core<C> {
         }
         let one = Running { id, name, row, run, message: None, result, unanswered: true };
         self.running.insert(call, one);
+        self.wrote.push((call, row, said));
+    }
+
+    /// The row of a call, with what was said before it.
+    fn is_written(&mut self, tool_call: &ToolCall<C>, run: Option<&Run<C>>) -> RowNo {
+        let from = self.said.partition_point(|(at, _)| *at < self.wrote.len());
+        let text_before = &self.said[from..];
+        self.keeping.keep(Row::Call { text_before, tool_call, run })
+    }
+
+    /// The turn was stopped before anybody said whether this call may run. It is behind all that
+    /// have a number, and gets none.
+    pub(super) fn stopped_undecided(&mut self, said: ToolCall<C>) {
+        let (call, how) = (CallNo::MAX, CallEnd::Stopped);
+        let row = self.is_written(&said, None);
+        let content = self.texts.stopped_text.clone();
+        let end = self.keep(Row::CallEnded { call: row, how, content: &content, no_wake: false });
+        let (id, name, how) = (said.id.clone(), said.name.clone(), Some(how));
+        self.answers
+            .push(Answer { call, id, name, content, row: end, how });
         self.wrote.push((call, row, said));
     }
 
@@ -97,9 +114,10 @@ impl<C: Content> Core<C> {
     }
 
     fn has_result(&mut self, call: CallNo, row: u64, content: C, how: CallEnd) {
-        let end = self.keep(Row::CallEnded { call: row, how, content: &content });
+        let no_wake = self.course.is_hushed(call);
+        let end = self.keep(Row::CallEnded { call: row, how, content: &content, no_wake });
         if let Some(one) = self.running.get_mut(&call) {
-            one.result = Some((content, end));
+            one.result = Some((content, end, how));
         }
     }
 
@@ -114,10 +132,12 @@ impl<C: Content> Core<C> {
 
     pub(super) fn answer(&mut self, call: CallNo) {
         if let Some(one) = self.running.remove(&call) {
-            let (content, row) = one
+            let (content, row, how) = one
                 .result
-                .unwrap_or_else(|| (self.texts.stopped_text.clone(), 0));
-            self.answers.push((call, one.id, content, row));
+                .unwrap_or_else(|| (self.texts.stopped_text.clone(), 0, CallEnd::Stopped));
+            let (id, name, how) = (one.id, one.name, Some(how));
+            self.answers
+                .push(Answer { call, id, name, content, row, how });
         }
     }
 
@@ -125,15 +145,21 @@ impl<C: Content> Core<C> {
     /// without an id is a message of its own.
     pub(super) fn add_answers(&mut self) {
         let mut answers = std::mem::take(&mut self.answers);
-        answers.sort_by_key(|(call, id, ..)| (id.is_empty(), *call));
-        for (call, id, content, row) in answers {
-            if !id.is_empty() {
-                self.say(Message::answer(id, content, row));
+        answers.sort_by_key(|one| (one.id.is_empty(), one.call));
+        for one in answers {
+            if !one.id.is_empty() {
+                self.say(Message::answer(one.id, one.content, one.row, one.how));
             } else if self.line.open_calls().is_empty() {
-                let source_rows = if row > 0 { vec![row] } else { Vec::new() };
-                self.say(Message { source_rows, ..Message::new(Role::User, content) });
+                let source_rows = if one.row > 0 {
+                    vec![one.row]
+                } else {
+                    Vec::new()
+                };
+                let (sender, how) = (Some(one.name), one.how);
+                let said = Message::new(Role::User, one.content);
+                self.say(Message { source_rows, sender, how, ..said });
             } else {
-                self.answers.push((call, id, content, row));
+                self.answers.push(one);
             }
         }
     }

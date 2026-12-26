@@ -1,14 +1,19 @@
-/** Whether examples/page.html works: `node scripts/in_a_browser.ts CHROME`. It opens no window. */
+/** Whether examples/page.html and PageStorage work: `node scripts/in_a_browser.ts BROWSER`, a Chrome or a Firefox. It opens no window. */
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 
 const HERE = new URL("../", import.meta.url);
+const BROWSER = process.argv[2] ?? "chrome";
 const KINDS: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
-const EXPECTED = "user: How is the fern?\nassistant: It is dry.";
+/** What each page says at the end. */
+const PAGES = {
+  "examples/page.html": "user: How is the fern?\nassistant: It is dry.",
+  "tests/page_storage.html": "all is well",
+};
 
 /** Put into the page: it tells the server what it says, or what went wrong. */
 const TELL = `<script>
@@ -24,7 +29,6 @@ const TELL = `<script>
 </script>`;
 
 let resolve: (said: string) => void, reject: (why: unknown) => void;
-const told = new Promise<string>((done, failed) => ([resolve, reject] = [done, failed]));
 const server = createServer(async (asked, answer) => {
   const path = new URL(asked.url ?? "/", "http://localhost").pathname;
   if (path === "/told") {
@@ -43,21 +47,26 @@ const server = createServer(async (asked, answer) => {
   }
 });
 await new Promise<void>((begun) => server.listen(0, "127.0.0.1", begun));
-const profile = await mkdtemp(join(tmpdir(), "karyo-"));
-const page = `http://127.0.0.1:${(server.address() as AddressInfo).port}/examples/page.html`;
-const words = ["--headless", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, page];
-const browser = spawn(process.argv[2] ?? "chrome", words, { stdio: "ignore" });
-const ended = new Promise<void>((done) => browser.once("exit", () => done()));
-browser.once("error", (why) => reject(why));
-const late = setTimeout(() => reject(new Error("the page has said nothing for a minute")), 60_000);
-try {
-  const said = await told;
-  if (said !== EXPECTED) throw new Error(`the page says\n${said}`);
-  console.log("the page says what it should");
-} finally {
-  clearTimeout(late);
-  if (browser.pid !== undefined && browser.kill()) await ended;
-  server.close();
-  server.closeAllConnections();
-  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+for (const [page, expected] of Object.entries(PAGES)) {
+  const told = new Promise<string>((done, failed) => ([resolve, reject] = [done, failed]));
+  const profile = await mkdtemp(join(tmpdir(), "karyo-"));
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${page}`;
+  const words = /firefox/i.test(basename(BROWSER))
+    ? ["--headless", "--no-remote", "--profile", profile, address]
+    : ["--headless", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, address];
+  const browser = spawn(BROWSER, words, { stdio: "ignore" });
+  const ended = new Promise<void>((done) => browser.once("exit", () => done()));
+  browser.once("error", (why) => reject(why));
+  const late = setTimeout(() => reject(new Error(`${page} has said nothing for a minute`)), 60_000);
+  try {
+    const said = await told;
+    if (said !== expected) throw new Error(`${page} says\n${said}`);
+    console.log(`${page} says what it should`);
+  } finally {
+    clearTimeout(late);
+    if (browser.pid !== undefined && browser.kill()) await ended;
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
 }
+server.close();
+server.closeAllConnections();

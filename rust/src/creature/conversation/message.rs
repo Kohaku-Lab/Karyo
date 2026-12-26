@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::creature::vocab::{names, RowNo, ToolCall};
+use crate::creature::vocab::{names, CallEnd, RowNo, ToolCall};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -31,6 +31,14 @@ pub struct Message<C> {
     /// The rows of what it holds: of events, or of the end of the call it answers. An answer
     /// that only says that the call goes on has none.
     pub source_rows: Vec<RowNo>,
+    /// Who says it, when it has the role of the user and is not the user's: the sender of its
+    /// event, or the name of a call that has ended in the background.
+    pub sender: Option<String>,
+    /// How the call ended that it tells of, as its answer or later from the background. One that
+    /// ran when the program ended is `Lost`.
+    pub how: Option<CallEnd>,
+    /// The id of the call that has ended in the background, when it tells of that.
+    pub call_id: Option<String>,
     /// What it has in common with the ones it was changed into.
     pub mark: Mark,
 }
@@ -60,13 +68,21 @@ impl Eq for Mark {}
 
 impl<C> Message<C> {
     pub fn new(role: Role, content: C) -> Self {
+        Message { said: vec![(0, content)], ..Message::empty(role) }
+    }
+
+    /// One that says nothing yet.
+    pub fn empty(role: Role) -> Self {
         Message {
             role,
-            said: vec![(0, content)],
+            said: Vec::new(),
             calls: Vec::new(),
             call_rows: Vec::new(),
             tool_call_id: None,
             source_rows: Vec::new(),
+            sender: None,
+            how: None,
+            call_id: None,
             mark: Mark::default(),
         }
     }
@@ -90,15 +106,7 @@ impl<C> Message<C> {
         let rows = named.iter().chain(&apart).map(|(row, _)| *row);
         let call_rows = rows.filter(|row| *row > 0).collect();
         let calls = named.into_iter().map(|(_, one)| one).collect();
-        Message {
-            role: Role::Assistant,
-            said,
-            calls,
-            call_rows,
-            tool_call_id: None,
-            source_rows: Vec::new(),
-            mark: Mark::default(),
-        }
+        Message { said, calls, call_rows, ..Message::empty(Role::Assistant) }
     }
 
     /// The same message with other words. Its calls keep their ids.
@@ -110,14 +118,18 @@ impl<C> Message<C> {
             call_rows: self.call_rows.clone(),
             tool_call_id: self.tool_call_id.clone(),
             source_rows: self.source_rows.clone(),
+            sender: self.sender.clone(),
+            how: self.how,
+            call_id: self.call_id.clone(),
             mark: self.mark.clone(),
         }
     }
 
     /// `source`: the row of the end of the call, or of the call itself if nobody saw its end.
-    pub fn answer(id: String, content: C, source: RowNo) -> Self {
+    /// `how`: how it ended; None when it goes on.
+    pub fn answer(id: String, content: C, source: RowNo, how: Option<CallEnd>) -> Self {
         let source_rows = if source > 0 { vec![source] } else { Vec::new() };
-        Message { tool_call_id: Some(id), source_rows, ..Message::new(Role::Tool, content) }
+        Message { tool_call_id: Some(id), source_rows, how, ..Message::new(Role::Tool, content) }
     }
 
     /// What it says, when that is one part with no call before it.

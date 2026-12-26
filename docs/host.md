@@ -1,9 +1,10 @@
 # The duties of a host
 
 A host is what stands around a `Core`: it carries wants to the model, the tools and the disk, and brings back what came of
-them. `Kernel` in `python/karyo/creature/aio.py` is one, for asyncio. This is for whoever writes another, in another language or for
-another runtime. Who uses `Kernel` need not read it.
-The names here are those of Rust and Python; through the C door and WebAssembly `AskModel` is `ask_model`, and [format.md](format.md) has the bytes.
+them. `Kernel` is one: for asyncio in Python, for JavaScript, and in Rust for threads or any async runtime. This is for whoever writes another. Who uses `Kernel` need
+not read it. Much of what follows, all that needs no clock and no tasks, is done already in `karyo::creature::host` for Rust, and with the option `loop` for the doors that take
+bytes: "The loop" in [format.md](format.md).
+The names here are those of Rust and Python.
 
 ```
 wants = core.start()                 # once, after opening
@@ -14,6 +15,19 @@ while the program runs:
 
 The names tell the direction. A verb in front is something to do: `AskModel`, `StopTurn`. A noun in front is something that
 has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
+
+Every want, input and notice has one name, written as each language writes it:
+
+| | Python (`karyo.creature.core`) | TypeScript, and maps for C | Rust |
+|---|---|---|---|
+| Open | `Core(choose=True)`, `Core.open(session, "agent")` | `(await load()).open({ choose: true })` | `Core::new(point, record, texts, options)` |
+| Step | `core.step(one, other)` | `core.step(one, other)` | `core.step(one)`, `core.step_all([one, other])` |
+| A want | `case MayCall(question, tool_call):` | `{ type: "may_call", question, tool_call }` | `Want::MayCall { question, tool_call }` |
+| An input | `ToolResult(call, content, "ignored_stop")` | `{ type: "tool_result", call, content, how: "ignored_stop" }` | `Input::ToolResult { call, content, how: CallEnd::IgnoredStop }` |
+| A notice | `TurnOver(how)` | `{ type: "turn_over", how }` | `Want::Tell(Notice::TurnOver(how))` |
+| A decision | `CallDecided(question, Refuse(why))` | `{ type: "call_decided", question, decision: { refuse: why } }` | `Input::CallDecided { question, decision: Decision::Refuse(why) }` |
+
+[format.md](format.md) lists the fields of each with their defaults, as TypeScript and C take them. In Rust a field without a default is written out.
 
 ## What each want asks
 
@@ -31,8 +45,8 @@ has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
 | `WaitForModel(request)`, only with `wait` | wait until the service is there again | `WaitOver(request, why)` | the turn stands still, until a person says something (not with `retry_on_message=False`) or it is stopped |
 
 These only say what goes on, and nobody has to answer: `TurnBegan`, `TurnOver(how)`, `CallWaits(call, behind)`,
-`CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`. In Python all of these are in
-`karyo.creature.core`. Those that need an answer, and `TurnOver`, have a namesake in `karyo.creature`, which `Kernel` gives and which has its answers on it.
+`CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`, `AnswerTakenBack(request)`: what the model has said in this request stands nowhere any more, for you said `forget`. Whoever waits for the turn of an event has to be told as well when you
+end without one: `Kernel` says `suspended`. In Python all of these are in `karyo.creature.core`. Those that need an answer, and `TurnOver`, have a namesake in `karyo.creature`, which `Kernel` gives and which has its answers on it.
 
 What each default is and how to have it otherwise stands in [choices.md](choices.md).
 
@@ -46,6 +60,7 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 | `HoldEvents()`, `ReleaseEvents()` | no turn takes an event until then |
 | `PauseTurns()`, `ResumeTurns()` | no turn opens until then; the running one goes on |
 | `StopTurn()`, `StopCall(call)` | end the turn, or one call. `for_event`, `for_waiting` and `not_needed` say for what |
+| `StopAll()` | end the turn and every call, those in the background too, and ask nobody because of their ends |
 | `MoveToBackground(call)`, `UnblockBehind(call)` | the turn, or the calls behind it, wait for it no longer |
 | `SwitchLine(line)`, `AskAgain()` | go on with another line; have its end answered once more. With `keep_turn` the running turn goes on, as when you shorten the line for the request that is wanted |
 | `CommitAgain()`, `SkipCommit()` | what follows after a refused commit |
@@ -77,10 +92,10 @@ message of the user, in the words of its `ToolResult`.
 - **Never say `RowsCommitted` when it is not so.** Say `RowsNotCommitted(up_to)`. Then no call begins whose row is not on disk,
   the model goes on writing, and you decide: `CommitAgain` brings a new `CommitRows`; `SkipCommit` lets these calls begin
   without a record. The rows are in the session either way and go to the disk with the next commit that succeeds.
-  "On disk" is what your storage promises. A `VaultStorage` keeps what was committed when the program is killed. When the
+  "On disk" is what your storage promises. A `FileStorage` keeps what was committed also when the power fails. A `VaultStorage` keeps what was committed when the program is killed. When the
   power fails or the system crashes, the last commits may be missing; the file stays whole.
 - **Never run a call twice.** After a restart the core asks for a `CallTool` again only if you have set `rerun` for it in the
-  `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost.
+  `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost, and their messages have `how="lost"`.
 - **Never have two cores write under one name.** `session.writer(name)` refuses the second.
 - **Never change a content that you have given in.** Grow a line with `line[3].changed(content=...)` instead: it still counts as the same message. The core holds the object itself. In Python that may be an object of your
   own class: with a method `__content__()` it says what it is as text, numbers, lists and dicts, and a session keeps that.

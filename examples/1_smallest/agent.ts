@@ -1,0 +1,15 @@
+/** The smallest agent: a model, one message, an answer. */
+import { Kernel, type Message } from "@kohaku-lab/karyo";
+
+async function* model(messages: Message[]) {
+  yield "Hello! ";
+  yield "What shall we grow?";
+}
+
+const kernel = await Kernel.open();
+kernel.put("Hi.");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "turn_over") break;
+}
+console.log(kernel.lastAnswer);

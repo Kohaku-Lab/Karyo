@@ -47,7 +47,9 @@ pub fn packed(one: &Value) -> Vec<u8> {
 pub fn courses() -> Vec<(String, Vec<Map<String, Value>>)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../courses");
     let mut found = Vec::new();
-    for file in fs::read_dir(folder).unwrap() {
+    // Those of `loop` are for the doors that take bytes.
+    let files = fs::read_dir(&folder).unwrap();
+    for file in files.chain(fs::read_dir(folder.join("loop")).unwrap()) {
         let path = file.unwrap().path();
         if path.extension().is_some_and(|end| end == "json") {
             let text = fs::read_to_string(&path).unwrap();

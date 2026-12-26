@@ -33,8 +33,8 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case MayCall():  # may this call run? yes
                 want.run()
-            case CallTool("look", args):
-                want.start(look(**args))
+            case CallTool():
+                want.start({"look": look})
             case TurnOver():
                 break
     for message in kernel.line:  # the conversation

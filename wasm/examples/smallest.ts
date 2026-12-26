@@ -1,46 +1,29 @@
 /** The smallest whole agent: a model, one tool, one message. */
-import { load } from "@kohaku-lab/karyo";
-import type { Input, Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { Message } from "@kohaku-lab/karyo";
 
 /** Your model service goes here. This one calls the tool, then answers. */
-function model(messages: Message[], request: number): Input {
-  if (messages.at(-1)!.role !== "user") {
-    return { type: "model_said", request, content: "It is dry." };
-  }
-  const tool_call = { id: "a", name: "look", args: { at: "fern" } };
-  return { type: "model_called", request, tool_call };
-}
-
-const look = (_args: unknown) => "dry";
-
-const core = (await load()).open();
-const wants = core.step({ type: "event", content: "How is the fern?" });
-let want;
-while ((want = wants.shift())) {
-  switch (want.type) {
-    case "ask_model": {
-      const { request, messages } = want;
-      const said = model(messages, request);
-      wants.push(...core.step(said, { type: "model_done", request }));
-      break;
-    }
-    case "may_call": {
-      // May this call run? Yes, as the model wrote it.
-      const { question } = want;
-      const decision = { run: {} };
-      wants.push(...core.step({ type: "call_decided", question, decision }));
-      break;
-    }
-    case "call_tool": {
-      const { call, run } = want;
-      const content = look(run.args);
-      wants.push(...core.step({ type: "tool_result", call, content }));
-      break;
-    }
+async function* model(messages: Message[]) {
+  if (messages.at(-1)!.role === "user") {
+    yield new ToolCall("a", "look", { at: "fern" });
+  } else {
+    yield "It is dry.";
   }
 }
-for (const message of core.look().messages) {
+
+const tools = {
+  look: async (_: { at: string }) => "dry",
+};
+
+const kernel = await Kernel.open();
+kernel.put("How is the fern?");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "may_call") want.run(); // may this call run? yes
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+for (const message of kernel.line) {
   const text = message.content ?? "(tool call: look)";
   console.log(message.role.padEnd(10) + text);
 }
-core.free();

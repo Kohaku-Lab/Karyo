@@ -105,6 +105,9 @@ impl<'a> Fields<'a> {
             call_rows: self.nos("call_rows"),
             tool_call_id: self.str("tool_call_id").map(str::to_string),
             source_rows: self.nos("source_rows"),
+            sender: None,
+            how: None,
+            call_id: None,
             mark: Default::default(),
         })
     }

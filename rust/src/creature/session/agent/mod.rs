@@ -5,4 +5,4 @@ mod rows;
 mod writer;
 
 pub use reading::{blocks, content, content_row};
-pub use writer::{NameTaken, Writer};
+pub use writer::{NoWriter, Writer};

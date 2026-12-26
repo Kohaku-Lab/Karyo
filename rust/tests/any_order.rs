@@ -159,6 +159,11 @@ impl Host {
                 }
                 self.passes(*call);
             }
+            Input::StopAll => {
+                let calls: Vec<CallNo> = self.running.iter().copied().collect();
+                calls.into_iter().for_each(|call| self.passes(call));
+                self.note(&Input::StopTurn(StopFor::Nothing));
+            }
             Input::StopTurn(_)
             | Input::DropEvent { tag: _, stop_turn: true }
             | Input::SwitchLine { .. } => {
@@ -430,9 +435,14 @@ impl Host {
             3..=7 => return self.call(request),
             8 => {
                 let instead = self.dice.one_in(2).then(|| text("what stays"));
-                Input::ModelFailed { request, temporary: false, instead }
+                Input::ModelFailed { request, temporary: false, instead, forget: request % 2 == 0 }
             }
-            9 => Input::ModelFailed { request, temporary: true, instead: None },
+            9 => Input::ModelFailed {
+                request,
+                temporary: true,
+                instead: None,
+                forget: request % 2 == 0,
+            },
             10 => Input::ModelDone { request, instead: None, ask_again: true },
             11 => Input::ModelDone { request, instead: Some(text("other")), ask_again: false },
             _ => Input::ModelDone { request, instead: None, ask_again: false },
@@ -540,6 +550,7 @@ impl Host {
                 };
                 return self.says(kind, when);
             }
+            9 if self.dice.one_in(3) => Input::StopAll,
             9 => Input::StopTurn(StopFor::Nothing),
             10 => Input::StopTurn(StopFor::Waiting),
             11 => Input::StopTurn(StopFor::Event(any_tag)),
@@ -681,13 +692,19 @@ impl Host {
         }
         self.step(Input::ResumeTurns);
         self.step(Input::ReleaseEvents);
+        let mut has_said_all = self.closed;
         for _ in 0..3_000 {
             if self.work() {
                 continue;
             }
             let waiting = self.kernel.waiting_events();
             if !self.kernel.in_turn() && waiting.is_empty() {
-                break;
+                if std::mem::replace(&mut has_said_all, true) {
+                    break;
+                }
+                // The end of a call that was stopped with everything else is told with this.
+                self.says(EventKind::Person, When::Shared);
+                continue;
             }
             self.step(Input::WakeFor(waiting.clone()));
             if !self.kernel.in_turn() && self.kernel.waiting_events() == waiting {
