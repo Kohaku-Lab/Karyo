@@ -1,7 +1,7 @@
 ---
 title: TypeScript 和 JavaScript
 summary: WebAssembly 版的核心，配上自己写的循环，在 Node、Deno 和网页里都能用。
-of: 0229fa33b4
+of: 655419798a
 ---
 
 这个包是 WebAssembly 版的核心，附类型。把发生的事交给 `step`，它马上返回接下来要做什么，两边都是普通的对象。外围的循环由你写。现成的循环 `Kernel` 只有 [Python](README.md) 有。
@@ -16,7 +16,7 @@ Node、Deno 和浏览器里的网页都能跑，没有其他依赖。
 <!-- end -->
 ## 一个完整的 Agent
 
-<!-- code: smallest.ts -->
+<!-- code: smallest.mts -->
 
 把这个文件存成空文件夹里的 `smallest.mts`，再用 Node 24 及以上运行：
 
@@ -45,11 +45,11 @@ node smallest.mts
 
 上面的示例会停下来等模型和工具。这个文件让它们同时进行，所以人随时都能插话或停止。它只依赖 `@kohaku-lab/karyo`：直接复制，或者自己写一个都行。
 
-<!-- code: karyo/typescript/host.ts -->
+<!-- code: karyo/typescript/host.mts -->
 
 基于它的 Agent 只需写自己特有的部分：模型、工具、某次调用能不能执行，以及记录存在哪里。
 
-<!-- code: karyo/typescript/hero.ts -->
+<!-- code: karyo/typescript/hero.mts -->
 
 `model` 和 `tools` 由你写。`kept` 和 `keep` 会把 session 存成文件，写法在下面。
 
@@ -57,25 +57,25 @@ node smallest.mts
 
 工具还在跑，有人发了消息。工具调用移到后台继续跑，模型马上被调用：
 
-<!-- code: karyo/typescript/cases.ts#say -->
+<!-- code: karyo/typescript/cases.mts#say -->
 
 停止。运行中的工具调用会收到 `cancel`，等它们结束，对话就能继续：
 
-<!-- code: karyo/typescript/cases.ts#stop -->
+<!-- code: karyo/typescript/cases.mts#stop -->
 
 从前两条消息处分出一个新分支，后面接不同的话。之前用 `core.look().messages` 拿到的内容不会变：
 
-<!-- code: karyo/typescript/cases.ts#back -->
+<!-- code: karyo/typescript/cases.mts#back -->
 
 回复 `may_call` 时，可以让会修改东西的调用按顺序执行：
 
-<!-- code: karyo/typescript/cases.ts#order -->
+<!-- code: karyo/typescript/cases.mts#order -->
 
 ## session
 
 核心把记录以字节交给你，由你存起来：文件、数据表、浏览器都行。下面是在 Node 里存成文件的写法：
 
-<!-- code: karyo/typescript/kept.ts -->
+<!-- code: karyo/typescript/kept.mts -->
 
 把所有记录交给 `open`。host 启动时先调用 `core.start()`，它会接着做上次程序结束时还没做完的事。工具调用不会自己重跑，模型会知道哪些被中断。收到 `commit_rows`，存好之后回 `rows_committed`；在那之前，工具不会开始执行。
 
@@ -89,7 +89,7 @@ node smallest.mts
 
 一个会查库存的店员，支持任何兼容 OpenAI API 的服务，用到上面的 host：
 
-<!-- code: karyo/typescript/clerk.ts -->
+<!-- code: karyo/typescript/clerk.mts -->
 
 ## 延伸阅读
 

@@ -6,10 +6,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { load } from "@kohaku-lab/karyo";
 import type { Message, ToolCall } from "@kohaku-lab/karyo";
-import { turn } from "./homemade.ts";
-import type { Model, Said } from "./homemade.ts";
-import { Host } from "./host.ts";
-import { keep, kept } from "./kept.ts";
+import { turn } from "./homemade.mts";
+import type { Model, Said } from "./homemade.mts";
+import { Host } from "./host.mts";
+import { keep, kept } from "./kept.mts";
 
 type Answer = (string | ToolCall)[];
 type Row = [who: string, text: string];

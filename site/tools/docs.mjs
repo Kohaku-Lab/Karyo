@@ -2,7 +2,7 @@
  * Writes the Markdown of the docs into .docs/: the pages of docs/, one page for each example, and the
  * reference from src/data/library.json. In a page of docs/
  *   <!-- code: talk.py -->            becomes that file of src/snippets/karyo/docs, and what it printed
- *   <!-- code: smallest.py -->        the smallest agent of the library, also .rs, .ts and .c
+ *   <!-- code: smallest.py -->        the smallest agent of the library, also .rs, .mts and .c
  *   <!-- code: karyo/FILE#NAME -->    becomes one part of a file of src/snippets, see src/snippets/shown.mjs
  *   <!-- pieces: say -->              becomes that piece in every language that has it, and what it printed
  *   <!-- picture: turn -->            becomes that picture, for a wide page and, if there is one, for a phone
@@ -60,7 +60,7 @@ function picture(name, code) {
 /** The title and the summary of a page. */
 const HEAD = /^(---\n[\s\S]*?\n---\n)/
 
-const LANGUAGE = { '.py': 'python', '.rs': 'rust', '.ts': 'typescript', '.c': 'c' }
+const LANGUAGE = { '.py': 'python', '.rs': 'rust', '.mts': 'typescript', '.c': 'c' }
 
 /** A piece of code by its name in a page: the text, and what it printed. */
 function piece(name) {
