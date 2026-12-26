@@ -176,5 +176,5 @@ export function home({ code: lang }) {
   const turn = section('turn', t, 'turn', `<div class="mid">${picture('turn', lang)}</div>`)
   const soon = isThere('pypi') ? '' : `<p class="soon">${t('home.soon')}</p>`
   const html = `${CHOSEN}<div class="site front">${soon}<div class="sec begins">${hero(t, lang, version)}${player(t, lang, ran)}</div>${languages(t, lang)}${stand(t, lang)}${breaks(t, lang, ran)}${yours(t, lang)}${start}${turn}${pieces(t, ran)}${size(t)}${cost(t, costs)}${more(t, lang)}${foot(t)}</div>`
-  return { route: '', title: plain(t('home.title')), description: plain(t('home.description')), html }
+  return { route: '', title: `Karyo${lang === 'en' ? ': ' : '：'}${plain(t('home.h'))}`, description: plain(t('home.description')), html }
 }

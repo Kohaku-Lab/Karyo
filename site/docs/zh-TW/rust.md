@@ -1,6 +1,7 @@
 ---
 title: Rust
 summary: 用自己寫的迴圈跑核心，從第一行到把 session 存成檔案。
+of: 052eae5618
 ---
 
 這個 crate 包含核心和各個元件。它不開 thread，也不看時鐘：把發生的事交給 `step`，它馬上回傳接下來要做什麼。外圍的迴圈由你寫，可以像這一頁用 thread，也可以用你慣用的 async runtime。現成的迴圈 `Kernel` 只有 [Python](README.md) 有。

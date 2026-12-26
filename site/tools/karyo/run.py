@@ -193,5 +193,5 @@ if __name__ == "__main__":
         sys.exit(f"different now: {other}" if other else 0)
     OUT.write_text(json.dumps(now, ensure_ascii=False, indent=1) + "\n", "utf-8", newline="\n")
     count = len(now["docs"]) + 1
-    count += sum(3 + len(now[door]["parts"]) + 2 * len(now["cases"]) for door in ("python", "rust", "typescript"))
+    count += sum(3 + len(now[door]["parts"]) + len(now[door].get("docs", ())) + 2 * len(now["cases"]) for door in ("python", "rust", "typescript"))
     print(count, "pieces ran")

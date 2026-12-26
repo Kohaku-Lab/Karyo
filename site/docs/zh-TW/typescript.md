@@ -1,6 +1,7 @@
 ---
 title: TypeScript 和 JavaScript
 summary: WebAssembly 版的核心，配上自己寫的迴圈，在 Node、Deno 和網頁裡都能用。
+of: d7bac212f3
 ---
 
 這個套件是 WebAssembly 版的核心，附型別。把發生的事交給 `step`，它馬上回傳接下來要做什麼，兩邊都是一般的物件。外圍的迴圈由你寫。現成的迴圈 `Kernel` 只有 [Python](README.md) 有。

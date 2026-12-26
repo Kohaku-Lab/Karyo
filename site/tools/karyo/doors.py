@@ -50,6 +50,7 @@ def pieces(home, command, first, parts, service, cases):
     out["first"] = {"code": first, "printed": ran(command("smallest"), folder("smallest"))}
     with service() as env:
         out["size"] = ran(command("clerk"), folder("clerk"), BUILD | env)
+    out["docs"] = {"rules": ran(command("rules"), folder("rules"))}
     out["parts"] = {name: ran(command(f"part_{name}"), folder(name)) for name in parts}
     for name in CASES:
         for which in ("home", "karyo"):

@@ -19,12 +19,24 @@ import tempfile
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parents[2]
-# Its title here, when the one of the file is too long for a list, and what it is about.
+# Its title here, when the one of the file is too long for a list; what it is about; and what the site shows in the
+# place of each block of code: a piece in every language (src/snippets/karyo/languages.mjs), or nothing. Without
+# such a list the page keeps its code. They come in the order of the README.
 PAGES = {
-    "choices": ("", "What Karyo does unless you say otherwise, and how to say it."),
-    "host": ("", "What a host has to do, in which order, and what it must never do."),
-    "format": ("The written format", "What goes in and out as bytes, through the C library and WebAssembly."),
+    "messages": ("", "What happens when somebody writes before the agent has finished.", ["say"]),
+    "calls": ("", "Side by side, in order or in the background, and each with one result.", ["order"]),
+    "stop": ("", "What becomes of the calls that run.", ["stop"]),
+    "lines": ("", "A new conversation that shares the older messages.", ["back"]),
+    "sessions": ("", "What is on disk before a tool begins, and where the record is.", ["power"]),
+    "rules": ("", "Limits, questions and changes as plain code.", ["rules"]),
+    "parts": ("", "The queue, the calls, the conversation and the record by themselves.", ["queue", ""]),
+    "choices": ("", "What Karyo does unless you say otherwise, and how to say it.", None),
+    "host": ("", "What a host has to do, in which order, and what it must never do.", None),
+    "format": ("The written format", "What goes in and out as bytes, through the C library and WebAssembly.", None),
 }
+SOURCE = "https://github.com/Kohaku-Lab/Karyo/blob/main/"
+PICTURE = re.compile(r'<p>\n<picture>.*?<img src="\.\./pictures/([\w-]+?)-light\.svg".*?</picture>\n</p>', re.S)
+CODE = re.compile(r"^```.*?^```$", re.S | re.M)
 GROUPS = [
     ("The kernel", ["Kernel"]),
     ("What it wants", ["AskModel", "MayCall", "CallTool", "TurnOver"]),
@@ -159,12 +171,21 @@ def examples(folder):
 
 
 def pages(folder):
+    """The pages of docs/ as the site has them, with places for its own pictures and code."""
+    texts = {name: (folder / f"{name}.md").read_text("utf-8").split("\n", 1) for name in PAGES}
+    titles = {name: PAGES[name][0] or title.removeprefix("# ") for name, (title, _) in texts.items()}
     out = {}
-    for name, (short, summary) in PAGES.items():
-        if (file := folder / f"{name}.md").exists():
-            title, text = file.read_text("utf-8").split("\n", 1)
-            head = f"---\ntitle: {json.dumps(short or title.removeprefix('# '))}\nsummary: {json.dumps(summary)}\n---\n"
-            out[f"docs/en/{name}.md"] = head + text
+    for name, (_, summary, pieces) in PAGES.items():
+        text = PICTURE.sub(r"<!-- picture: \1 -->", texts[name][1])
+        if pieces is not None:
+            if len(CODE.findall(text)) != len(pieces):
+                sys.exit(f"docs/{name}.md has another number of code blocks than PAGES says")
+            left = iter(pieces)
+            text = CODE.sub(lambda _: f"<!-- pieces: {piece} -->" if (piece := next(left)) else "", text)
+        text = re.sub(r"\[(\w+)\.md\]\(\1\.md\)", lambda one: f"[{titles[one[1]]}]({one[1]}.md)" if one[1] in titles else one[0], text)
+        text = re.sub(r"\n{3,}", "\n\n", text.replace("](../", f"]({SOURCE}"))
+        head = f"---\ntitle: {json.dumps(titles[name])}\nsummary: {json.dumps(summary)}\n---\n"
+        out[f"docs/en/{name}.md"] = head + text
     return out
 
 

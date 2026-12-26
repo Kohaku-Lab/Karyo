@@ -4,10 +4,13 @@
  *   <!-- code: talk.py -->            becomes that file of src/snippets/karyo/docs, and what it printed
  *   <!-- code: smallest.py -->        the smallest agent of the library, also .rs, .ts and .c
  *   <!-- code: karyo/FILE#NAME -->    becomes one part of a file of src/snippets, see src/snippets/shown.mjs
+ *   <!-- pieces: say -->              becomes that piece in every language that has it, and what it printed
+ *   <!-- picture: turn -->            becomes that picture, for a wide page and, if there is one, for a phone
  *   <!-- if pypi --> ... <!-- end --> stays when src/data/there.json says that it is there
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import DOORS from '../src/snippets/karyo/languages.mjs'
 import { shown } from '../src/snippets/shown.mjs'
 import { isThere, shows } from '../src/there.mjs'
 import { CODES, textsFor } from '../src/words/index.mjs'
@@ -29,6 +32,31 @@ const fenced = (language, code, title = '') => `\`\`\`${language}${title && ` ti
 const python = (code, title) => fenced('python', code, title)
 const printed = (text, t) => (text ? `\n${t['docs.prints']}\n\n\`\`\`text\n${text.trimEnd()}\n\`\`\`\n` : '')
 
+/** One piece for a page on a subject, in each language that has it. */
+function pieces(name, t) {
+  const out = Object.entries(DOORS).flatMap(([door, { subject }]) => {
+    const [file, part] = (subject(name) ?? '').split('#')
+    if (!file) return []
+    const text = shown(read(`src/snippets/karyo/${file}`), part)
+    const said = ran[door].docs?.[name] ?? (door === 'python' && ran.docs[path.basename(file)]) ?? ''
+    return [fenced(LANGUAGE[path.extname(file)], text) + printed(said || (name in ran[door].parts ? ran[door].parts[name] : ''), t)]
+  })
+  return out.join('\n') + (name === 'queue' ? '' : `\n${t['docs.host']}\n`)
+}
+
+/** A picture for both themes: it follows the theme of the page. */
+function picture(name, code) {
+  const file = (name) => `src/pictures/${name}-${code}.svg`
+  const [, wide, label] = read(file(name)).match(/viewBox="0 0 ([\d.]+)[^>]*?aria-label="([^"]*)"/)
+  const tall = fs.existsSync(path.join(site, file(`${name}-tall`)))
+  for (const one of [name, ...(tall ? [`${name}-tall`] : [])]) {
+    fs.mkdirSync(path.join(site, 'drawn'), { recursive: true })
+    fs.writeFileSync(path.join(site, `drawn/${one}-${code}.svg`), read(file(one)).replace('<svg ', '<svg style="color-scheme: light dark" '))
+  }
+  const image = (one) => `<img src="../../drawn/${one}-${code}.svg" width="${Math.min(wide, 760)}" alt="${label}">`
+  return tall ? `<p><picture><source media="(max-width: 640px)" srcset="/_docs_assets/drawn/${name}-tall-${code}.svg">${image(name)}</picture></p>` : `<p>${image(name)}</p>`
+}
+
 /** The title and the summary of a page. */
 const HEAD = /^(---\n[\s\S]*?\n---\n)/
 
@@ -48,9 +76,11 @@ function piece(name) {
   return { text, title: part ? '' : path.basename(file), out: part ? '' : (ran.docs[file] ?? (base === 'clerk' ? own.size : '')) }
 }
 
-function page(text, t) {
+function page(text, t, code) {
   return text
     .replace(/<!-- if (\w+) -->\n([\s\S]*?)<!-- end -->\n/g, (_, what, inside) => (shows(what) ? inside : ''))
+    .replace(/<!-- pieces: (\S+) -->/g, (_, name) => pieces(name, t))
+    .replace(/<!-- picture: (\S+) -->/g, (_, name) => picture(name, code))
     .replace(/<!-- code: (\S+) -->/g, (_, name) => {
       const { text: code, title = path.basename(name), out } = piece(name)
       return fenced(LANGUAGE[path.extname(name.split('#')[0])], code, title) + printed(out, t)
@@ -88,13 +118,14 @@ function named({ name, doc, signature, methods, fields }) {
 /** One module of the reference. What stands beside a name is its docstring, in English everywhere. */
 const module = ({ name, intro, groups }, t) => head(name.replace(/^karyo\.(?=\w+\.)/, ''), t[`module.${name}`]) + words(t['module.english']) + words(intro) + groups.map(({ title, classes }) => `## ${t[`group.${title}`]}\n\n${classes.map(named).join('')}`).join('')
 
+fs.rmSync(path.join(site, 'drawn'), { recursive: true, force: true })
 fs.rmSync(out, { recursive: true, force: true })
 for (const code of CODES) {
   const t = textsFor(code)
   const folder = path.join(site, 'docs', code)
   for (const file of fs.readdirSync(path.join(site, 'docs/en'))) {
     const own = fs.existsSync(path.join(folder, file))
-    const text = page(read(`docs/${own ? code : 'en'}/${file}`), t)
+    const text = page(read(`docs/${own ? code : 'en'}/${file}`), t, code)
     const soon = file === 'README.md' && !isThere('pypi') ? `\n> ${t['home.soon']}\n` : ''
     write(code, file, own ? text.replace(HEAD, `$1${soon}`) : text.replace(HEAD, `$1${soon}\n${t['docs.english']}\n`))
   }

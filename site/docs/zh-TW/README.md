@@ -1,6 +1,7 @@
 ---
 title: Kernel
 summary: 從第一行到重啟後接著做，一個 agent 的完整寫法。這裡的每段程式碼都不需要 API key 就能跑。
+of: 780b9f242c
 ---
 
 `Kernel` 就是一個完整的 agent，只差該由你寫的部分。用 `put` 把發生的事送進去，`async for` 會告訴你接下來要做什麼：呼叫模型、決定某個 tool call 能不能跑、執行 tool。你做完之後，把結果回給同一個 want。

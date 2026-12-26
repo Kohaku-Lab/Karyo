@@ -11,7 +11,7 @@ sentences that need one of them are not in a build until its value is `true`.
 |---|---|
 | `src/pages.mjs`, `src/pages/` | the two pages around the docs, functions that return HTML |
 | `src/words/` | their words in English, Chinese for Taiwan and for the mainland. Those in `readme.json` stand in the README too |
-| `docs/` | the docs, a folder for each language. In `docs/en`, `choices.md`, `host.md` and `format.md` come from the library |
+| `docs/` | the docs, a folder for each language. In `docs/en` everything but `README.md`, `rust.md`, `typescript.md` and `c.md` comes from the library's `docs/` through `library.py`: change it there. `of:` in a translation names the English text it was made of; `npm test` says which one is older |
 | `src/snippets/karyo/`, `src/snippets/terrarium/` | all code of the site, as files that run. `karyo/languages.mjs` says which file is which piece in each language: to show another example, change the file or that line |
 | `src/data/ran.json`, `src/data/printed.json` | what they printed, and the turn that the first screen plays |
 | `src/data/library.json` | from the library: the reference, the examples with what they print, what Karyo costs |

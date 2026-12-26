@@ -1,6 +1,7 @@
 ---
 title: host 要做的事
 summary: host 必须做哪些事、按什么顺序，以及哪些事绝对不能做。
+of: 10d8f58b05
 ---
 
 host 是包在 `Core` 外面的程序：把 want 送到模型、工具和硬盘，再把结果带回来。`python/karyo/creature/aio.py` 里的 `Kernel` 就是一个用 asyncio 写的 host。这一页写给要用其他语言或运行时自己写 host 的人；只用 `Kernel` 的话不必读。

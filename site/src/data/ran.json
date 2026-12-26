@@ -216,6 +216,7 @@
   "helper.py": "Put it into the shade.\n['agent', 'agent/helper']\n",
   "keep.py": "user: Dig a hole.\nassistant: dig\ntool: [cut off: it may have done some of its work]\nassistant: Shall I dig again?\n",
   "lines.py": "['[Before: the fern is green.]', 'Water it.', 'It has its water.']\n['How is the fern?', 'It is green.', 'Dig a hole.', 'The hole is there.']\n",
+  "rules.py": "The user does not want that.\n5 pages about shade\n",
   "stop.py": "stopped\nuser: Look through every file.\nassistant: look\ntool: [stopped]\nuser: Only the first one, then.\nassistant: Gladly.\n",
   "talk.py": "ok\nuser: Water the fern.\nassistant: water\ntool: [it goes on, and its end is told later]\nuser: Are you there?\nassistant: Yes, the water still runs.\nuser: [water has ended] The fern has a litre.\nassistant: The fern has its water.\nuser: [timer] It is nine.\nassistant: Good morning.\n",
   "tools.py": "The fern has its water, one after the other.\nThe moss has its water, one after the other.\n5 pages about shade\nThe user does not want that.\n"
@@ -350,6 +351,9 @@
    "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
   },
   "size": "Not yet: we have three. I can reserve those and order two more.\n",
+  "docs": {
+   "rules": "The user does not want that.\n5 pages about shade\nThe fern likes the shade.\n"
+  },
   "parts": {
    "calls": "begin: [Runs(2), Waits { call: 3, behind: 2 }]\nthen:  [Runs(3)]\n",
    "core": "Ok [\"How is the fern?\", \"It is dry.\"]\n",
@@ -416,6 +420,9 @@
    "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
   },
   "size": "Not yet: we have three. I can reserve those and order two more.\n",
+  "docs": {
+   "rules": "The user does not want that.\n5 pages about shade\nThe fern likes the shade.\n"
+  },
   "parts": {
    "core": "ok [ 'How is the fern?', 'It is dry.' ]\n",
    "line": "2 Three thousand lines. | 3 (shortened)\n",

@@ -1,6 +1,7 @@
 /** The words of the front page, beside those it shares with the README (readme.json). */
 export default {
-  'home.title': ['Karyo, the bare metal for building agents', 'Karyo，蓋 agent 用的地基', 'Karyo，构建 Agent 的地基'],
+  /* The headline. The title of the page and the card of a link are made of it. */
+  'home.h': ['The bare metal for building agents', '蓋 agent 用的地基', '构建 Agent 的地基'],
   'home.description': ['A solid base for building any kind of agent: turns, calls and the record in order. One core in Rust, for Python, Rust, TypeScript and JavaScript.', '什麼樣的 agent 都能用它當底層：每一輪、tool call 和紀錄的順序，它都顧好。核心以 Rust 寫成，可以用在 Python、Rust、TypeScript 和 JavaScript。', '哪种 Agent 都能拿它当底层：每一轮、工具调用和记录的顺序都管好。核心用 Rust 写成，可以用在 Python、Rust、TypeScript 和 JavaScript。'],
   'home.what': ['Karyo keeps the turns, the calls and the record in order.', '每一輪、tool call 和紀錄的順序，由 Karyo 顧好。', '每一轮、工具调用和记录的顺序，由 Karyo 管好。'],
   'home.soon': ['Karyo 0.1.0 is coming. It cannot be installed yet.', 'Karyo 0.1.0 即將推出，現在還不能安裝。', 'Karyo 0.1.0 即将推出，现在还不能安装。'],

@@ -6,7 +6,7 @@ summary: "What a host has to do, in which order, and what it must never do."
 A host is what stands around a `Core`: it carries wants to the model, the tools and the disk, and brings back what came of
 them. `Kernel` in `python/karyo/creature/aio.py` is one, for asyncio. This is for whoever writes another, in another language or for
 another runtime. Who uses `Kernel` need not read it.
-The names here are those of Rust and Python; through the C door and WebAssembly `AskModel` is `ask_model`, and [format.md](format.md) has the bytes.
+The names here are those of Rust and Python; through the C door and WebAssembly `AskModel` is `ask_model`, and [The written format](format.md) has the bytes.
 
 ```
 wants = core.start()                 # once, after opening
@@ -37,7 +37,7 @@ These only say what goes on, and nobody has to answer: `TurnBegan`, `TurnOver(ho
 `CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`. In Python all of these are in
 `karyo.creature.core`. Those that need an answer, and `TurnOver`, have a namesake in `karyo.creature`, which `Kernel` gives and which has its answers on it.
 
-What each default is and how to have it otherwise stands in [choices.md](choices.md).
+What each default is and how to have it otherwise stands in [What Karyo decides, and how to choose otherwise](choices.md).
 
 ## What you may say at any time
 

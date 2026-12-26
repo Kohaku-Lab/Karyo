@@ -7,7 +7,7 @@ Version 1. What goes into a core and what comes out, as bytes. It is a promise l
 New fields, new words, new inputs, and wants that only come when an option asks for them may be added. Anything else is a new version.
 
 Rust and Python have objects of their own instead, with the same names and fields: `ask_model` here is `AskModel` there. What each means, and what a host has
-to do, is in [host.md](host.md); how to change what Karyo does by itself is in [choices.md](choices.md).
+to do, is in [The duties of a host](host.md); how to change what Karyo does by itself is in [What Karyo decides, and how to choose otherwise](choices.md).
 
 ## The bytes
 
@@ -81,7 +81,7 @@ list of tool calls; `call_rows`; `tool_call_id`, the call that it answers; `sour
 call. So `{"run": {}}` lets it run as the model wrote it.
 
 **Ids of calls** count within one answer only. No two calls of an answer have the same: the second is a misuse. A later answer may use one again. When a service gives none, make
-one yourself, such as `call_1`. An empty text as id is for a call that the model wrote into its text: no message answers it, see "Calls in the text" in [host.md](host.md). `after` names earlier calls of the same answer, those that were refused or have ended too, which nobody waits for; an id that no earlier call of
+one yourself, such as `call_1`. An empty text as id is for a call that the model wrote into its text: no message answers it, see "Calls in the text" in [The duties of a host](host.md). `after` names earlier calls of the same answer, those that were refused or have ended too, which nobody waits for; an id that no earlier call of
 this answer has is a misuse, also when an older answer had it.
 
 ## Words
