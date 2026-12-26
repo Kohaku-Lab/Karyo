@@ -1,12 +1,13 @@
-/** Whether examples/page.html and PageStorage work: `node scripts/in_a_browser.ts CHROME`. It opens no window. */
+/** Whether examples/page.html and PageStorage work: `node scripts/in_a_browser.ts BROWSER`, a Chrome or a Firefox. It opens no window. */
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 
 const HERE = new URL("../", import.meta.url);
+const BROWSER = process.argv[2] ?? "chrome";
 const KINDS: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
 /** What each page says at the end. */
 const PAGES = {
@@ -50,8 +51,10 @@ for (const [page, expected] of Object.entries(PAGES)) {
   const told = new Promise<string>((done, failed) => ([resolve, reject] = [done, failed]));
   const profile = await mkdtemp(join(tmpdir(), "karyo-"));
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${page}`;
-  const words = ["--headless", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, address];
-  const browser = spawn(process.argv[2] ?? "chrome", words, { stdio: "ignore" });
+  const words = /firefox/i.test(basename(BROWSER))
+    ? ["--headless", "--no-remote", "--profile", profile, address]
+    : ["--headless", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, address];
+  const browser = spawn(BROWSER, words, { stdio: "ignore" });
   const ended = new Promise<void>((done) => browser.once("exit", () => done()));
   browser.once("error", (why) => reject(why));
   const late = setTimeout(() => reject(new Error(`${page} has said nothing for a minute`)), 60_000);

@@ -100,6 +100,8 @@ jobs:
           save-if: ${{ !inputs.mac }}
       - run: cargo test --locked --release
       - run: cargo run --locked --release --example smallest
+      - run: for one in examples/*/; do cargo run --locked --release --example "$(basename "$one")"; done
+        shell: bash
       - run: cargo test --locked --release -p karyo-vault -p karyo-c
 
   crate:
@@ -141,5 +143,8 @@ jobs:
 
   wasm:
     name: WebAssembly
-    if: ${{ !inputs.mac || inputs.every_target }}
+    needs: plan
     uses: ./.github/workflows/door-wasm.yml
+    with:
+      mac: ${{ inputs.mac }}
+      machines: ${{ needs.plan.outputs.machines }}

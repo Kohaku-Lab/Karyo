@@ -1,9 +1,19 @@
 name: Door to WebAssembly
 
-# Builds the module and its face for TypeScript, and tries them in Node, Deno and a browser. It is
-# the same file for every system, so one machine does. Leaves the package as dist-wasm.
+# Builds the module and its face for TypeScript, the same file for every system, and tries them in
+# Deno and in browsers. Node tries the package on every machine, because a FileStorage locks its
+# file with what each system has. Leaves the package as dist-wasm.
 on:
   workflow_call:
+    inputs:
+      machines:
+        description: The machines on which Node tries it, a list in JSON
+        type: string
+        required: true
+      mac:
+        description: Label of a Mac of our own that takes the place of macos-latest; empty is GitHub's
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -31,10 +41,9 @@ jobs:
       - run: npm ci
       - run: npm run build -- --locked
       - run: npm run check
-      - run: npm test
-      - run: node examples/smallest.ts
       - run: deno run --allow-read --no-lock --node-modules-dir=none examples/smallest.ts
       - run: node scripts/in_a_browser.ts google-chrome
+      - run: node scripts/in_a_browser.ts firefox
       - run: node scripts/measure.ts
       - run: mkdir ../dist && npm pack --pack-destination ../dist
       # What is published, in a project that has nothing else.
@@ -48,3 +57,35 @@ jobs:
           name: dist-wasm
           path: dist/*.tgz
           if-no-files-found: error
+
+  try:
+    name: Node on ${{ matrix.os }}
+    needs: package
+    runs-on: ${{ matrix.os == 'macos-latest' && inputs.mac || matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.machines) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-wasm
+          path: dist
+      # The tests and the examples find what is published.
+      - run: |
+          tar -xzf dist/*.tgz
+          mkdir -p node_modules/@kohaku-lab
+          cp -r package/dist wasm/dist
+          mv package node_modules/@kohaku-lab/karyo
+      - run: npm test
+        working-directory: wasm
+      - run: node wasm/examples/smallest.ts
+      - run: for one in examples/*/agent.ts; do node "$one"; done

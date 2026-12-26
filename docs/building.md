@@ -39,7 +39,7 @@ npm run build                           # dist/: karyo.wasm, and the face as Jav
 npm run check
 npm test
 node examples/smallest.ts               # Node 24 or later runs TypeScript as it is
-node scripts/in_a_browser.ts CHROME     # examples/page.html, and PageStorage, in a browser without a window
+node scripts/in_a_browser.ts BROWSER    # examples/page.html, and PageStorage, in a Chrome or Firefox without a window
 node scripts/measure.ts
 ```
 
