@@ -91,9 +91,43 @@ jobs:
           path: source/dist/*.whl
           if-no-files-found: error
 
+  # Built and looked at, but not tried: no machine of GitHub has Android.
+  android:
+    name: Wheels for Android
+    needs: source
+    if: inputs.from_source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: repository
+          sparse-checkout: python/scripts
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-python-source
+      - run: |
+          mkdir source
+          tar -xzf ./*.tar.gz --strip-components=1 -C source
+      - run: pip install maturin==${{ env.MATURIN }}
+      # GitHub's Linux has the NDK, and its place in ANDROID_NDK_HOME.
+      - run: python repository/python/scripts/build_for_android.py source dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-python-android
+          path: dist/*.whl
+          if-no-files-found: error
+
   metadata:
     name: Metadata
-    needs: wheels
+    needs: [wheels, android]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
