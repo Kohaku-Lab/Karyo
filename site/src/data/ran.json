@@ -1,76 +1,5 @@
 {
- "day": "2026-12-26",
- "hero": [
-  [
-   "put",
-   4,
-   "Water the fern."
-  ],
-  [
-   "ask",
-   8,
-   1
-  ],
-  [
-   "said",
-   9,
-   "I water it right now."
-  ],
-  [
-   "said",
-   9,
-   "water(fern)"
-  ],
-  [
-   "may",
-   12,
-   "water(fern)"
-  ],
-  [
-   "decide",
-   13,
-   "run"
-  ],
-  [
-   "rows",
-   3,
-   6
-  ],
-  [
-   "call",
-   14,
-   "water(fern)"
-  ],
-  [
-   "result",
-   15,
-   "The fern has a litre."
-  ],
-  [
-   "ask",
-   8,
-   3
-  ],
-  [
-   "said",
-   9,
-   "The fern has its water."
-  ],
-  [
-   "over",
-   16,
-   "ok"
-  ]
- ],
- "first": "user How is the fern?\nassistant Let me look. \ntool The earth of the fern is dry.\nassistant The fern is dry.\n",
- "size": "Not yet: we have three. I can reserve those and order two more.\n",
- "lines": {
-  "say": "kernel.put(\"Are you there?\")",
-  "order": "want.run(ordered=want.name == \"water\")",
-  "stop": "kernel.stop()",
-  "back": "await kernel.switch(kernel.line.grow(slice(0, 2)), \"Water it.\")",
-  "power": "kernel = Kernel(Session(VaultStorage(\"garden\")))"
- },
+ "day": "2026-12-27",
  "cases": {
   "say": {
    "home": [
@@ -281,14 +210,6 @@
    ]
   }
  },
- "parts": {
-  "calls": "begin: [2]\nthen:  [3]\n",
-  "core": "ok ['How is the fern?', 'It is dry.']\n",
-  "line": "three thousand lines | (shortened)\n",
-  "queue": "['Hello.', 'Me too.']\n['The timer rang.']\n",
-  "session": "1 ann note\n2 ann/costs cost\n",
-  "storage": "moved the fern\n"
- },
  "docs": {
   "choose.py": "This is Ann.\nThis is Bob.\nThis is Cho.\n",
   "garden.py": "",
@@ -298,5 +219,212 @@
   "stop.py": "stopped\nuser: Look through every file.\nassistant: look\ntool: [stopped]\nuser: Only the first one, then.\nassistant: Gladly.\n",
   "talk.py": "ok\nuser: Water the fern.\nassistant: water\ntool: [it goes on, and its end is told later]\nuser: Are you there?\nassistant: Yes, the water still runs.\nuser: [water has ended] The fern has a litre.\nassistant: The fern has its water.\nuser: [timer] It is nine.\nassistant: Good morning.\n",
   "tools.py": "The fern has its water, one after the other.\nThe moss has its water, one after the other.\n5 pages about shade\nThe user does not want that.\n"
+ },
+ "python": {
+  "version": "0.1.0",
+  "hero": [
+   [
+    "put",
+    "Water the fern."
+   ],
+   [
+    "ask",
+    1
+   ],
+   [
+    "said",
+    "I water it right now."
+   ],
+   [
+    "said",
+    "water(fern)"
+   ],
+   [
+    "may",
+    "water(fern)"
+   ],
+   [
+    "decide",
+    "run"
+   ],
+   [
+    "rows",
+    6
+   ],
+   [
+    "call",
+    "water(fern)"
+   ],
+   [
+    "result",
+    "The fern has a litre."
+   ],
+   [
+    "ask",
+    3
+   ],
+   [
+    "said",
+    "The fern has its water."
+   ],
+   [
+    "over",
+    "ok"
+   ]
+  ],
+  "first": {
+   "code": "\"\"\"The smallest whole agent: a model, one tool, one message.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    ToolCall,\n    TurnOver,\n)\n\n\nasync def model(messages):\n    \"\"\"Your model service goes here. This one calls the tool, then answers.\"\"\"\n    if messages[-1].role == \"user\":\n        yield ToolCall(\"a\", \"look\", {\"at\": \"fern\"})\n    else:\n        yield \"It is dry.\"\n\n\nasync def look(at):\n    return \"dry\"\n\n\nasync def main():\n    kernel = Kernel()\n    kernel.put(\"How is the fern?\")\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():  # may this call run? yes\n                want.run()\n            case CallTool(\"look\", args):\n                want.start(look(**args))\n            case TurnOver():\n                break\n    for message in kernel.line:  # the conversation\n        print(f\"{message.role:10}{message.content or '(tool call: look)'}\")\n\n\nasyncio.run(main())\n",
+   "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
+  },
+  "size": "Not yet: we have three. I can reserve those and order two more.\n",
+  "lines": {
+   "say": "kernel.put(\"Are you there?\")",
+   "order": "want.run(ordered=want.name == \"water\")",
+   "stop": "kernel.stop()",
+   "back": "await kernel.switch(kernel.line.grow(slice(0, 2)), \"Water it.\")",
+   "power": "kernel = Kernel(Session(VaultStorage(\"garden\")))"
+  },
+  "parts": {
+   "calls": "begin: [2]\nthen:  [3]\n",
+   "core": "ok ['How is the fern?', 'It is dry.']\n",
+   "line": "three thousand lines | (shortened)\n",
+   "queue": "['Hello.', 'Me too.']\n['The timer rang.']\n",
+   "session": "1 ann note\n2 ann/costs cost\n",
+   "storage": "moved the fern\n"
+  }
+ },
+ "rust": {
+  "version": "0.1.0",
+  "hero": [
+   [
+    "put",
+    "Water the fern."
+   ],
+   [
+    "ask",
+    1
+   ],
+   [
+    "said",
+    "I water it right now."
+   ],
+   [
+    "said",
+    "water(fern)"
+   ],
+   [
+    "may",
+    "water(fern)"
+   ],
+   [
+    "decide",
+    "run"
+   ],
+   [
+    "rows",
+    6
+   ],
+   [
+    "call",
+    "water(fern)"
+   ],
+   [
+    "result",
+    "The fern has a litre."
+   ],
+   [
+    "ask",
+    3
+   ],
+   [
+    "said",
+    "The fern has its water."
+   ],
+   [
+    "over",
+    "ok"
+   ]
+  ],
+  "first": {
+   "code": "//! The smallest whole agent: a model, one tool, one message.\n\nuse karyo::creature::conversation::Role;\nuse karyo::creature::core::{Core, Options, Texts};\nuse karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};\nuse karyo::creature::vocab::{CallEnd, Decision, EventKind, Named};\nuse karyo::creature::vocab::{RequestNo, Run, ToolCall, When};\n\n/// Your model service goes here. This one calls the tool, then answers.\nfn model(last: Role, request: RequestNo) -> Input<String> {\n    if last == Role::User {\n        let tool_call = ToolCall::new(\"a\", \"look\", \"fern\".into());\n        Input::ModelCalled { request, tool_call, decision: None }\n    } else {\n        Input::ModelSaid { request, content: \"It is dry.\".into() }\n    }\n}\n\n/// The model has finished its answer.\nfn done(request: RequestNo) -> Input<String> {\n    Input::ModelDone { request, instead: None, ask_again: false }\n}\n\nfn look(_at: &str) -> String {\n    \"dry\".into()\n}\n\nfn main() {\n    // No earlier record, none is kept, the default texts and options.\n    let mut core = Core::<String>::new(\n        ResumePoint::default(),\n        Box::new(NoRecorder),\n        Texts::default(),\n        Options::default(),\n    );\n    let mut wants = core.start();\n    let event = Input::Event {\n        tag: 1, // your own number for this message\n        content: \"How is the fern?\".into(),\n        kind: EventKind::Person,\n        sender: \"user\".into(),\n        when: When::Shared,\n    };\n    wants.extend(core.step(event).unwrap());\n\n    while !wants.is_empty() {\n        let happened = match wants.remove(0) {\n            Want::AskModel { request, .. } => {\n                let said = core.line().messages();\n                let last = said.last().expect(\"a message\").role;\n                vec![model(last, request), done(request)]\n            }\n            // May this call run? Yes, as the model wrote it.\n            Want::MayCall { question, tool_call } => {\n                let run = Run::new(tool_call.name, tool_call.args);\n                let decision = Decision::Run(run);\n                vec![Input::CallDecided { question, decision }]\n            }\n            Want::CallTool { call, run, .. } => {\n                let content = look(&run.args);\n                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]\n            }\n            _ => continue,\n        };\n        wants.extend(core.step_all(happened).unwrap());\n    }\n    for message in core.line().messages() {\n        let text = message.content().map_or(\"(tool call: look)\", |one| one);\n        println!(\"{:10}{text}\", message.role.name());\n    }\n}\n",
+   "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
+  },
+  "size": "Not yet: we have three. I can reserve those and order two more.\n",
+  "parts": {
+   "calls": "begin: [Runs(2), Waits { call: 3, behind: 2 }]\nthen:  [Runs(3)]\n",
+   "core": "Ok [\"How is the fern?\", \"It is dry.\"]\n",
+   "line": "Some(\"three thousand lines\") | Some(\"(shortened)\")\n",
+   "queue": "[\"Hello.\", \"Me too.\"]\n[\"The timer rang.\"]\n",
+   "session": "1 ann Some(\"moved the fern\")\n2 ann/costs Some(\"0.01 dollars\")\n",
+   "storage": "[\"ann\"]\n"
+  }
+ },
+ "typescript": {
+  "version": "0.1.0",
+  "hero": [
+   [
+    "put",
+    "Water the fern."
+   ],
+   [
+    "ask",
+    1
+   ],
+   [
+    "said",
+    "I water it right now."
+   ],
+   [
+    "said",
+    "water(fern)"
+   ],
+   [
+    "may",
+    "water(fern)"
+   ],
+   [
+    "decide",
+    "run"
+   ],
+   [
+    "rows",
+    6
+   ],
+   [
+    "call",
+    "water(fern)"
+   ],
+   [
+    "result",
+    "The fern has a litre."
+   ],
+   [
+    "ask",
+    3
+   ],
+   [
+    "said",
+    "The fern has its water."
+   ],
+   [
+    "over",
+    "ok"
+   ]
+  ],
+  "first": {
+   "code": "/** The smallest whole agent: a model, one tool, one message. */\nimport { load } from \"@kohaku-lab/karyo\";\nimport type { Input, Message } from \"@kohaku-lab/karyo\";\n\n/** Your model service goes here. This one calls the tool, then answers. */\nfunction model(messages: Message[], request: number): Input {\n  if (messages.at(-1)!.role !== \"user\") {\n    return { type: \"model_said\", request, content: \"It is dry.\" };\n  }\n  const tool_call = { id: \"a\", name: \"look\", args: { at: \"fern\" } };\n  return { type: \"model_called\", request, tool_call };\n}\n\nconst look = (_args: unknown) => \"dry\";\n\nconst core = (await load()).open();\nconst wants = core.step({ type: \"event\", content: \"How is the fern?\" });\nlet want;\nwhile ((want = wants.shift())) {\n  switch (want.type) {\n    case \"ask_model\": {\n      const { request, messages } = want;\n      const said = model(messages, request);\n      wants.push(...core.step(said, { type: \"model_done\", request }));\n      break;\n    }\n    case \"may_call\": {\n      // May this call run? Yes, as the model wrote it.\n      const { question } = want;\n      const decision = { run: {} };\n      wants.push(...core.step({ type: \"call_decided\", question, decision }));\n      break;\n    }\n    case \"call_tool\": {\n      const { call, run } = want;\n      const content = look(run.args);\n      wants.push(...core.step({ type: \"tool_result\", call, content }));\n      break;\n    }\n  }\n}\nfor (const message of core.look().messages) {\n  const text = message.content ?? \"(tool call: look)\";\n  console.log(message.role.padEnd(10) + text);\n}\ncore.free();\n",
+   "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
+  },
+  "size": "Not yet: we have three. I can reserve those and order two more.\n",
+  "parts": {
+   "core": "ok [ 'How is the fern?', 'It is dry.' ]\n",
+   "line": "2 Three thousand lines. | 3 (shortened)\n",
+   "storage": "5 rows: I moved the fern.\n"
+  }
+ },
+ "c": {
+  "version": "0.1.0",
+  "code": "/* The smallest agent in C: a model, one tool, one message. The answers are written down before. */\n#include <stdio.h>\n\n#include \"karyo.h\"\n#include \"karyo_pack.h\"\n\n/* ---- Packing: one function for each input that this host sends. ---- */\n\nstatic void put_text(karyo_bytes *to, const char *name, const char *text) {\n    karyo_put_str(to, name), karyo_put_str(to, text);\n}\n\n/* The beginning of an input: how many fields it has, its type, and the number it is about. */\nstatic void put_input(karyo_bytes *to, size_t fields, const char *type, const char *name, uint64_t no) {\n    karyo_put_map(to, fields), put_text(to, \"type\", type);\n    karyo_put_str(to, name), karyo_put_uint(to, no);\n}\n\nstatic void put_event(karyo_bytes *to, const char *content) {\n    karyo_put_map(to, 2), put_text(to, \"type\", \"event\"), put_text(to, \"content\", content);\n}\n\nstatic void put_said(karyo_bytes *to, uint64_t request, const char *content) {\n    put_input(to, 3, \"model_said\", \"request\", request), put_text(to, \"content\", content);\n}\n\nstatic void put_result(karyo_bytes *to, uint64_t call, const char *content) {\n    put_input(to, 3, \"tool_result\", \"call\", call), put_text(to, \"content\", content);\n}\n\nstatic void put_called(karyo_bytes *to, uint64_t request, const char *id, const char *name, const char *args) {\n    put_input(to, 3, \"model_called\", \"request\", request);\n    karyo_put_str(to, \"tool_call\"), karyo_put_map(to, 3);\n    put_text(to, \"id\", id), put_text(to, \"name\", name), put_text(to, \"args\", args);\n}\n\nstatic void put_yes(karyo_bytes *to, uint64_t question) {\n    put_input(to, 3, \"call_decided\", \"question\", question);\n    karyo_put_str(to, \"decision\"), karyo_put_map(to, 1);\n    karyo_put_str(to, \"run\"), karyo_put_map(to, 0);\n}\n\n/* ---- The host. ---- */\n\nint main(void) {\n    karyo *one;\n    karyo_bytes in = {0};\n    int asked = 0, status = karyo_open(NULL, 0, &one);\n    karyo_put_list(&in, 1), put_event(&in, \"How is the fern?\");\n    while (status == KARYO_OK && in.length > 0) {\n        status = karyo_step(one, in.at, in.length);\n        in.length = 0;\n        size_t length;\n        karyo_value want, out = {karyo_out(one, &length), NULL};\n        out.end = out.at + length;\n        for (size_t left = karyo_items(out, &want); left > 0; left--, want = karyo_behind(want)) {\n            karyo_value type = karyo_field(want, \"type\");\n            if (karyo_is(type, \"ask_model\")) {\n                uint64_t request = karyo_uint(karyo_field(want, \"request\"));\n                karyo_put_list(&in, 2);\n                if (asked++ == 0) put_called(&in, request, \"a\", \"look\", \"fern\");\n                else put_said(&in, request, \"It is dry.\");\n                put_input(&in, 2, \"model_done\", \"request\", request);\n            } else if (karyo_is(type, \"may_call\")) {\n                karyo_put_list(&in, 1), put_yes(&in, karyo_uint(karyo_field(want, \"question\")));\n            } else if (karyo_is(type, \"call_tool\")) {\n                puts(\"look at the fern\");\n                karyo_put_list(&in, 1), put_result(&in, karyo_uint(karyo_field(want, \"call\")), \"dry\");\n            } else if (karyo_is(type, \"turn_over\")) {\n                puts(\"It is dry. The turn is over.\");\n            }\n        }\n    }\n    if (status != KARYO_OK) puts(karyo_error(one));\n    free(in.at);\n    karyo_free(one);\n    return status;\n}\n",
+  "smallest": "look at the fern\nIt is dry. The turn is over.\n"
  }
 }

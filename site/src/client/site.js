@@ -4,9 +4,30 @@ import '../styles/site.css'
 /** What moves on a page: the board and the graph in step with their code, the five moments, folded code, copying. */
 const all = (what, where) => [...where.querySelectorAll(what)]
 
+/** The language whose code the page shows. */
+const door = () => document.documentElement.dataset.door ?? 'python'
+
+/** Shows another one on the whole page and remembers it. What was clicked stays where it is. */
+function choose(button) {
+  const top = button.getBoundingClientRect().top
+  document.documentElement.dataset.door = button.dataset.to
+  try {
+    localStorage.setItem('door', button.dataset.to)
+  } catch {
+    // A page that may not remember shows Python first the next time.
+  }
+  pressed()
+  document.dispatchEvent(new Event('door'))
+  scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' })
+}
+const pressed = () => {
+  for (const one of all('[data-to]', page)) one.setAttribute('aria-pressed', one.dataset.to === door())
+}
+
 /** Plays the recorded turn: a line of the code and a line of the board at a time. */
 function play(box) {
-  const steps = JSON.parse(box.dataset.steps)
+  const turns = JSON.parse(box.dataset.steps)
+  let steps = turns[door()]
   const button = box.querySelector('[data-do="play"]')
   const words = box.querySelector('.deck p')
   const start = [button.textContent, words.textContent]
@@ -16,7 +37,7 @@ function play(box) {
     at = Math.max(-1, Math.min(steps.length, next))
     const step = steps[at]
     box.classList.toggle('live', !!step)
-    for (const line of all('.ln', box)) line.classList.toggle('on', +line.dataset.line === step?.line)
+    for (const line of all('.part > .kg-pre .ln', box)) line.classList.toggle('on', +line.dataset.line === step?.line)
     for (const line of all('[data-way]', box)) line.classList.toggle('on', line.dataset.way === step?.way)
     if (step && step.way !== steps[at - 1]?.way) drops(at)
     words.textContent = step ? step.text : start[1]
@@ -46,6 +67,11 @@ function play(box) {
       if (at >= steps.length) stop()
     }, 1700)
   }
+  document.addEventListener('door', () => {
+    stop()
+    steps = turns[door()]
+    show(at)
+  })
   box.addEventListener('click', (event) => {
     const what = event.target.closest('[data-do]')?.dataset.do
     if (!what) return
@@ -153,7 +179,10 @@ all('.graph', page).forEach(graph)
 all('.cases', page).forEach(moments)
 all('.fold', page).forEach(fold)
 all('.anatomy', page).forEach(anatomy)
+pressed()
 page.addEventListener('click', async (event) => {
+  const other = event.target.closest('[data-to]')
+  if (other) return choose(other)
   const button = event.target.closest('[data-copy-near]')
   if (!button) return
   const near = button.closest('.kg-pre, .kg-install')

@@ -12,18 +12,20 @@ sentences that need one of them are not in a build until its value is `true`.
 | `src/pages.mjs`, `src/pages/` | the two pages around the docs, functions that return HTML |
 | `src/words/` | their words in English, Chinese for Taiwan and for the mainland. Those in `readme.json` stand in the README too |
 | `docs/` | the docs, a folder for each language. In `docs/en`, `choices.md`, `host.md` and `format.md` come from the library |
-| `src/snippets/karyo/`, `src/snippets/terrarium/` | all code of the site, as files that run |
+| `src/snippets/karyo/`, `src/snippets/terrarium/` | all code of the site, as files that run. `karyo/languages.mjs` says which file is which piece in each language: to show another example, change the file or that line |
 | `src/data/ran.json`, `src/data/printed.json` | what they printed, and the turn that the first screen plays |
 | `src/data/library.json` | from the library: the reference, the examples with what they print, what Karyo costs |
 | `src/pictures/` | the pictures of the README, with words as text and both themes in one file |
 | `src/styles/gems.css` | the pieces of Kohaku Gems that the site uses |
 | `tools/docs.mjs` | first step of a build: writes the Markdown of all pages into `.docs/` |
 
-After a change of the library, its README or its pictures, with a Python that has `karyo` and `openai`:
+After a change of the library, its README or its pictures, with a Python that has `karyo` and `openai` (and `cargo`, `npm` and a C compiler for `run.py`):
 
 ```sh
+# The smallest agent of each language is python/examples/1_smallest.py, rust/examples/smallest.rs and
+# wasm/examples/smallest.ts of the checkout around the site, or of the one that KARYO_LIBRARY names.
 python tools/karyo/library.py FOLDER   # reference, examples, docs/en, costs; says which words the README lacks
-python tools/karyo/run.py              # runs Karyo's code; --check compares it with the file
+python tools/karyo/run.py              # runs Karyo's code in every language, with the released packages; --check compares it with the file
 python tools/pictures.py FOLDER        # the pictures
 python tools/gems.py FOLDER            # after a new piece of Kohaku Gems came into use
 ```

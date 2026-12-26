@@ -5,6 +5,8 @@ summary: One agent from its first line to the one that goes on after a restart. 
 
 `Kernel` is a whole agent without the parts that are yours. You put in what happens, and `async for` tells you what it wants: ask the model, decide about a call, run a tool. You do it, and the answer goes back on the same want.
 
+It is there for Python. [Rust](rust.md), [TypeScript and JavaScript](typescript.md) and [C](c.md) have the core below it, for which you write the loop yourself.
+
 <!-- if pypi -->
 ```bash
 pip install karyo
@@ -15,7 +17,7 @@ It needs Python 3.10 or later and nothing else.
 <!-- end -->
 ## A whole agent
 
-<!-- code: karyo/first.py -->
+<!-- code: smallest.py -->
 
 The answers of the model are written down here. A real one is an async generator, too: it gets the messages and yields text and `ToolCall`s as the service sends them. [With a real model](examples/with_a_real_model.md) has one for every service that speaks the API of OpenAI.
 

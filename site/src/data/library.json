@@ -1,6 +1,6 @@
 {
  "version": "0.1.1",
- "commit": "20f2719d6c",
+ "commit": "5e1a69a2e4",
  "modules": [
   {
    "name": "karyo.creature",
@@ -52,8 +52,8 @@
          "doc": "The turn waits for these calls no longer, by their numbers; without any, for none."
         },
         {
-         "signature": "switch(line, content=None, sender='user', *, ask_again=False, any_origin=False)",
-         "doc": "Go on with another line, one that was grown from the present one.\n\nWith ``content`` that is said there at once, before everything that waits; what is\nreturned can be awaited then. With ``ask_again`` its end is answered once more.\n``any_origin``: whatever line it was grown from."
+         "signature": "switch(\n    line,\n    content=None,\n    sender='user',\n    *,\n    ask_again=False,\n    any_origin=False,\n    keep_turn=False,\n)",
+         "doc": "Go on with another line, one that was grown from the present one.\n\nWith ``content`` that is said there at once, before everything that waits; what is\nreturned can be awaited then. With ``ask_again`` its end is answered once more.\n``any_origin``: whatever line it was grown from. ``keep_turn``: the running turn goes on,\nwhatever the line ends with."
         },
         {
          "signature": "commit_again()",
@@ -92,10 +92,14 @@
      "classes": [
       {
        "name": "AskModel",
-       "doc": "Ask the model for the next answer.\n\n``messages``: the conversation, a list of your own. ``new_input``: something was said since\nthe last request. ``half_answer``: the last message is half an answer that is to go on.",
+       "doc": "Ask the model for the next answer.\n\n``messages``: the conversation, a new list each time. ``new_input``: something was said since\nthe last request. ``half_answer``: the last message is half an answer that is to go on.",
        "signature": "AskModel(kernel, one)",
        "fields": [],
        "methods": [
+        {
+         "signature": "messages",
+         "doc": ""
+        },
         {
          "signature": "answer(piece)",
          "doc": "The next piece: a text, or a ``ToolCall``, about which ``MayCall`` asks then."
@@ -109,8 +113,8 @@
          "doc": "The answer is whole. ``instead`` replaces its text; ``ask_again``: ask once more."
         },
         {
-         "signature": "fail(why, *, temporary=False)",
-         "doc": "The request failed. ``temporary``: waiting may help."
+         "signature": "fail(why, *, temporary=False, instead=None)",
+         "doc": "The request failed. ``temporary``: waiting may help. ``instead`` replaces its words."
         },
         {
          "signature": "refuse(why=None, *, suspend=False)",
@@ -189,8 +193,8 @@
        "fields": [],
        "methods": [
         {
-         "signature": "write(*messages, background_texts=())",
-         "doc": "One message for all events, or one for each."
+         "signature": "write(*messages, background_texts=(), drop_events=False, also=(), ask_anyway=False)",
+         "doc": "One message for all events, or one for each.\n\n``also``: events that still wait, as ``put`` returned them, and that stand in the messages\ntoo.\n\n``drop_events``: they say nothing and get none. Then the model is asked only if the\nconversation owes an answer, or with ``ask_anyway``."
         }
        ]
       },
@@ -305,10 +309,18 @@
       },
       {
        "name": "Message",
-       "doc": "It never changes.",
+       "doc": "It never changes. ``changed`` gives another one that still counts as the same: calls belong\nto it, and a turn goes on when it stands in the place of the old one.",
        "signature": "Message(\n    role: str,\n    content: Content = None,\n    calls: Sequence[ToolCall] = ...,\n    tool_call_id: str | None = None,\n    source_rows: Sequence[int] = ...,\n    *,\n    blocks: Sequence[Any] = ...,\n)",
        "fields": [],
        "methods": [
+        {
+         "signature": "changed(*, content: Content = None, calls: Sequence[ToolCall] | None = None) -> Message",
+         "doc": ""
+        },
+        {
+         "signature": "is_same(other: Message) -> bool",
+         "doc": ""
+        },
         {
          "signature": "blocks: list[Any]",
          "doc": ""
@@ -365,7 +377,7 @@
       },
       {
        "name": "ToolCall",
-       "doc": "A call as the model wrote it.",
+       "doc": "A call as the model wrote it. ``id``: empty for one that stands in the text of the answer;\nits end comes with ``ComposeMessages``.",
        "signature": "ToolCall(id: str, name: str, args: Content, extra: Content = None)",
        "fields": [],
        "methods": []
@@ -611,7 +623,7 @@
      "classes": [
       {
        "name": "ToolCall",
-       "doc": "A call as the model wrote it.",
+       "doc": "A call as the model wrote it. ``id``: empty for one that stands in the text of the answer;\nits end comes with ``ComposeMessages``.",
        "signature": "ToolCall(id: str, name: str, args: Content, extra: Content = None)",
        "fields": [],
        "methods": []
@@ -700,8 +712,8 @@
       },
       {
        "name": "ModelFailed",
-       "doc": "The request failed. ``temporary``: waiting may help.",
-       "signature": "ModelFailed(request: int, temporary: bool = False)",
+       "doc": "The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said.",
+       "signature": "ModelFailed(request: int, temporary: bool = False, instead: Content = None)",
        "fields": [],
        "methods": []
       },
@@ -721,8 +733,8 @@
       },
       {
        "name": "MessagesComposed",
-       "doc": "``messages`` for the events of a ``ComposeMessages``, ``background_texts`` for the calls that\nare in the background now.",
-       "signature": "MessagesComposed(\n    ticket: int,\n    messages: list[Content],\n    background_texts: list[Content] = ...,\n)",
+       "doc": "``messages`` for the events of a ``ComposeMessages``, ``background_texts`` for the calls that\nare in the background now. ``drop_events``: the events say nothing and get no message.\n``also``: the tags of events that still waited and that these messages hold too.\n``ask_anyway``: the model is asked also when no message was written.",
+       "signature": "MessagesComposed(\n    ticket: int,\n    messages: list[Content],\n    background_texts: list[Content] = ...,\n    drop_events: bool = False,\n    also: Sequence[Any] = ...,\n    ask_anyway: bool = False,\n)",
        "fields": [],
        "methods": []
       },
@@ -805,8 +817,8 @@
       },
       {
        "name": "SwitchLine",
-       "doc": "Go on with this line: one that was grown from the present one, or with ``any_origin`` any\nline. When the core has left the line it was grown from, nothing happens.",
-       "signature": "SwitchLine(line: Line, any_origin: bool = False)",
+       "doc": "Go on with this line: one that was grown from the present one, or with ``any_origin`` any\nline. When the core has left the line it was grown from, nothing happens. A running turn goes\non when both lines end with the same message, and always with ``keep_turn``.",
+       "signature": "SwitchLine(line: Line, any_origin: bool = False, keep_turn: bool = False)",
        "fields": [],
        "methods": []
       },
@@ -998,9 +1010,9 @@
  "examples": [
   {
    "name": "1_smallest",
-   "doc": "The smallest agent: a model, one message, an answer.",
-   "code": "\"\"\"The smallest agent: a model, one message, an answer.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import AskModel, Kernel, TurnOver\nfrom models import scripted\n\nmodel = scripted([\"Hello! \", \"What shall we grow?\"])\n\n\nasync def main():\n    kernel = Kernel()\n    kernel.add(\"system\", \"You keep a garden.\")\n    kernel.put(\"Hi.\")\n\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                async for piece in model(messages):\n                    want.answer(piece)\n                want.end()\n            case TurnOver():\n                break\n\n    print(kernel.line[-1].content)\n\n\nasyncio.run(main())\n",
-   "printed": "Hello! What shall we grow?\n"
+   "doc": "The smallest whole agent: a model, one tool, one message.",
+   "code": "\"\"\"The smallest whole agent: a model, one tool, one message.\"\"\"\n\nimport asyncio\n\nfrom karyo.creature import (\n    AskModel,\n    CallTool,\n    Kernel,\n    MayCall,\n    ToolCall,\n    TurnOver,\n)\n\n\nasync def model(messages):\n    \"\"\"Your model service goes here. This one calls the tool, then answers.\"\"\"\n    if messages[-1].role == \"user\":\n        yield ToolCall(\"a\", \"look\", {\"at\": \"fern\"})\n    else:\n        yield \"It is dry.\"\n\n\nasync def look(at):\n    return \"dry\"\n\n\nasync def main():\n    kernel = Kernel()\n    kernel.put(\"How is the fern?\")\n    async for want in kernel:\n        match want:\n            case AskModel(messages):\n                want.start(want.answer_all(model(messages)))\n            case MayCall():  # may this call run? yes\n                want.run()\n            case CallTool(\"look\", args):\n                want.start(look(**args))\n            case TurnOver():\n                break\n    for message in kernel.line:  # the conversation\n        print(f\"{message.role:10}{message.content or '(tool call: look)'}\")\n\n\nasyncio.run(main())\n",
+   "printed": "user      How is the fern?\nassistant (tool call: look)\ntool      dry\nassistant It is dry.\n"
   },
   {
    "name": "2_tools",
@@ -1081,10 +1093,10 @@
  ],
  "costs": {
   "One step of the loop": "0.7 to 1.5 µs",
-  "A piece of text from the model, passed on": "0.3 µs",
+  "Passing on one piece of the model's streamed text": "0.3 µs",
   "A whole turn with one call, asyncio included": "0.11 ms",
   "The same with a session in memory": "0.56 ms",
   "A row of 2.2 KB, written to a session file": "0.04 ms",
-  "A new line from one of 32,000 messages": "0.8 ms"
+  "A branch off a conversation of 32,000 messages": "0.8 ms"
  }
 }

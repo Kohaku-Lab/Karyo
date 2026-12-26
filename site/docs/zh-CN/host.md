@@ -26,7 +26,7 @@ while 程序还在运行:
 | `Cancel(request=)`、`Cancel(question=)`、`Cancel(wait=)` | 结束它 | 不用回答 | |
 | `Cancel(call=)` | 要求工具停止 | 还是要回 `ToolResult`：`stopped`，如果它先跑完了就是 `ok` | 不会开始新的一轮 |
 | `CommitRows(up_to)` | 把到这一行为止的记录写进硬盘，同时其他工作照常进行 | `RowsCommitted(up_to)` 或 `RowsNotCommitted(up_to)` | 等待这些记录的调用不会开始 |
-| `ComposeMessages(ticket, ...)`，只在 `compose` 时 | 把这些事件写成消息 | `MessagesComposed`：有事件就至少一条消息，`now_in_background` 里每个调用各一段文字 | 这一轮停在原地 |
+| `ComposeMessages(ticket, ...)`，只在 `compose` 时 | 把这些事件写成消息 | `MessagesComposed`：有事件就至少一条消息；事件没什么可说的话，用 `drop_events` 略过（这时只有对话还欠一条回复，或加上 `ask_anyway`，才会调用模型）。`now_in_background` 里每个调用各一段文字。期间新到的事件也能写进去，在 `also` 里列出来 | 这一轮停在原地 |
 | `ChooseEvents(ticket, at, events)`，只在 `choose` 时 | 决定这一轮要读哪些。时机有四种：调用还在跑时有人说话（`running`，挑了消息，调用就移到后台）、一条回复的调用都结束（`calls`）、这一轮正要结束（`end`）、当前没有在跑（`idle`） | 回一次 `EventsChosen(ticket, numbers)`，一个都不选也要回；选了就继续，没选就结束 | 这一轮停在原地，也不会开始新的一轮；`running` 时则等调用结束后继续 |
 | `WrapUpTurn(ticket, ...)`，只在 `wrap_up` 时 | 一轮结束前该做的事 | `TurnWrappedUp(ticket)` | 不会开始新的一轮 |
 | `WaitForModel(request)`，只在 `wait` 时 | 等到模型服务恢复 | `WaitOver(request, why)` | 这一轮停在原地，直到有人说话（`retry_on_message=False` 时除外）或被停止 |
@@ -46,7 +46,7 @@ while 程序还在运行:
 | `PauseTurns()`、`ResumeTurns()` | 在恢复之前不开始新的一轮；正在跑的会继续 |
 | `StopTurn()`、`StopCall(call)` | 停止这一轮，或单个调用。用 `for_event`、`for_waiting`、`not_needed` 说明原因 |
 | `MoveToBackground(call)`、`UnblockBehind(call)` | 这一轮不再等这个调用；或排在它后面的调用不再等它 |
-| `SwitchLine(line)`、`AskAgain()` | 换到另一条对话；或请模型重新回答最后一条 |
+| `SwitchLine(line)`、`AskAgain()` | 换到另一条对话；或请模型重新回答最后一条。加上 `keep_turn`，进行中的这一轮会继续，例如为了正要发出的请求缩短对话时 |
 | `CommitAgain()`、`SkipCommit()` | 写入失败之后怎么办 |
 | `Close(stop=)` | 不再开始新的一轮 |
 
@@ -59,12 +59,16 @@ while 程序还在运行:
 5. 回复的每一段按原来的顺序，一收到就送进去。模型写完一个调用，它就会开始执行，不必等整条回复。
 6. 同一时刻发生的事放进同一次 step：`step(SwitchLine(line), Event("something else"))` 就是一次编辑。拆成两次，中间可能会因为等待中的事件开始新的一轮。
 
+## 写在文字里的调用
+
+有些模型不支持工具调用，会把调用写在回复的文字里，要由你自己解析出来。送进去时 `id` 留空：`ModelCalled(request, ToolCall("", name, args))`。这时模型的消息里只有文字，这类调用也没有各自对应的回复消息：等这一轮的调用全部结束，它们的结果会和期间别人说的话一起，通过 `ComposeMessages` 交给你，由你合成一条消息，或每个结果写一条。移到后台的调用会列在 `now_in_background`，要在消息里写明这一点，因为 `background_texts` 里属于它的文字不会用到。停止之后才结束的调用，会变成一条用户消息，内容就是它的 `ToolResult`。
+
 ## 绝对不能做的事
 
 - **没有写进硬盘，就不能回 `RowsCommitted`**。要回 `RowsNotCommitted(up_to)`。这样记录还没写入的调用都不会开始，模型则继续输出，由你决定下一步：`CommitAgain` 会再发出一个 `CommitRows`；`SkipCommit` 让这些调用在没有记录的情况下开始。两种情况下记录都还在 session 里，下次写入成功时会一起存进硬盘。“在硬盘上”的保证由你的 storage 决定。进程被杀掉时，`VaultStorage` 已写入的内容都在；断电或系统崩溃时，最后几次写入可能丢失，但文件不会损坏。
 - **同一个调用不能跑两次**。重启之后，只有你在 `ResumePoint` 里设了 `rerun` 的调用，core 才会再发出 `CallTool`，例如问用户的问题，重问一次没有副作用。其他的都会告诉模型已经丢失。
 - **两个 core 不能用同一个名称写入**。`session.writer(name)` 会拒绝第二个。
-- **送进去的内容不能再修改**。core 保留的就是那个对象本身。在 Python 里也可以是你自己的类的对象：用 `__content__()` 方法返回文字、数字、list 或 dict，session 存的就是那个内容。
+- **送进去的内容不能再修改**。要改就用 `line[3].changed(content=...)` 分出新的一条，它仍然算同一条消息。core 保留的就是那个对象本身。在 Python 里也可以是你自己的类的对象：用 `__content__()` 方法返回文字、数字、list 或 dict，session 存的就是那个内容。
 
 ## 太晚、重复或不存在的报告
 

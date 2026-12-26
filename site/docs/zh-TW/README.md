@@ -5,6 +5,8 @@ summary: 從第一行到重啟後接著做，一個 agent 的完整寫法。這�
 
 `Kernel` 就是一個完整的 agent，只差該由你寫的部分。用 `put` 把發生的事送進去，`async for` 會告訴你接下來要做什麼：呼叫模型、決定某個 tool call 能不能跑、執行 tool。你做完之後，把結果回給同一個 want。
 
+`Kernel` 只有 Python 有。[Rust](rust.md)、[TypeScript 和 JavaScript](typescript.md) 以及 [C](c.md) 直接用它底層的核心，迴圈要自己寫。
+
 <!-- if pypi -->
 ```bash
 pip install karyo
@@ -15,7 +17,7 @@ pip install karyo
 <!-- end -->
 ## 一個完整的 agent
 
-<!-- code: karyo/first.py -->
+<!-- code: smallest.py -->
 
 這裡模型的回覆是事先寫好的。真的模型也是一個 async generator：收到訊息列表，服務送來什麼就 yield 什麼，文字或 `ToolCall`。[接上真的模型](examples/with_a_real_model.md)有現成的寫法，支援任何 OpenAI 相容 API。
 

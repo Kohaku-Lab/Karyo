@@ -1,7 +1,7 @@
 /** What a home-made loop and Karyo do in the same moment; `said` are the words in what they printed. */
 export default {
   'break.h': ['Where a home‑made loop breaks', '手刻的迴圈會在哪裡出錯', '手写的循环会在哪里出错'],
-  'break.p': ['Most agent programs begin with these nine lines. Here are five moments they were not written for.', '多數 agent 程式都從這九行開始。下面五種情況，它沒考慮到。', '多数 Agent 程序都从这九行开始。下面五种情况，它没考虑到。'],
+  'break.p': ['Most agent programs begin with a loop like this. Here are five moments it was not written for.', '多數 agent 程式都從這樣的迴圈開始。下面五種情況，它沒考慮到。', '多数 Agent 程序都从这样的循环开始。下面五种情况，它没考虑到。'],
   'break.home': ['Home‑made', '手刻版', '手写版'],
   'break.pick': ['Five moments', '五種情況', '五种情况'],
   'say.h': ['You say something while a tool runs', 'tool 還在跑，你又傳了一句', '工具还在跑，你又发了一句'],

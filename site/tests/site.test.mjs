@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { before, test } from 'node:test'
 import there from '../src/data/there.json' with { type: 'json' }
+import DOORS from '../src/snippets/karyo/languages.mjs'
 import { CODES, missing } from '../src/words/index.mjs'
 
 const site = path.resolve(import.meta.dirname, '..')
@@ -38,6 +39,19 @@ test('no link inside the site leads nowhere, and no id is there twice', () => {
     }
   }
   assert.deepEqual(wrong, [])
+})
+
+test('each language of the front page has its own code everywhere, and a first page in the docs', () => {
+  const names = Object.keys(DOORS)
+  for (const code of CODES) {
+    const html = pages[`/${code}`]
+    const shown = (name) => [...html.matchAll(new RegExp(`class="door" data-door="${name}"`, 'g'))].length
+    for (const name of names) assert.equal(shown(name), shown('python'), `${code} ${name}`)
+    if (there.pypi) for (const { get } of Object.values(DOORS)) assert.ok(html.includes(get), get)
+    for (const turn of Object.values(JSON.parse(html.match(/data-steps="([^"]+)"/)[1].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&amp;', '&')))) assert.ok(turn.length > 5 && turn.every(({ line }) => line > 0))
+    assert.equal([...html.matchAll(/class="spot"/g)].length, 5 * names.length)
+    for (const page of ['rust', 'typescript', 'c']) assert.ok(pages[`/${code}/docs/${page}`].includes('<pre'), page)
+  }
 })
 
 test('what does not exist yet is not on a page', () => {

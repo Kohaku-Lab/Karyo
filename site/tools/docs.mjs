@@ -2,10 +2,13 @@
  * Writes the Markdown of the docs into .docs/: the pages of docs/, one page for each example, and the
  * reference from src/data/library.json. In a page of docs/
  *   <!-- code: talk.py -->            becomes that file of src/snippets/karyo/docs, and what it printed
+ *   <!-- code: smallest.py -->        the smallest agent of the library, also .rs, .ts and .c
+ *   <!-- code: karyo/FILE#NAME -->    becomes one part of a file of src/snippets, see src/snippets/shown.mjs
  *   <!-- if pypi --> ... <!-- end --> stays when src/data/there.json says that it is there
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { shown } from '../src/snippets/shown.mjs'
 import { isThere, shows } from '../src/there.mjs'
 import { CODES, textsFor } from '../src/words/index.mjs'
 
@@ -22,24 +25,35 @@ function write(code, file, text) {
 }
 
 const head = (title, summary) => `---\ntitle: ${JSON.stringify(title)}\nsummary: ${JSON.stringify(summary)}\n---\n\n`
-const python = (code, title = '') => `\`\`\`python${title && ` title="${title}"`}\n${code.trimEnd()}\n\`\`\`\n`
+const fenced = (language, code, title = '') => `\`\`\`${language}${title && ` title="${title}"`}\n${code.trimEnd()}\n\`\`\`\n`
+const python = (code, title) => fenced('python', code, title)
 const printed = (text, t) => (text ? `\n${t['docs.prints']}\n\n\`\`\`text\n${text.trimEnd()}\n\`\`\`\n` : '')
 
 /** The title and the summary of a page. */
 const HEAD = /^(---\n[\s\S]*?\n---\n)/
 
-/** The part of a file between `#: show` and `#: end`, or all of it. */
-function shown(text) {
-  const part = text.match(/^( *)#: show\n([\s\S]*?)^ *#: end$/m)
-  return part ? part[2].replace(new RegExp(`^${part[1]}`, 'gm'), '') : text
+const LANGUAGE = { '.py': 'python', '.rs': 'rust', '.ts': 'typescript', '.c': 'c' }
+
+/** A piece of code by its name in a page: the text, and what it printed. */
+function piece(name) {
+  if (name === 'smallest.c') return { text: ran.c.code, title: name, out: ran.c.smallest }
+  const [file, part] = name.split('#')
+  if (path.parse(file).name === 'smallest') {
+    const { code, printed: out } = ran[LANGUAGE[path.extname(file)]].first
+    return { text: code, title: name, out }
+  }
+  const text = shown(read(`src/snippets/${file.includes('/') ? file : `karyo/docs/${file}`}`), part)
+  const base = path.basename(file, path.extname(file))
+  const own = ran[LANGUAGE[path.extname(file)]]
+  return { text, title: part ? '' : path.basename(file), out: part ? '' : (ran.docs[file] ?? (base === 'clerk' ? own.size : '')) }
 }
 
 function page(text, t) {
   return text
     .replace(/<!-- if (\w+) -->\n([\s\S]*?)<!-- end -->\n/g, (_, what, inside) => (shows(what) ? inside : ''))
     .replace(/<!-- code: (\S+) -->/g, (_, name) => {
-      const file = `src/snippets/${name.includes('/') ? name : `karyo/docs/${name}`}`
-      return python(shown(read(file)), path.basename(name)) + printed(ran.docs[name] ?? ran[path.basename(name, '.py')], t)
+      const { text: code, title = path.basename(name), out } = piece(name)
+      return fenced(LANGUAGE[path.extname(name.split('#')[0])], code, title) + printed(out, t)
     })
 }
 
