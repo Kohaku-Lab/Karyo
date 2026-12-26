@@ -2,11 +2,18 @@
 
 import asyncio
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall, TurnOver
+from karyo.creature import (
+    AskModel,
+    CallTool,
+    Kernel,
+    MayCall,
+    ToolCall,
+    TurnOver,
+)
 
 
 async def model(messages):
-    """Stands in for your model service: it asks for the tool, then answers."""
+    """Your model service goes here. This one calls the tool, then answers."""
     if messages[-1].role == "user":
         yield ToolCall("a", "look", {"at": "fern"})
     else:

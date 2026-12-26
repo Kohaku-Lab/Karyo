@@ -6,8 +6,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SHOWN = re.compile(r"^<!-- code: (\S+) -->\n```\w*\n(.*?)^```$", re.M | re.S)
-# A reader imports the package by its name, the file in the repository by its place.
-AS_INSTALLED = ('"../dist/index.js"', '"@kohaku-lab/karyo"')
 READMES = {
     "README.md": 3,
     "README.zh-TW.md": 3,
@@ -23,7 +21,7 @@ class Readme(unittest.TestCase):
             self.assertEqual(len(shown), count, name)
             for path, code in shown:
                 with self.subTest(name, path=path):
-                    file = (ROOT / path).read_text("utf-8").replace(*AS_INSTALLED)
+                    file = (ROOT / path).read_text("utf-8")
                     self.assertEqual(code, file)
 
 
