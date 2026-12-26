@@ -4,6 +4,7 @@ export default {
   'home.description': ['A solid base for building any kind of agent: turns, calls and the record in order. Written in Rust, for Python.', '哪一種 agent 都能拿它當底層：每一輪、tool call 和紀錄的順序都管好。以 Rust 實作，從 Python 使用。', '哪种 Agent 都能拿它当底层：每一轮、工具调用和记录的顺序都管好。用 Rust 实现，在 Python 里使用。'],
   'home.what': ['Karyo keeps the turns, the calls and the record in order.', '每一輪、tool call 和紀錄的順序，由 Karyo 顧好。', '每一轮、工具调用和记录的顺序，由 Karyo 管好。'],
   'home.facts': ['Version {version}|Python 3.10 and later|written in Rust|Apache 2.0', '{version} 版|Python 3.10 以上|Rust 實作|Apache 2.0', '{version} 版|Python 3.10 及以上|Rust 实现|Apache 2.0'],
+  'home.soon': ['Karyo 0.1.0 is coming. It cannot be installed yet.', 'Karyo 0.1.0 即將推出，現在還不能安裝。', 'Karyo 0.1.0 即将推出，现在还不能安装。'],
   'home.try': ['Run it without a key', '免 API key 試跑', '不用 API 密钥，先跑一下'],
   'home.start': ['How to use it', '使用方式', '怎么用'],
   'play.h': ['One turn, step by step', '逐步看一輪', '逐步看一轮'],

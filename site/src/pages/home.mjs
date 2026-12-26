@@ -1,5 +1,5 @@
 /** The front page: Karyo. What is not true yet comes through `when`. */
-import { when } from '../there.mjs'
+import { isThere, when } from '../there.mjs'
 import { plain, wordsFor } from '../words/index.mjs'
 import { code, coloured, copy, drawing, escape, file, foot, install, json, LINKS, parts, picture, places, section } from './bits.mjs'
 
@@ -133,6 +133,7 @@ export function home({ code: lang }) {
   const { version, costs } = json('data/library.json')
   const start = section('first', t, 'first', `<div class="begin">${code(t, file('snippets/karyo/first.py'), { name: 'first.py', printed: ran.first })}</div>`, { cls: 'split', more: `<p>${t('first.go')}</p>` })
   const turn = section('turn', t, 'turn', `<div class="mid">${picture('turn', lang)}</div>`)
-  const html = `<div class="site front"><div class="sec begins">${hero(t, lang, version)}${player(t, lang, ran)}</div>${stand(t, lang)}${breaks(t, lang, ran)}${yours(t, lang)}${start}${turn}${pieces(t, ran)}${size(t)}${cost(t, costs)}${more(t, lang)}${foot(t)}</div>`
+  const soon = isThere('pypi') ? '' : `<p class="soon">${t('home.soon')}</p>`
+  const html = `<div class="site front">${soon}<div class="sec begins">${hero(t, lang, version)}${player(t, lang, ran)}</div>${stand(t, lang)}${breaks(t, lang, ran)}${yours(t, lang)}${start}${turn}${pieces(t, ran)}${size(t)}${cost(t, costs)}${more(t, lang)}${foot(t)}</div>`
   return { route: '', title: plain(t('home.title')), description: plain(t('home.description')), html }
 }

@@ -45,6 +45,7 @@ test('what does not exist yet is not on a page', () => {
   assert.ok(!all.includes('class="later"'))
   if (!there.github) assert.ok(!all.includes('github.com/Kohaku-Lab/Karyo'))
   if (!there.pypi) assert.ok(!all.includes('pip install karyo') && !all.includes('pypi.org/project/karyo'))
+  if (!there.pypi) for (const code of CODES) assert.ok(pages[`/${code}`].includes('class="soon"'))
   if (!there.kt) for (const code of CODES) assert.ok(!pages[`/${code}/terrarium`].includes('pip install kohakuterrarium') && pages[`/${code}/terrarium`].includes('class="soon"'))
 })
 

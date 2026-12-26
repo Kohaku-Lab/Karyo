@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { shows } from '../src/there.mjs'
+import { isThere, shows } from '../src/there.mjs'
 import { CODES, textsFor } from '../src/words/index.mjs'
 
 const site = path.resolve(import.meta.dirname, '..')
@@ -24,6 +24,9 @@ function write(code, file, text) {
 const head = (title, summary) => `---\ntitle: ${JSON.stringify(title)}\nsummary: ${JSON.stringify(summary)}\n---\n\n`
 const python = (code, title = '') => `\`\`\`python${title && ` title="${title}"`}\n${code.trimEnd()}\n\`\`\`\n`
 const printed = (text, t) => (text ? `\n${t['docs.prints']}\n\n\`\`\`text\n${text.trimEnd()}\n\`\`\`\n` : '')
+
+/** The title and the summary of a page. */
+const HEAD = /^(---\n[\s\S]*?\n---\n)/
 
 /** The part of a file between `#: show` and `#: end`, or all of it. */
 function shown(text) {
@@ -78,7 +81,8 @@ for (const code of CODES) {
   for (const file of fs.readdirSync(path.join(site, 'docs/en'))) {
     const own = fs.existsSync(path.join(folder, file))
     const text = page(read(`docs/${own ? code : 'en'}/${file}`), t)
-    write(code, file, own ? text : text.replace(/^(---\n[\s\S]*?\n---\n)/, `$1\n${t['docs.english']}\n`))
+    const soon = file === 'README.md' && !isThere('pypi') ? `\n> ${t['home.soon']}\n` : ''
+    write(code, file, own ? text.replace(HEAD, `$1${soon}`) : text.replace(HEAD, `$1${soon}\n${t['docs.english']}\n`))
   }
   for (const one of library.examples) write(code, `examples/${one.name}.md`, example(one, code, t))
   write(code, 'examples/helpers.md', helpers(t))
