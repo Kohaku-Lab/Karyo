@@ -3,6 +3,8 @@
 The website for developers: Karyo on `/`, KohakuTerrarium as a framework on `/terrarium`, and the docs of Karyo on `/docs`.
 All of it is one build of [Kohaku-Docs](https://github.com/Kohaku-Lab/Kohaku-Docs) 0.4, from npm.
 Cloudflare builds it with Node 22 from every push of `main`: `npm run build`, into `dist/`.
+Write `package-lock.json` with the npm of Node 22 (`npx npm@10 install`): a newer npm leaves out entries that
+`npm ci` asks for there.
 
 `src/data/there.json` says what exists already: the public repository, the package on PyPI, KohakuTerrarium 3.0. Links and
 sentences that need one of them are not in a build until its value is `true`.
