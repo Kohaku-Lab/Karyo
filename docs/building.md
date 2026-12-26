@@ -9,7 +9,7 @@
 | `wasm/` | the package for TypeScript and JavaScript over that |
 | `courses/` | what goes in and what has to come out, as files that Rust, Python, C and TypeScript all pass |
 
-All have one version, in `Cargo.toml`. What is one agent lies below `creature` in every one of them.
+All have one version, in `Cargo.toml`; `python scripts/release.py version X.Y.Z` writes it wherever it stands. What is one agent lies below `creature` in every one of them.
 
 ```
 cargo test --release                    # the kernel: each part alone, whole turns, 20,000 random courses
@@ -52,6 +52,13 @@ session takes 4, 8 and 36 ms. WebAssembly needs about 1.3 times as long, with th
 `ci.yml` runs with every push to main, and `scripts/release.py plan` says where. While the repository is private its minutes are counted, those of macOS tenfold: a push
 then tries everything on one Linux, with the oldest and the newest Python. All six machines come with `release.yml`, also as a dry run, and with `ci.yml` started by hand.
 A public repository gets Linux, Windows and macOS with every push. A push to main stops the run of the one before.
+
+### A release
+
+`python scripts/release.py version X.Y.Z`, a part `## X.Y.Z` in `CHANGELOG.md`, and on main the tag `vX.Y.Z`. `release.yml` then builds and tries all six machines and
+publishes on PyPI and as a release on GitHub, with that part of the changelog. crates.io follows when the variable `PUBLISH_CRATES` of the repository is `true`, npm when
+`PUBLISH_NPM` is. Both know the repository only for a package that is there already, so the first version is another way: on crates.io with a token as the secret
+`CARGO_REGISTRY_TOKEN` of the environment `crates-io`, on npm by hand with the `.tgz` of the release. npm forgets a new trusted publisher after two days without a release.
 
 ## Adding to it
 

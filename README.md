@@ -20,10 +20,12 @@
 
 <p align="center">English · <a href="README.zh-TW.md">繁體中文</a></p>
 
-You have written this loop: ask the model, run what it calls, ask again. Then somebody speaks while a tool runs, a call has to be refused, the program is killed halfway, and the loop grows until nobody wants to touch it. Karyo is that loop with all of this in it and nothing else, written in Rust and used from Python. It prescribes no kind of agent. It tells you what it wants, and you do it.
+You have written this loop: ask the model, run what it calls, ask again. Then somebody speaks while a tool runs, a call has to be refused, the program is killed halfway, and the loop grows until nobody wants to touch it. Karyo is that loop with all of this in it and nothing else, written in Rust and used from Python, TypeScript or Rust. It prescribes no kind of agent. It tells you what it wants, and you do it.
 
 ```bash
-pip install karyo
+pip install karyo                # Python
+npm install @kohaku-lab/karyo    # TypeScript and JavaScript
+cargo add karyo                  # Rust
 ```
 
 ```python
@@ -206,7 +208,7 @@ while events := queue.claim():
 
 The core has no clock, no thread, no file and no network, and it depends on nothing. You call it when something has happened, and it returns what it wants. So it fits into a program that has an event loop already, and into one that has none.
 
-Python and Rust have objects of their own. A language that can call C comes in through the [C library](c/include/karyo.h), JavaScript and TypeScript through [WebAssembly](wasm); there, all that goes in and comes out is MessagePack, in [one written format](docs/format.md). Both are built from this repository.
+Python and [Rust](rust) have objects of their own, and so do [TypeScript and JavaScript](wasm), in Node, Deno and a page. Any other language that can call C has a [C library](c/include/karyo.h) with [one written format](docs/format.md).
 
 ## What it costs
 

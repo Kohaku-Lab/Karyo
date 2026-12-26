@@ -20,10 +20,12 @@
 
 <p align="center"><a href="README.md">English</a> · 繁體中文</p>
 
-這個迴圈你大概寫過：呼叫模型、執行它要的 tool、再呼叫一次。後來要處理 tool 跑到一半使用者插話、某個 tool call 不准執行、程式中途被砍掉，迴圈越長越大，最後沒人敢動。Karyo 就是把這些都處理好的那個迴圈，除此之外什麼都沒有。以 Rust 實作，從 Python 使用，也不限定 agent 的形式。它告訴你要做什麼，你來執行。
+這個迴圈你大概寫過：呼叫模型、執行它要的 tool、再呼叫一次。後來要處理 tool 跑到一半使用者插話、某個 tool call 不准執行、程式中途被砍掉，迴圈越長越大，最後沒人敢動。Karyo 就是把這些都處理好的那個迴圈，除此之外什麼都沒有。以 Rust 實作，可以從 Python、TypeScript 或 Rust 使用，也不限定 agent 的形式。它告訴你要做什麼，你來執行。
 
 ```bash
-pip install karyo
+pip install karyo                # Python
+npm install @kohaku-lab/karyo    # TypeScript、JavaScript
+cargo add karyo                  # Rust
 ```
 
 ```python
@@ -206,7 +208,7 @@ while events := queue.claim():
 
 core 不含時鐘、thread、檔案和網路操作，也沒有任何相依套件。有事發生時呼叫它，它回傳需要做的事。已經有 event loop 的程式嵌得進去，沒有的也可以。
 
-Python 和 Rust 有各自的原生物件。能呼叫 C 的語言透過 [C 函式庫](c/include/karyo.h)接入，JavaScript 和 TypeScript 透過 [WebAssembly](wasm)；這兩條路徑上，進出的資料都是 MessagePack，格式有[書面定義](docs/format.md)。兩者目前都要自己從這個 repository 編譯。
+Python 和 [Rust](rust) 有各自的原生物件，[TypeScript 和 JavaScript](wasm) 也有，在 Node、Deno 和網頁裡都能用。其他能呼叫 C 的語言有 [C 函式庫](c/include/karyo.h)，進出的資料格式有[書面定義](docs/format.md)。
 
 ## 效能開銷
 

@@ -18,6 +18,7 @@ members = ["core"]
 
 [workspace.dependencies]
 a = { path = "core", version = "9.9.9" }
+karyo = { path = "rust", version = "1.2.3" }
 
 [workspace.package]
 version = "1.2.3"
@@ -57,11 +58,16 @@ class Release(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        for name in ("scripts", "docs", "dist"):
+        for name in ("scripts", "docs", "dist", "wasm"):
             (self.root / name).mkdir()
         shutil.copy(ROOT / "scripts" / "release.py", self.root / "scripts")
         self.write("Cargo.toml", CARGO)
         self.write("README.md", README)
+        named = '"name": "@kohaku-lab/karyo",\n  "version": "1.2.3"'
+        self.write("Cargo.lock", 'name = "karyo"\nversion = "1.2.3"\n')
+        self.write("wasm/package.json", f"{{\n  {named}\n}}\n")
+        self.write("wasm/package-lock.json", f"{{\n  {named}\n}}\n")
+        self.write("CHANGELOG.md", "## 1.2.3\n\nNew.\n")
         for name in ("host.md", "dark.svg", "light.svg"):
             self.write(f"docs/{name}", "x")
 
@@ -123,13 +129,41 @@ class Release(unittest.TestCase):
         for door in ("rust", "python", "wasm"):
             self.assertEqual((ROOT / door / "LICENSE").read_bytes(), whole, door)
 
-    def test_the_package_for_javascript_has_the_version_of_all(self):
-        whole = (ROOT / "Cargo.toml").read_text("utf-8")
-        version = re.search(r'^version = "(.+)"$', whole, re.MULTILINE)[1]
-        package = json.loads((ROOT / "wasm/package.json").read_text("utf-8"))
-        lock = json.loads((ROOT / "wasm/package-lock.json").read_text("utf-8"))
-        found = {package["version"], lock["version"], lock["packages"][""]["version"]}
-        self.assertEqual(found, {version})
+    def test_the_version_is_written_wherever_it_stands(self):
+        places = ("Cargo.toml", "Cargo.lock", "wasm/package.json", "wasm/package-lock.json")
+        before = {}
+        for name in places:
+            shutil.copy(ROOT / name, self.root / name)
+            before[name] = (ROOT / name).read_text("utf-8")
+        old = re.search(r'^version = "(.+)"$', before["Cargo.toml"], re.MULTILINE)[1]
+        self.write("CHANGELOG.md", f"## 9.8.7\n\nNew.\n\n## {old}\n\nOld.\n")
+        # The files as they are agree.
+        self.assertEqual(self.ask("may-publish", "refs/heads/main")[0], 0)
+        self.assertEqual(self.ask("version", "9.8.7"), (0, ""))
+        self.assertIn("version=9.8.7", self.ask("may-publish", "refs/heads/main")[1])
+        for name in places:
+            now = (self.root / name).read_text("utf-8")
+            changed = [
+                (a, b)
+                for a, b in zip(before[name].split("\n"), now.split("\n"), strict=True)
+                if a != b
+            ]
+            self.assertTrue(changed, name)
+            self.assertEqual([a.replace(old, "9.8.7") for a, _ in changed], [b for _, b in changed])
+        for name in places[1:]:
+            with self.subTest(name):
+                shutil.copy(ROOT / name, self.root / name)
+                code, said = self.ask("may-publish", "refs/heads/main")
+                self.assertEqual((code, name in said), (1, True))
+                self.ask("version", "9.8.7")
+
+    def test_the_changelog_says_what_is_new(self):
+        self.write(
+            "CHANGELOG.md", "# All\n\n## 1.3.0\n\nNext.\n\n## 1.2.3\n\nOne.\n\n### More\n\nTwo.\n"
+        )
+        self.assertEqual(self.ask("notes", "1.2.3"), (0, "One.\n\n### More\n\nTwo.\n"))
+        self.write("CHANGELOG.md", "## 1.3.0\n\nNext.\n")
+        self.assertEqual(self.ask("may-publish", "refs/tags/v1.2.3", "--asked")[0], 1)
 
     def test_a_push_to_a_private_repository_needs_linux_alone(self):
         def planned(*asked: str) -> tuple[list, dict, bool]:

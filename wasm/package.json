@@ -1,8 +1,8 @@
 {
-  "name": "karyo-wasm",
+  "name": "@kohaku-lab/karyo",
   "version": "0.1.0",
-  "private": true,
   "description": "The kernel of an agent: what happened goes in, a list of what it wants done comes out",
+  "keywords": ["agent", "llm", "kernel", "state-machine", "wasm"],
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/Kohaku-Lab/Karyo.git", "directory": "wasm" },
   "type": "module",
@@ -11,6 +11,7 @@
     "./karyo.wasm": "./dist/karyo.wasm"
   },
   "files": ["dist"],
+  "publishConfig": { "access": "public" },
   "scripts": {
     "build": "node scripts/build.ts",
     "check": "tsc --noEmit",

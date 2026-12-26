@@ -41,7 +41,7 @@ jobs:
       - run: |
           mkdir "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
           npm init -y > /dev/null && npm install "$GITHUB_WORKSPACE"/dist/*.tgz
-          sed 's#"../dist/index.js"#"karyo-wasm"#' "$GITHUB_WORKSPACE/wasm/examples/smallest.ts" > smallest.mts
+          sed 's#"../dist/index.js"#"@kohaku-lab/karyo"#' "$GITHUB_WORKSPACE/wasm/examples/smallest.ts" > smallest.mts
           node smallest.mts
       - uses: actions/upload-artifact@v7
         with:

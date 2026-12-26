@@ -1,10 +1,14 @@
 # Karyo for JavaScript and TypeScript
 
 The kernel of an agent: what happened goes in, a list of what it wants done comes out. This is the kernel as WebAssembly with a small
-face, for Node, Deno, Bun and a page. It has no dependencies.
+face, for Node, Deno and a page. It has no dependencies.
+
+```
+npm install @kohaku-lab/karyo
+```
 
 ```ts
-import { load } from "karyo-wasm";
+import { load } from "@kohaku-lab/karyo";
 
 const core = (await load()).open();
 for (const want of core.step({ type: "event", content: "How is the fern?" })) {

@@ -3,6 +3,8 @@
 python scripts/release.py may-publish REF [--asked]   the version, and whether REF publishes it
 python scripts/release.py readme FILE COMMIT          whole addresses in this README
 python scripts/release.py check FOLDER                the wheels and the source distribution in it
+python scripts/release.py version X.Y.Z                writes the version wherever it stands
+python scripts/release.py notes VERSION               what CHANGELOG.md says of it
 python scripts/release.py plan [--every] [--private] [--mac]  what CI builds and tries, and where
 """
 
@@ -26,6 +28,17 @@ ADDRESSES = [
 ELSEWHERE = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//|#")
 
 
+NUMBER = r"\d+\.\d+\.\d+"
+# Where the version stands, and what is before it there.
+VERSIONS = [
+    ("Cargo.toml", r'^version = "'),
+    ("Cargo.toml", r'^karyo = \{ path = "rust", version = "'),
+    ("Cargo.lock", r'^name = "karyo(?:-\w+)?"\nversion = "'),
+    ("wasm/package.json", r'^  "version": "'),
+    ("wasm/package-lock.json", r'"name": "@kohaku-lab/karyo",\n +"version": "'),
+]
+
+
 def manifest(key: str) -> str:
     """What the Cargo.toml of the whole says of every crate, or of the only one."""
     parts = re.split(r"^\[(.+)\]$", (ROOT / "Cargo.toml").read_text("utf-8"), flags=re.MULTILINE)
@@ -41,9 +54,39 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=ROOT, check=False, capture_output=True, text=True)
 
 
+def write_version(new: str) -> None:
+    if not re.fullmatch(NUMBER, new):
+        sys.exit(f"{new} is not of the form X.Y.Z")
+    for name, where in VERSIONS:
+        old = (ROOT / name).read_text("utf-8")
+        text, count = re.subn(f"({where}){NUMBER}", rf"\g<1>{new}", old, flags=re.MULTILINE)
+        if not count:
+            sys.exit(f"{name} has no version where it is expected")
+        (ROOT / name).write_text(text, "utf-8", newline="\n")
+
+
+def check_versions() -> None:
+    """Ends with an error when a file says another version than Cargo.toml."""
+    version = manifest("version")
+    for name, where in VERSIONS:
+        text = (ROOT / name).read_text("utf-8")
+        said = set(re.findall(f"{where}({NUMBER})", text, re.MULTILINE))
+        if said != {version}:
+            sys.exit(f"Cargo.toml says {version}, but {name} says {', '.join(said) or 'nothing'}")
+
+
+def notes(version: str) -> str:
+    text = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    parts = re.split(r"^## (.+)\n", text, flags=re.MULTILINE)
+    said = dict(zip(parts[1::2], parts[2::2], strict=True)).get(version, "").strip()
+    return said or sys.exit(f"CHANGELOG.md says nothing of {version}")
+
+
 def may_publish(ref: str, asked: bool) -> None:
     """Prints version= and publish=. Ends with an error for a tag that does not fit, or for none."""
+    check_versions()
     version = manifest("version")
+    notes(version)
     if ref.startswith("refs/tags/"):
         tag = ref.removeprefix("refs/tags/")
         if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
@@ -176,6 +219,10 @@ def main() -> None:
             readme(Path(file), commit)
         case ["check", folder]:
             check(Path(folder))
+        case ["version", new]:
+            write_version(new)
+        case ["notes", version]:
+            print(notes(version))
         case ["plan", *asked] if set(asked) <= {"--every", "--private", "--mac"}:
             plan("--every" in asked, "--private" in asked, "--mac" in asked)
         case _:

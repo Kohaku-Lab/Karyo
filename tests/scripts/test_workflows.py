@@ -55,6 +55,16 @@ class AMacOfOurOwn(unittest.TestCase):
                 self.assertNotIn("self-hosted", text)
                 self.assertNotIn("pull_request_target", text)
 
+    def test_nothing_waits_for_the_registries_with_a_switch(self):
+        """PyPI and the release on GitHub go out also while crates.io or npm is not set up."""
+        said = {name: text for file, name, text in jobs() if file == "release.yml"}
+        for name, switch in (("crates-io", "PUBLISH_CRATES"), ("npm", "PUBLISH_NPM")):
+            with self.subTest(job=name):
+                asked = "needs.meta.outputs.publish == 'true' && vars.%s == 'true'" % switch
+                self.assertIn(f"    if: {asked}\n", said[name])
+                needs = [re.findall(r"^    needs: (.*)$", text, re.M) for text in said.values()]
+                self.assertNotIn(name, str(needs))
+
     def test_a_release_takes_none(self):
         said = [line.strip() for line in TEXTS["release.yml"].splitlines() if "inputs.mac" in line]
         self.assertEqual(said, ["mac: ${{ inputs.dry_run && inputs.mac || '' }}"])
