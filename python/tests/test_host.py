@@ -42,7 +42,7 @@ LOOK = ToolCall("a", "look", {})
 RUNS = Run("look", {})
 
 
-# Written like names of Karyo in the docs, and none of it.
+# Written like names of Karyo in the docs, and none of its names in Python.
 FOREIGN = {
     "KohakuTerrarium",
     "KohakuVault",
@@ -50,6 +50,7 @@ FOREIGN = {
     "TypeScript",
     "WebAssembly",
     "JavaScript",
+    "PageStorage",
 }
 
 
