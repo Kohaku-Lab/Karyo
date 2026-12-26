@@ -22,6 +22,7 @@ python -m unittest discover -s tests    # with PYTHONPATH=.
 python examples/8_streaming.py          # with PYTHONPATH=.
 python scripts/measure.py               # what each part costs
 maturin build --release --out ../dist   # a wheel for every Python from 3.10 on
+python scripts/build_for_android.py     # on Linux, with the NDK in ANDROID_NDK_HOME: wheels for Android in ../dist
 
 # C, from the root. The library is target/release/karyo_c, shared and static
 cargo build --release -p karyo-c
@@ -52,6 +53,7 @@ session takes 4, 8 and 36 ms. WebAssembly needs about 1.3 times as long, with th
 `ci.yml` runs with every push to main, and `scripts/release.py plan` says where. While the repository is private its minutes are counted, those of macOS tenfold: a push
 then tries everything on one Linux, with the oldest and the newest Python. All six machines come with `release.yml`, also as a dry run, and with `ci.yml` started by hand.
 A public repository gets Linux, Windows and macOS with every push. A push to main stops the run of the one before.
+The wheels for Android come from one of the Linux machines. They are built and looked at there, but not tried.
 
 ### A release
 
