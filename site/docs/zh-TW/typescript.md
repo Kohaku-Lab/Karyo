@@ -1,7 +1,7 @@
 ---
 title: TypeScript 和 JavaScript
 summary: WebAssembly 版的核心，配上自己寫的迴圈，在 Node、Deno 和網頁裡都能用。
-of: d7bac212f3
+of: 0229fa33b4
 ---
 
 這個套件是 WebAssembly 版的核心，附型別。把發生的事交給 `step`，它馬上回傳接下來要做什麼，兩邊都是一般的物件。外圍的迴圈由你寫。現成的迴圈 `Kernel` 只有 [Python](README.md) 有。
@@ -18,7 +18,15 @@ Node、Deno 和瀏覽器裡的網頁都能跑，沒有其他相依套件。
 
 <!-- code: smallest.ts -->
 
-Node 22.18 以上可以直接跑這個檔案。用 JavaScript 的話，把型別拿掉就好。
+把這個檔案存成空資料夾裡的 `smallest.mts`，再用 Node 24 以上執行：
+
+```sh
+npm init -y
+npm install @kohaku-lab/karyo
+node smallest.mts
+```
+
+用 JavaScript 的話，檔名改成 `smallest.mjs`，型別拿掉。
 
 ## 它會要你做什麼
 

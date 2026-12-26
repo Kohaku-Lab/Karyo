@@ -68,7 +68,7 @@ function piece(name) {
   const [file, part] = name.split('#')
   if (path.parse(file).name === 'smallest') {
     const { code, printed: out } = ran[LANGUAGE[path.extname(file)]].first
-    return { text: code, title: name, out }
+    return { text: code, title: DOORS[LANGUAGE[path.extname(file)]].first, out }
   }
   const text = shown(read(`src/snippets/${file.includes('/') ? file : `karyo/docs/${file}`}`), part)
   const base = path.basename(file, path.extname(file))

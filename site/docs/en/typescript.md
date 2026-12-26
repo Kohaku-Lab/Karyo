@@ -17,7 +17,15 @@ It runs in Node, Deno and a page in the browser, and needs nothing else.
 
 <!-- code: smallest.ts -->
 
-Node 22.18 and later runs this file as it is. In JavaScript, leave the types out.
+Save this file as `smallest.mts` in an empty folder. Then, with Node 24 or newer:
+
+```sh
+npm init -y
+npm install @kohaku-lab/karyo
+node smallest.mts
+```
+
+For JavaScript, name it `smallest.mjs` and leave the types out.
 
 ## What it wants
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SHOWN = re.compile(r"^<!-- code: (\S+) -->\n```\w*\n(.*?)^```$", re.M | re.S)
+RUN = re.compile(r"^<!-- run: typescript -->\n```sh\n(.*?)^```$", re.M | re.S)
 READMES = {
     "README.md": 3,
     "README.zh-TW.md": 3,
@@ -23,6 +24,16 @@ class Readme(unittest.TestCase):
                 with self.subTest(name, path=path):
                     file = (ROOT / path).read_text("utf-8")
                     self.assertEqual(code, file)
+
+    def test_tells_the_same_commands_for_typescript_everywhere(self):
+        # wasm/scripts/as_a_newcomer.ts runs those of the package's README.
+        told = {name: RUN.findall((ROOT / name).read_text("utf-8")) for name in READMES}
+        package = told.pop("wasm/README.md")
+        del told["rust/README.md"]
+        self.assertEqual(len(package), 1)
+        for name, commands in told.items():
+            with self.subTest(name):
+                self.assertEqual(commands, package)
 
 
 if __name__ == "__main__":

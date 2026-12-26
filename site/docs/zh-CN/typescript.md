@@ -1,7 +1,7 @@
 ---
 title: TypeScript 和 JavaScript
 summary: WebAssembly 版的核心，配上自己写的循环，在 Node、Deno 和网页里都能用。
-of: d7bac212f3
+of: 0229fa33b4
 ---
 
 这个包是 WebAssembly 版的核心，附类型。把发生的事交给 `step`，它马上返回接下来要做什么，两边都是普通的对象。外围的循环由你写。现成的循环 `Kernel` 只有 [Python](README.md) 有。
@@ -18,7 +18,15 @@ Node、Deno 和浏览器里的网页都能跑，没有其他依赖。
 
 <!-- code: smallest.ts -->
 
-Node 22.18 及以上可以直接运行这个文件。用 JavaScript 的话，把类型去掉就行。
+把这个文件存成空文件夹里的 `smallest.mts`，再用 Node 24 及以上运行：
+
+```sh
+npm init -y
+npm install @kohaku-lab/karyo
+node smallest.mts
+```
+
+用 JavaScript 的话，文件名改成 `smallest.mjs`，类型去掉。
 
 ## 它要你做什么
 

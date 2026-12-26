@@ -172,7 +172,7 @@ export function home({ code: lang }) {
   const t = wordsFor(lang)
   const ran = json('data/ran.json')
   const { version, costs } = json('data/library.json')
-  const start = section('first', t, 'first', `<div class="begin">${each((door) => code(t, ran[door].first.code, { name: `smallest.${DOORS[door].end}`, language: door, printed: ran[door].first.printed }))}</div>`, { cls: 'split', more: `<p>${by(t, 'first.how')}</p><p>${by(t, 'first.go')}</p>${doors(t)}` })
+  const start = section('first', t, 'first', `<div class="begin">${each((door) => code(t, ran[door].first.code, { name: DOORS[door].first, language: door, printed: ran[door].first.printed }))}</div>`, { cls: 'split', more: `<p>${by(t, 'first.how')}</p><p>${by(t, 'first.go')}</p>${doors(t)}` })
   const turn = section('turn', t, 'turn', `<div class="mid">${picture('turn', lang)}</div>`)
   const soon = isThere('pypi') ? '' : `<p class="soon">${t('home.soon')}</p>`
   const html = `${CHOSEN}<div class="site front">${soon}<div class="sec begins">${hero(t, lang, version)}${player(t, lang, ran)}</div>${languages(t, lang)}${stand(t, lang)}${breaks(t, lang, ran)}${yours(t, lang)}${start}${turn}${pieces(t, ran)}${size(t)}${cost(t, costs)}${more(t, lang)}${foot(t)}</div>`

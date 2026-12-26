@@ -40,6 +40,8 @@ assistant It is dry.
 <details>
 <summary><b>TypeScript</b></summary>
 
+Save this as `smallest.mts` in an empty folder:
+
 <!-- code: wasm/examples/smallest.ts -->
 ```ts
 /** The smallest whole agent: a model, one tool, one message. */
@@ -88,6 +90,15 @@ for (const message of core.look().messages) {
   console.log(message.role.padEnd(10) + text);
 }
 core.free();
+```
+
+Then, in that folder, with Node 24 or newer:
+
+<!-- run: typescript -->
+```sh
+npm init -y
+npm install @kohaku-lab/karyo
+node smallest.mts
 ```
 
 </details>

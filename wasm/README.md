@@ -8,7 +8,9 @@ It never calls a model or runs a tool itself. You give it what happened, and it 
 npm install @kohaku-lab/karyo
 ```
 
-A whole agent, with a stand-in for the model. Node 24 runs it as it is.
+A whole agent, with a stand-in for the model.
+
+Save this as `smallest.mts` in an empty folder:
 
 <!-- code: wasm/examples/smallest.ts -->
 ```ts
@@ -58,6 +60,25 @@ for (const message of core.look().messages) {
   console.log(message.role.padEnd(10) + text);
 }
 core.free();
+```
+
+Then, in that folder, with Node 24 or newer:
+
+<!-- run: typescript -->
+```sh
+npm init -y
+npm install @kohaku-lab/karyo
+node smallest.mts
+```
+
+The last one prints:
+
+<!-- prints -->
+```text
+user      How is the fern?
+assistant (tool call: look)
+tool      dry
+assistant It is dry.
 ```
 
 The package has no async loop of its own, no parts to use alone and no file store: you call `step` in your loop, and with the option `rows` the session hands you its rows to keep.
