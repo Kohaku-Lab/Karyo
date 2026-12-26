@@ -264,9 +264,7 @@ class ComposeMessages(_Ticket):
         self.events, self.now_in_background = one.events, one.now_in_background
         self.cut_requests, self.busy = one.cut_requests, one.busy
 
-    def write(
-        self, *messages, background_texts=(), drop_events=False, also=(), ask_anyway=False
-    ):
+    def write(self, *messages, background_texts=(), drop_events=False, also=(), ask_anyway=False):
         """One message for all events, or one for each.
 
         ``also``: events that still wait, as ``put`` returned them, and that stand in the messages

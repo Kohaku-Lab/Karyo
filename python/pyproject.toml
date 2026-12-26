@@ -28,3 +28,5 @@ explicit-preview-rules = true
 
 [tool.black]
 line-length = 100
+# What the site shows is laid out for its readers.
+extend-exclude = '^/site/'
