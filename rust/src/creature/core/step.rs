@@ -311,10 +311,15 @@ impl<C: Content> Core<C> {
             Input::ModelNotAsked { request, how } => self.course.not_asked(request, how),
             Input::ToolResult { call, content, how } => self.ended(call, content, how),
             Input::MessagesComposed {
-                ticket, messages, background_texts: answers, also, ..
+                ticket,
+                messages,
+                background_texts: answers,
+                also,
+                ask_anyway,
+                ..
             } => {
                 self.takes_also(ticket, &also);
-                self.composed(ticket, messages, answers)
+                self.composed(ticket, messages, answers, ask_anyway)
             }
             Input::EventsChosen { ticket, events } => self.course.chosen(ticket, &events),
             Input::TurnWrappedUp(ticket) => self.course.wrapped_up(ticket),

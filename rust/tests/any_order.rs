@@ -278,6 +278,7 @@ impl Host {
                         background_texts: answers,
                         drop_events,
                         also: vec![],
+                        ask_anyway: false,
                     });
                 }
                 Want::ChooseEvents { ticket, events, .. } => {

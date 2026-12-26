@@ -279,6 +279,7 @@ impl PyCore {
                 background_texts: contents(&one.background_texts)?,
                 drop_events: one.drop_events,
                 also: self.tags.all(py, &one.also)?,
+                ask_anyway: one.ask_anyway,
             },
             EventsChosen => Input::EventsChosen { ticket: one.ticket, events: one.events.clone() },
             TurnWrappedUp => Input::TurnWrappedUp(one.ticket),

@@ -147,7 +147,7 @@ impl<C: Content> Core<C> {
             let messages = heard.iter().map(words).collect();
             let answers =
                 vec![self.texts.background_text.clone(); self.composing.now_in_background.len()];
-            self.composed(ticket, messages, answers);
+            self.composed(ticket, messages, answers, false);
         }
     }
 
@@ -169,7 +169,13 @@ impl<C: Content> Core<C> {
         }
     }
 
-    pub(super) fn composed(&mut self, ticket: TicketNo, messages: Vec<C>, answers: Vec<C>) {
+    pub(super) fn composed(
+        &mut self,
+        ticket: TicketNo,
+        messages: Vec<C>,
+        answers: Vec<C>,
+        ask_anyway: bool,
+    ) {
         if ticket != self.course.ticket() || self.composing_is_over() {
             return;
         }
@@ -207,7 +213,7 @@ impl<C: Content> Core<C> {
             self.write_cut();
         }
         self.course
-            .composed(ticket, !is_dropped || self.line.owes_answer());
+            .composed(ticket, !is_dropped || ask_anyway || self.line.owes_answer());
     }
 
     /// Whether nobody makes words any more, for the turn has ended meanwhile.

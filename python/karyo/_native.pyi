@@ -158,6 +158,7 @@ class MessagesComposed:
     """``messages`` for the events of a ``ComposeMessages``, ``background_texts`` for the calls that
     are in the background now. ``drop_events``: the events say nothing and get no message.
     ``also``: the tags of events that still waited and that these messages hold too.
+    ``ask_anyway``: the model is asked also when no message was written.
     """
 
     ticket: int
@@ -165,6 +166,7 @@ class MessagesComposed:
     background_texts: list[Content]
     drop_events: bool
     also: list[Any]
+    ask_anyway: bool
     def __init__(
         self,
         ticket: int,
@@ -172,6 +174,7 @@ class MessagesComposed:
         background_texts: list[Content] = ...,
         drop_events: bool = False,
         also: Sequence[Any] = ...,
+        ask_anyway: bool = False,
     ) -> None: ...
 
 class EventsChosen:

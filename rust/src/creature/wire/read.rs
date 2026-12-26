@@ -333,6 +333,7 @@ pub fn input(
             background_texts: one.contents("background_texts")?,
             drop_events: one.is("drop_events", false)?,
             also: one.numbers("also")?,
+            ask_anyway: one.is("ask_anyway", false)?,
         },
         "events_chosen" => {
             Input::EventsChosen { ticket: one.no("ticket")?, events: one.numbers("events")? }

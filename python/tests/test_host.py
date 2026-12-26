@@ -113,6 +113,13 @@ class Host(unittest.TestCase):
         self.assertEqual(kinds(wants)[:2], [TurnBegan, TurnOver])
         self.assertEqual(len(machine.line), 0)
 
+    def test_an_event_that_says_nothing_has_the_model_asked_when_the_host_wants_it(self):
+        for ask, wants in ((False, [TurnBegan, WrapUpTurn]), (True, [TurnBegan, AskModel])):
+            machine = Core(compose=True, wrap_up=True)
+            write = machine.step(Event(""))[0]
+            answer = MessagesComposed(write.ticket, [], drop_events=True, ask_anyway=ask)
+            self.assertEqual(kinds(machine.step(answer)), wants)
+
     def test_what_came_while_the_messages_were_written_stands_in_them(self):
         machine = Core(compose=True, choose=True)
         asked = machine.step(Event("One.", tag="first"))[0]

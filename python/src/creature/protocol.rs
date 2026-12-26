@@ -42,10 +42,14 @@ classes! {
     /// `messages` for the events of a `ComposeMessages`, `background_texts` for the calls that are
     /// in the background now. `drop_events`: the events say nothing and get no message.
     /// `also`: the tags of events that still waited and that these messages hold too.
+    /// `ask_anyway`: the model is asked also when no message was written.
     MessagesComposed {
         ticket: u64, messages: Vec<PyObject>, background_texts: Vec<PyObject>, drop_events: bool,
-        also: Vec<PyObject>,
-    } (ticket, messages, background_texts = Vec::new(), drop_events = false, also = Vec::new());
+        also: Vec<PyObject>, ask_anyway: bool,
+    } (
+        ticket, messages, background_texts = Vec::new(), drop_events = false, also = Vec::new(),
+        ask_anyway = false
+    );
     /// The answer to a `ChooseEvents`: the numbers of the events that are taken in, in this order.
     EventsChosen { ticket: u64, events: Vec<u64> } (ticket, events = Vec::new());
     TurnWrappedUp { ticket: u64 } (ticket);

@@ -75,7 +75,8 @@ pub enum Input<C> {
     },
     /// The messages that the events make, and a text for each call that is in the
     /// background now; that of a call without an id is not used. `drop_events`: the events say
-    /// nothing and get no message. Then the model is asked only if the line owes an answer.
+    /// nothing and get no message. Then the model is asked only if the line owes an answer,
+    /// or with `ask_anyway`.
     /// `also`: events that still waited and that these messages hold too, behind the others.
     MessagesComposed {
         ticket: TicketNo,
@@ -83,6 +84,7 @@ pub enum Input<C> {
         background_texts: Vec<C>,
         drop_events: bool,
         also: Vec<Tag>,
+        ask_anyway: bool,
     },
     /// The answer to a `ChooseEvents`: which events the turn takes in, in this order.
     EventsChosen {

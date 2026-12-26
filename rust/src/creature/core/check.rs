@@ -89,6 +89,7 @@ impl<C: Content> Core<C> {
                 background_texts: answers,
                 drop_events,
                 also,
+                ..
             } => {
                 self.known_ticket(*ticket)?;
                 if *ticket != self.course.ticket() || self.composing_is_over() {

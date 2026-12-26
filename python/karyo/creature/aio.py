@@ -264,17 +264,20 @@ class ComposeMessages(_Ticket):
         self.events, self.now_in_background = one.events, one.now_in_background
         self.cut_requests, self.busy = one.cut_requests, one.busy
 
-    def write(self, *messages, background_texts=(), drop_events=False, also=()):
+    def write(
+        self, *messages, background_texts=(), drop_events=False, also=(), ask_anyway=False
+    ):
         """One message for all events, or one for each.
 
         ``also``: events that still wait, as ``put`` returned them, and that stand in the messages
         too.
 
         ``drop_events``: they say nothing and get none. Then the model is asked only if the
-        conversation owes an answer.
+        conversation owes an answer, or with ``ask_anyway``.
         """
         texts = list(background_texts)
-        one = core.MessagesComposed(self._number, list(messages), texts, drop_events, list(also))
+        more = {"also": list(also), "ask_anyway": ask_anyway}
+        one = core.MessagesComposed(self._number, list(messages), texts, drop_events, **more)
         self._answer(one)
 
 
