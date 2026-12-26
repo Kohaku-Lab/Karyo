@@ -75,17 +75,18 @@ def rust(home, service, cases):
 
 
 def typescript(home, service, cases):
+    """In a project as `npm init -y` makes it: "type" is "commonjs"."""
     work = home / "typescript"
     shutil.copytree(CODE / "typescript", work, ignore=shutil.ignore_patterns("node_modules", "package-lock.json"))
     first = smallest("wasm/examples/smallest.ts")
-    (work / "smallest.ts").write_text(first, "utf-8")
+    (work / "smallest.mts").write_text(first, "utf-8")
     ran(["npm", "install", "--no-audit", "--no-fund"], work)
     ran(["node", "node_modules/typescript/bin/tsc"], work)
     version = json.loads((work / "node_modules/@kohaku-lab/karyo/package.json").read_text("utf-8"))["version"]
-    parts = sorted(file.stem for file in (work / "parts").glob("*.ts"))
+    parts = sorted(file.stem for file in (work / "parts").glob("*.mts"))
 
     def command(name):
-        return ["node", work / (name.replace("part_", "parts/") + ".ts")]
+        return ["node", work / (name.replace("part_", "parts/") + ".mts")]
 
     return {"version": version} | pieces(work, command, first, parts, service, cases)
 

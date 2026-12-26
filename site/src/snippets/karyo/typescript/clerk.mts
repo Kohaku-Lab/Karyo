@@ -1,6 +1,6 @@
 import { load } from "@kohaku-lab/karyo";
 import type { Message, ToolCall } from "@kohaku-lab/karyo";
-import { Host } from "./host.ts";
+import { Host } from "./host.mts";
 
 const { OPENAI_API_KEY, OPENAI_BASE_URL = "https://api.openai.com/v1" } =
   process.env;

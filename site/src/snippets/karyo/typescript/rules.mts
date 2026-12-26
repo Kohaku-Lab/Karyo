@@ -1,6 +1,6 @@
 import { load } from "@kohaku-lab/karyo";
 import type { Message, ToolCall } from "@kohaku-lab/karyo";
-import { Host } from "./host.ts";
+import { Host } from "./host.mts";
 
 const answers: (string | ToolCall)[][] = [
   [

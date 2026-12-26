@@ -1,9 +1,9 @@
 /** The agent of the first screen as it runs. Prints each step: which part of the picture, and what is said. */
 import { load } from "@kohaku-lab/karyo";
 import type { Core, Input, ToolCall } from "@kohaku-lab/karyo";
-import { Host as Plain } from "./host.ts";
-import type { Yours } from "./host.ts";
-import { keep, kept } from "./kept.ts";
+import { Host as Plain } from "./host.mts";
+import type { Yours } from "./host.mts";
+import { keep, kept } from "./kept.mts";
 
 const steps: [string, number | string][] = [];
 const named = ({ name, args }: { name: string; args: any }) =>
