@@ -1,4 +1,5 @@
 name: CI
+run-name: ${{ inputs.mac && !inputs.every_target && 'A Mac of our own alone' || '' }}
 
 # The core, and every door to it. A door is a file door-<name>.yml that builds what is published and
 # tries it; it is called here, and release.yml publishes what came out of it.
@@ -12,15 +13,23 @@ on:
   workflow_dispatch:
     inputs:
       every_target:
-        description: On every platform that is published, not on Linux alone
+        description: On every platform that is published; without it on Linux alone, or on the Mac named below
         type: boolean
         default: true
+      mac:
+        description: Label of a Mac of our own that takes the place of macos-latest; empty is GitHub's
+        type: string
+        default: ''
   workflow_call:
     inputs:
       every_target:
         description: Build for every platform that is published
         type: boolean
         default: false
+      mac:
+        description: Label of a Mac of our own that takes the place of macos-latest; empty is GitHub's
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -43,7 +52,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          EVERY: ${{ inputs.every_target && '--every' || '' }}
+          EVERY: ${{ inputs.every_target && '--every' || inputs.mac && '--mac' || '' }}
           PRIVATE: ${{ github.event.repository.private && '--private' || '' }}
         run: |
           set -o pipefail
@@ -51,6 +60,7 @@ jobs:
 
   style:
     name: Style
+    if: ${{ !inputs.mac || inputs.every_target }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,7 +85,7 @@ jobs:
   core:
     name: Core on ${{ matrix.os }}
     needs: plan
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-latest' && inputs.mac || matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -85,12 +95,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A release reads this cache: it holds only what GitHub's machines built.
+          save-if: ${{ !inputs.mac }}
       - run: cargo test --locked --release
       - run: cargo run --locked --release --example smallest
       - run: cargo test --locked --release -p karyo-vault -p karyo-c
 
   crate:
     name: The crate as it is published, and the oldest Rust
+    if: ${{ !inputs.mac || inputs.every_target }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -112,6 +126,7 @@ jobs:
     needs: plan
     uses: ./.github/workflows/door-python.yml
     with:
+      mac: ${{ inputs.mac }}
       machines: ${{ needs.plan.outputs.machines }}
       tries: ${{ needs.plan.outputs.tries }}
       from_source: ${{ needs.plan.outputs.whole == 'true' }}
@@ -121,8 +136,10 @@ jobs:
     needs: plan
     uses: ./.github/workflows/door-c.yml
     with:
+      mac: ${{ inputs.mac }}
       machines: ${{ needs.plan.outputs.machines }}
 
   wasm:
     name: WebAssembly
+    if: ${{ !inputs.mac || inputs.every_target }}
     uses: ./.github/workflows/door-wasm.yml
