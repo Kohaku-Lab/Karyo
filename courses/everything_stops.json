@@ -1,0 +1,88 @@
+{
+  "about": "Everything is stopped, also what runs in the background, and the end of that wakes nobody. A failed answer is taken back.",
+  "steps": [
+    {
+      "open": {"rows": []},
+      "out": {"type": "resume_point", "in_turn": false, "line": 1, "messages": [], "open_calls": [], "unread_events": []}
+    },
+    {
+      "start": null,
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "Look.", "tag": "a"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Look.", "source_rows": [1]}]},
+        {"type": "commit_rows", "up_to": 1, "rows": [{"no": 0, "name": "", "bytes": {"$packed": {"version": 1, "needs": 1}}}, {"no": 1, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Look."}}}, {"no": 2, "name": "agent", "bytes": {"$packed": {"type": "line", "from": 0, "pieces": []}}}, {"no": 3, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 1, "source_rows": [1]}}}, {"no": 4, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]}
+      ]
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 9}],
+      "out": []
+    },
+    {
+      "step": [
+        {"type": "model_called", "request": 1, "tool_call": {"id": "a", "name": "search", "args": null}, "decision": {"run": {}}},
+        {"type": "model_done", "request": 1}
+      ],
+      "out": [{"type": "call_tool", "call": 1, "id": "a", "run": {"name": "search", "args": null, "ordered": false, "background": false, "notify": true}}]
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 9}],
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "Are you there?", "tag": "b"}],
+      "out": [
+        {"type": "call_in_background", "call": 1, "still_blocks": false},
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Look.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "search", "args": null}], "call_rows": [5]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?", "source_rows": [7]}]}
+      ]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 2, "content": "Ye"},
+        {"type": "model_failed", "request": 2, "forget": true}
+      ],
+      "out": [
+        {"type": "turn_over", "how": "failed"},
+        {"type": "event_settled", "tag": "a", "how": "failed"},
+        {"type": "event_settled", "tag": "b", "how": "failed"},
+        {"type": "commit_rows", "up_to": 10, "rows": [{"no": 5, "name": "agent", "bytes": {"$packed": {"type": "call", "tool_call": {"id": "a", "name": "search", "args": null}, "run": {"name": "search", "args": null, "ordered": false, "background": false, "notify": true}}}}, {"no": 6, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "assistant", "calls": [{"id": "a", "name": "search", "args": null}], "call_rows": [5]}}}, {"no": 7, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "Are you there?"}}}, {"no": 8, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}}}, {"no": 9, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 7, "source_rows": [7]}}}, {"no": 10, "name": "agent", "bytes": {"$packed": {"type": "turn_over", "how": "failed"}}}]}
+      ]
+    },
+    {
+      "step": [{"type": "stop_all"}],
+      "out": [{"type": "cancel", "call": 1}]
+    },
+    {
+      "step": [{"type": "tool_result", "call": 1, "content": "three files read", "how": "stopped"}],
+      "out": []
+    },
+    {
+      "step": [{"type": "event", "content": "And now?", "tag": "c"}],
+      "out": [
+        {"type": "turn_began"},
+        {"type": "ask_model", "request": 3, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Look.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "search", "args": null}], "call_rows": [5]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?", "source_rows": [7]}, {"role": "user", "content": "[search has ended] three files read", "source_rows": [11], "sender": "search", "how": "stopped", "call_id": "a"}, {"role": "user", "content": "And now?", "source_rows": [12]}]}
+      ]
+    },
+    {
+      "step": [{"type": "rows_committed", "up_to": 10}],
+      "out": [{"type": "commit_rows", "up_to": 12, "rows": [{"no": 11, "name": "agent", "bytes": {"$packed": {"type": "call_ended", "call": 5, "how": "stopped", "no_wake": true, "content": "three files read"}}}, {"no": 12, "name": "agent", "bytes": {"$packed": {"type": "event", "sender": "user", "kind": "person", "when": "shared", "content": "And now?"}}}, {"no": 13, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content": "[search has ended] three files read", "source_rows": [11]}}}, {"no": 14, "name": "agent", "bytes": {"$packed": {"type": "message", "line": 2, "role": "user", "content_row": 12, "source_rows": [12]}}}, {"no": 15, "name": "agent", "bytes": {"$packed": {"type": "turn_began"}}}]}]
+    },
+    {
+      "step": [
+        {"type": "model_said", "request": 3, "content": "Yes."},
+        {"type": "model_done", "request": 3}
+      ],
+      "out": [
+        {"type": "turn_over", "how": "ok"},
+        {"type": "event_settled", "tag": "c", "how": "ok"}
+      ]
+    },
+    {
+      "look": null,
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Look.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "search", "args": null}], "call_rows": [5]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "a"}, {"role": "user", "content": "Are you there?", "source_rows": [7]}, {"role": "user", "content": "[search has ended] three files read", "source_rows": [11], "sender": "search", "how": "stopped", "call_id": "a"}, {"role": "user", "content": "And now?", "source_rows": [12]}, {"role": "assistant", "content": "Yes."}], "open_calls": [], "waiting_events": []}
+    }
+  ]
+}

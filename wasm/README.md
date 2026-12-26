@@ -11,7 +11,7 @@ npm install @kohaku-lab/karyo
 import { Kernel } from "@kohaku-lab/karyo";
 import { FileStorage } from "@kohaku-lab/karyo/node"; // in a page: PageStorage, from "@kohaku-lab/karyo/page"
 
-const kernel = await Kernel.open({ storage: new FileStorage("garden") }); // or without a storage
+const kernel = await Kernel.open({ storage: new FileStorage("garden"), retry: true }); // or without them
 kernel.put("How is the fern?");
 for await (const want of kernel) {
   if (want.type === "ask_model") want.start(() => model(want.messages)); // an async generator of texts and ToolCalls
@@ -22,7 +22,8 @@ for await (const want of kernel) {
 ```
 
 `if (!answer.ok) throw answer;` is all that a request needs: the kernel sees from the status, or from the fault of a lost line, whether waiting may
-help. [Five programs](https://github.com/Kohaku-Lab/Karyo/tree/main/examples) begin with the smallest and end with one that is killed and goes on.
+help, and with `retry` it asks again by itself. When a turn fails, `turn_over` says `why`. `kernel.stop()` ends a turn and gives back the calls that go on in
+the background; `kernel.stopAll()` ends those too. [Five programs](https://github.com/Kohaku-Lab/Karyo/tree/main/examples) begin with the smallest and end with one that is killed and goes on.
 
 ## One step at a time
 

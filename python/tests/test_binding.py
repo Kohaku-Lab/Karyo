@@ -18,7 +18,10 @@ from karyo.creature import (
     MayCall,
     MemoryStorage,
     Message,
+    ModelDidNotAnswer,
+    Retry,
     Session,
+    Temporary,
     ToolCall,
     TurnOver,
     VaultStorage,
@@ -705,6 +708,80 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
                         break
             await kernel.all_done()
         self.assertEqual((how, await over, kernel.line[-1].content), ("ok", "ok", "Done."))
+
+    async def test_a_dropped_line_is_asked_again_and_without_that_the_turn_says_so(self):
+        class TransportError(Exception):
+            """As httpx has it."""
+
+        class Status(Exception):
+            def __init__(self, code):
+                self.status_code = code
+
+        class Dropped(TransportError):
+            pass
+
+        late, told = Status(503), []
+        tries = iter([ConnectionResetError(), late, Dropped(), Temporary("soon")])
+
+        async def model(messages):
+            self.assertEqual(len(messages), 1)
+            yield "Hel"
+            if (fault := next(tries, None)) is not None:
+                raise fault
+            yield "lo."
+
+        kernel = Kernel(retry=Retry(first=0.001), on_notice=told.append)
+        self.begin(kernel, model)
+        with self.assertLogs("karyo.creature.aio", "WARNING"):
+            self.assertEqual(await kernel.put("Hi."), "ok")
+        self.assertEqual(kernel.last_answer, "Hello.")
+        pauses = [one.again for one in told if isinstance(one, ModelDidNotAnswer)]
+        self.assertEqual(pauses, [0.001, 0.002, 0.004, 0.008])
+
+        for fault, may_pass in [(late, True), (Status(401), False), (ValueError("no"), False)]:
+            kernel = Kernel()
+            turn = kernel.put("Hi.")
+            async for want in kernel:
+                match want:
+                    case AskModel():
+                        with self.assertLogs("karyo.creature.aio", "WARNING"):
+                            want.fail(fault)
+                    case TurnOver("failed", why):
+                        break
+            self.assertEqual((await turn, kernel.last_answer), ("failed", None))
+            self.assertIn(type(fault).__name__, why)
+            self.assertEqual("`retry`" in why, may_pass)
+
+    async def test_a_stop_says_what_goes_on_and_everything_is_stopped_with_one_call(self):
+        async def model(messages):
+            last = messages[-1]
+            if last.content == "Look.":
+                yield ToolCall("a", "search", {})
+            else:
+                yield f"{last.sender}: {last.how}"
+
+        begins = asyncio.Event()
+
+        async def search(want):
+            begins.set()
+            await asyncio.sleep(3600)
+
+        kernel = Kernel()
+        self.begin(kernel, model, search)
+        kernel.put("Look.")
+        await begins.wait()
+        await kernel.put("Are you there?")
+        self.assertEqual([one[1:] for one in kernel.stop()], [("a", "search")])
+        kernel.stop_all()
+        self.assertEqual(kernel.stop(), [])
+        await kernel.all_done()
+        self.assertEqual(len(kernel.line), 5)  # nobody was asked because of the end
+        self.assertEqual(await kernel.put("And now?"), "ok")
+        end = kernel.line[-3]
+        self.assertEqual(
+            (end.role, end.sender, end.how, end.call_id), ("user", "search", "stopped", "a")
+        )
+        self.assertEqual(kernel.last_answer, "None: None")
 
     async def test_a_model_that_breaks_fails_the_turn_and_not_the_native(self):
         async def model(messages):

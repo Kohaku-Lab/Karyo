@@ -48,4 +48,4 @@ async function run(kernel: Kernel) {
 const kernel = await Kernel.open();
 kernel.put("Water them, and look at the door.");
 await run(kernel);
-console.log(kernel.line.at(-1)?.content);
+console.log(kernel.lastAnswer);

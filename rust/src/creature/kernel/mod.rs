@@ -16,18 +16,20 @@ use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Waker};
 use std::thread;
+use std::time::Duration;
 
 pub use builder::Builder;
 pub use later::{block_on, Later};
 use run::{locked, Inside};
 pub use want::{
-    AskModel, CallTool, ChooseEvents, ComposeMessages, Failed, MayCall, Piece, WaitForModel, Want,
-    WrapUpTurn,
+    AskModel, CallTool, ChooseEvents, ComposeMessages, Failed, MayCall, Piece, TurnOver,
+    WaitForModel, Want, WrapUpTurn,
 };
 
 use crate::creature::conversation::{Line, LineError, Message, Piece as Part, Role};
 use crate::creature::core::Misuse;
-use crate::creature::host::PATIENCE;
+pub use crate::creature::host::Retry;
+use crate::creature::host::{Host, PATIENCE};
 use crate::creature::protocol::{Input, Notice};
 use crate::creature::session::Session;
 use crate::creature::storage::StorageError;
@@ -57,8 +59,12 @@ pub enum News {
         up_to: RowNo,
         why: StorageError,
     },
-    /// Why a request failed.
-    ModelFailed(String),
+    /// The model did not answer. `again`: it is asked again after so long; None when the turn
+    /// fails, or when the program waits itself.
+    ModelFailed {
+        why: String,
+        again: Option<Duration>,
+    },
 }
 
 impl fmt::Display for News {
@@ -66,7 +72,10 @@ impl fmt::Display for News {
         match self {
             News::Notice(notice) => write!(to, "{notice:?}"),
             News::CommitRefused { why, .. } => write!(to, "the session cannot be written: {why}"),
-            News::ModelFailed(why) => write!(to, "the model did not answer: {why}"),
+            News::ModelFailed { why, again: None } => write!(to, "the model did not answer: {why}"),
+            News::ModelFailed { why, again: Some(after) } => {
+                write!(to, "the model did not answer: {why}; it is asked again in {after:?}")
+            }
         }
     }
 }
@@ -186,14 +195,21 @@ impl<C: Carried> Kernel<C> {
         locked(&self.0.state).core.line().clone()
     }
 
-    /// What the last message says. Empty when it says nothing, such as one that only calls.
-    pub fn last(&self) -> C {
+    /// What the model has said last. None when something else stands at the end, such as the
+    /// user's own message after a failure.
+    pub fn last_answer(&self) -> Option<C> {
         let line = self.line();
-        let last = line
-            .messages()
-            .last()
-            .and_then(|one| one.content().cloned());
-        last.unwrap_or_else(|| String::new().into())
+        let last = line.messages().last()?;
+        if last.role != Role::Assistant {
+            return None;
+        }
+        let mut parts = last.said.iter().map(|(_, content)| content.clone());
+        let first = parts.next()?;
+        Some(parts.fold(first, |mut all, more| {
+            // What cannot be joined, such as a picture, stands in the message alone.
+            let _ = all.append(more);
+            all
+        }))
     }
 
     /// Whether a turn runs. Without one, calls may still run: see `open_calls`.
@@ -203,9 +219,14 @@ impl<C: Carried> Kernel<C> {
 
     /// The calls that run or wait: number, id and name.
     pub fn open_calls(&self) -> Vec<(CallNo, String, String)> {
+        self.calls(|_, _| true)
+    }
+
+    fn calls(&self, which: impl Fn(&Host<C>, CallNo) -> bool) -> Vec<(CallNo, String, String)> {
         let state = locked(&self.0.state);
         let all = state.core.open_calls().into_iter();
-        all.map(|(call, id, name)| (call, id.into(), name.into()))
+        all.filter(|(call, ..)| which(&state.host, *call))
+            .map(|(call, id, name)| (call, id.into(), name.into()))
             .collect()
     }
 
@@ -228,9 +249,18 @@ impl<C: Carried> Kernel<C> {
         turn
     }
 
-    /// End the turn.
-    pub fn stop(&self) {
+    /// End the turn. A call that has moved to the background, as every one does when the user speaks
+    /// while it runs, goes on: those come back, as `open_calls` has them. [`Self::stop_all`] ends
+    /// them too.
+    pub fn stop(&self) -> Vec<(CallNo, String, String)> {
         self.fits(Input::StopTurn(StopFor::Nothing));
+        self.calls(|host, call| !host.stops(call))
+    }
+
+    /// End the turn and every call. The model reads of their ends with the next message and is not
+    /// asked because of them. What was put and no turn has taken waits on.
+    pub fn stop_all(&self) {
+        self.fits(Input::StopAll);
     }
 
     /// End only this call.
@@ -308,7 +338,7 @@ impl<C: Carried> Kernel<C> {
         let (kernel, quiet) = (self.clone(), self.all_done());
         thread::spawn(move || {
             quiet.wait_for(PATIENCE);
-            kernel.kill();
+            kernel.within(|state| state.kill());
             let session = kernel.0.session.as_ref();
             let how = session.map_or(Ok(()), |session| session.commit(0).map(drop));
             locked(&kernel.0.writer).take();
@@ -317,9 +347,12 @@ impl<C: Carried> Kernel<C> {
         over
     }
 
-    /// Leave everything as it is, as the end of the program would.
+    /// Leave everything as it is, as the end of the program would. The name is free, and so is
+    /// the file of the session when nobody else here writes to it.
     pub fn kill(&self) {
         self.within(|state| state.kill());
+        let writer = locked(&self.0.writer).take();
+        drop(writer);
     }
 
     // What it wants.

@@ -19,7 +19,7 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case TurnOver():
                 break
-    print(kernel.line[-1].content)
+    print(kernel.last_answer)
 
 
 asyncio.run(main())

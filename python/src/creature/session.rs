@@ -15,7 +15,7 @@ use super::faults::{os_error, value_error};
 use super::storage::storage_of;
 use super::vocab::{plain, PyContent, Run as PyRun};
 use karyo::creature::protocol::{Recorder, ResumePoint, Row};
-use karyo::creature::session::{blocks, content, content_row, Session, Writer};
+use karyo::creature::session::{blocks, content, content_row, NoWriter, Session, Writer};
 use karyo::creature::storage::StorageError;
 use karyo::creature::vocab::{Named, Reader, RowNo};
 
@@ -78,9 +78,14 @@ impl PySession {
         ))
     }
 
-    /// The one writer of this name.
-    fn writer(&self, name: &str) -> PyResult<PyWriter> {
-        let writer = Arc::new(Mutex::new(Some(self.0.writer(name).map_err(value_error)?)));
+    /// The one writer of this name. Raises `OSError` when another program writes to the session.
+    fn writer(&self, py: Python<'_>, name: &str) -> PyResult<PyWriter> {
+        let writer = py.allow_threads(|| self.0.writer(name));
+        let writer = writer.map_err(|why| match why {
+            NoWriter::Storage(why) => os_error(why),
+            taken => value_error(taken),
+        })?;
+        let writer = Arc::new(Mutex::new(Some(writer)));
         Ok(PyWriter { writer, session: self.0.clone() })
     }
 

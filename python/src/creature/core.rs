@@ -16,7 +16,7 @@ use super::session::{PyResumePoint, PySession, PyWriter};
 use super::vocab::{small, PyContent, Run as PyRun, ToolCall as PyToolCall};
 use karyo::creature::conversation::Line;
 use karyo::creature::core::{Core, Misuse as Fault, Options, Texts};
-use karyo::creature::host::{Act, End, Host, Words};
+use karyo::creature::host::{Act, End, Host, Retry, Words};
 use karyo::creature::protocol::{
     Input, NoRecorder, Notice, Recorder, ResumePoint, TurnEvent, WaitingEvent, Want,
 };
@@ -276,7 +276,7 @@ impl PyCore {
             },
             ModelFailed => {
                 let instead = one.instead.as_ref().map(|said| said.extract(py)).transpose()?;
-                Input::ModelFailed { request: one.request, temporary: one.temporary, instead }
+                Input::ModelFailed { request: one.request, temporary: one.temporary, instead, forget: one.forget }
             },
             ModelNotAsked => Input::ModelNotAsked { request: one.request, how: small("end of a turn", &one.how)? },
             MessagesComposed => Input::MessagesComposed {
@@ -297,6 +297,7 @@ impl PyCore {
                 _ => StopFor::Nothing,
             }),
             StopCall => Input::StopCall(one.call),
+            StopAll => { let _ = &one; Input::StopAll },
             MoveToBackground => Input::MoveToBackground(one.call),
             UnblockBehind => Input::UnblockBehind(one.call),
             SwitchLine => {
@@ -432,10 +433,17 @@ pub(crate) struct PyHost {
 
 #[pymethods]
 impl PyHost {
+    /// `retry`: when the model is asked again, as `first`, `longest` and `in_all` in seconds.
     #[new]
-    fn new(core: Py<PyCore>, skips_commits: bool) -> Self {
+    #[pyo3(signature = (core, skips_commits, retry = None))]
+    fn new(core: Py<PyCore>, skips_commits: bool, retry: Option<(f64, f64, f64)>) -> Self {
         let words = Words::plain().map(PyContent::text);
-        PyHost { core, inner: Host::new(words, skips_commits) }
+        let retry = retry.map(|(first, longest, in_all)| Retry {
+            first: duration(first),
+            longest: duration(longest),
+            in_all: duration(in_all),
+        });
+        PyHost { core, inner: Host::new(words, skips_commits).with_retry(retry) }
     }
 
     fn start(&mut self, py: Python<'_>) {
@@ -466,8 +474,17 @@ impl PyHost {
     }
 
     fn started(&mut self, no: u64, patience: f64) {
-        let patience = Duration::try_from_secs_f64(patience.max(0.0)).unwrap_or(Duration::MAX);
-        self.inner.started(no, patience);
+        self.inner.started(no, duration(patience));
+    }
+
+    /// Why the model did not answer or is not asked. To be said before `answer` or `ended`.
+    fn because(&mut self, no: u64, why: String) {
+        self.inner.because(no, why);
+    }
+
+    /// Whether a call that has not ended was told to stop.
+    fn stops(&self, call: u64) -> bool {
+        self.inner.stops(call)
     }
 
     /// `how`: ok with a `content`, stopped, or error with why. False when the want had an answer.
@@ -538,6 +555,11 @@ impl PyHost {
                     let again = again.map(|(timer, after)| (timer, seconds(after)));
                     ("refused", up_to, again).into_py_any(py)?
                 }
+                Act::ModelFailed { why, again } => {
+                    let again = again.map(|(timer, after)| (timer, seconds(after)));
+                    ("failed", why, again).into_py_any(py)?
+                }
+                Act::TurnOver { how, why } => ("over", how.name(), why).into_py_any(py)?,
                 Act::Wake { timer, after } => ("wake", timer, seconds(after)).into_py_any(py)?,
                 Act::Tell(notice) => {
                     let one = core.want(py, Want::Tell(notice), None)?;
@@ -548,6 +570,10 @@ impl PyHost {
         }
         Ok(all)
     }
+}
+
+fn duration(seconds: f64) -> Duration {
+    Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
 }
 
 /// A `Run` or a `Refuse`.

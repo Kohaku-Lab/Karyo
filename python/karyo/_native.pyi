@@ -133,12 +133,21 @@ class ModelDone:
     def __init__(self, request: int, instead: Content = None, ask_again: bool = False) -> None: ...
 
 class ModelFailed:
-    """The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said."""
+    """The request failed. ``temporary``: waiting may help. ``instead`` replaces what was said.
+    ``forget``: what was said is taken back, when no call stands in it.
+    """
 
     request: int
     temporary: bool
     instead: Content
-    def __init__(self, request: int, temporary: bool = False, instead: Content = None) -> None: ...
+    forget: bool
+    def __init__(
+        self,
+        request: int,
+        temporary: bool = False,
+        instead: Content = None,
+        forget: bool = False,
+    ) -> None: ...
 
 class ModelNotAsked:
     """The turn ends so: ok when there is nothing left to do, refused, failed, or suspended when it
@@ -234,6 +243,13 @@ class StopTurn:
 class StopCall:
     call: int
     def __init__(self, call: int) -> None: ...
+
+class StopAll:
+    """Stop the turn and every call, those in the background too. The model reads of their ends
+    with the next turn, and is not asked because of them.
+    """
+
+    def __init__(self) -> None: ...
 
 class MoveToBackground:
     call: int
@@ -560,6 +576,12 @@ class Message:
     @property
     def tool_call_id(self) -> str | None: ...
     @property
+    def sender(self) -> str | None: ...
+    @property
+    def how(self) -> str | None: ...
+    @property
+    def call_id(self) -> str | None: ...
+    @property
     def source_rows(self) -> list[int]: ...
 
 class Line:
@@ -661,12 +683,19 @@ class Host:
     """
 
     commits: bool
-    def __init__(self, core: Core, skips_commits: bool) -> None: ...
+    def __init__(
+        self,
+        core: Core,
+        skips_commits: bool,
+        retry: tuple[float, float, float] | None = None,
+    ) -> None: ...
     def start(self) -> None: ...
     def step(self, *inputs: Any) -> None: ...
     def answer(self, no: int, input: Any) -> bool: ...
     def taken(self, no: int) -> None: ...
     def started(self, no: int, patience: float) -> None: ...
+    def because(self, no: int, why: str) -> None: ...
+    def stops(self, call: int) -> bool: ...
     def ended(
         self, no: int, how: str, content: Content = None, temporary: bool = False
     ) -> bool: ...

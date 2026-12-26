@@ -47,6 +47,7 @@ What each default is and how to have it otherwise stands in [choices.md](choices
 | `HoldEvents()`, `ReleaseEvents()` | no turn takes an event until then |
 | `PauseTurns()`, `ResumeTurns()` | no turn opens until then; the running one goes on |
 | `StopTurn()`, `StopCall(call)` | end the turn, or one call. `for_event`, `for_waiting` and `not_needed` say for what |
+| `StopAll()` | end the turn and every call, those in the background too, and ask nobody because of their ends |
 | `MoveToBackground(call)`, `UnblockBehind(call)` | the turn, or the calls behind it, wait for it no longer |
 | `SwitchLine(line)`, `AskAgain()` | go on with another line; have its end answered once more. With `keep_turn` the running turn goes on, as when you shorten the line for the request that is wanted |
 | `CommitAgain()`, `SkipCommit()` | what follows after a refused commit |

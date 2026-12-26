@@ -7,7 +7,7 @@ use super::raw::Raw;
 use super::shelf::KeptRow;
 use crate::creature::conversation::{Line, Piece, Role};
 use crate::creature::core::Core;
-use crate::creature::host::{End, TimerNo, WantNo, PATIENCE};
+use crate::creature::host::{End, Retry, TimerNo, WantNo, PATIENCE};
 use crate::creature::packed::read::Fields;
 use crate::creature::protocol::Input;
 use crate::creature::vocab::{
@@ -209,6 +209,26 @@ impl<'a> Given<'a> {
         }))
     }
 
+    /// `retry`: true, or a map with the times that are to be others, in milliseconds.
+    pub fn retry(&self) -> Result<Option<Retry>, Why> {
+        let usual = Retry::default();
+        match self.at("retry").map(|mut value| value.bool()) {
+            None | Some(Some(false)) => return Ok(None),
+            Some(Some(true)) => return Ok(Some(usual)),
+            Some(None) => {}
+        }
+        let one = self.part("retry")?;
+        let time = |name, usual| {
+            let given = one.number(name)?;
+            Ok::<_, Why>(given.map_or(usual, Duration::from_millis))
+        };
+        Ok(Some(Retry {
+            first: time("first", usual.first)?,
+            longest: time("longest", usual.longest)?,
+            in_all: time("in_all", usual.in_all)?,
+        }))
+    }
+
     /// The rows that the host has kept; None when it wants no session.
     pub fn rows(&self) -> Result<Option<Vec<KeptRow>>, Why> {
         if self.at("rows").is_none() {
@@ -260,7 +280,11 @@ fn piece(bytes: &[u8]) -> Result<Piece<Raw>, Why> {
             let fields = Fields::of(from).ok_or_else(wrong)?;
             let role = fields.str("role").ok_or_else(wrong)?;
             Role::named(role).ok_or_else(|| format!("nobody knows a role {role:?}"))?;
-            fields.message().map(Piece::New).ok_or_else(wrong)
+            let mut one = fields.message().ok_or_else(wrong)?;
+            // As a door has told it.
+            (one.sender, one.how) = (fields.str("sender").map(String::from), fields.word("how"));
+            one.call_id = fields.str("call_id").map(String::from);
+            Ok(Piece::New(one))
         }
         _ => Err(wrong()),
     }
@@ -269,10 +293,12 @@ fn piece(bytes: &[u8]) -> Result<Piece<Raw>, Why> {
 /// What a program says to a loop.
 pub enum Said {
     Input(Input<Raw>),
-    Answer(WantNo, Input<Raw>),
+    /// `why`: what a request failed of, or why it is not made.
+    Answer(WantNo, Input<Raw>, Option<String>),
     Taken(WantNo),
     Started(WantNo, Duration),
-    Ended(WantNo, End<Raw>),
+    /// With its content, when that is a text: what the work failed of.
+    Ended(WantNo, End<Raw>, Option<String>),
     Woke(TimerNo),
     Committed(RowNo),
     NotCommitted(RowNo),
@@ -289,7 +315,8 @@ pub fn said(bytes: &[u8], tags: &mut Tags, core: &Core<Raw>, line_no: u64) -> Re
     Ok(match kind {
         "answer" => {
             let what = one.at("input").ok_or_else(|| one.wrong("input", "there"))?;
-            Said::Answer(one.no("want")?, input(what.0, tags, core, line_no)?)
+            let input = input(what.0, tags, core, line_no)?;
+            Said::Answer(one.no("want")?, input, one.text("why")?.map(String::from))
         }
         "taken" => Said::Taken(one.no("want")?),
         "started" => {
@@ -298,6 +325,7 @@ pub fn said(bytes: &[u8], tags: &mut Tags, core: &Core<Raw>, line_no: u64) -> Re
         }
         "ended" => {
             let content = one.some_content("content")?;
+            let why = one.text("content").ok().flatten().map(String::from);
             let how = match one.word("how", CallEnd::Ok)? {
                 CallEnd::Ok => End::Done(content),
                 CallEnd::Stopped => End::Cancelled,
@@ -307,7 +335,7 @@ pub fn said(bytes: &[u8], tags: &mut Tags, core: &Core<Raw>, line_no: u64) -> Re
                 },
                 _ => return Err(one.wrong("how", "ok, error or stopped")),
             };
-            Said::Ended(one.no("want")?, how)
+            Said::Ended(one.no("want")?, how, why)
         }
         "woke" => Said::Woke(one.no("timer")?),
         "save" => Said::Save,
@@ -387,6 +415,7 @@ pub fn input(
             request: one.no("request")?,
             temporary: one.is("temporary", false)?,
             instead: one.some_content("instead")?,
+            forget: one.is("forget", false)?,
         },
         "model_not_asked" => Input::ModelNotAsked {
             request: one.no("request")?,
@@ -430,6 +459,7 @@ pub fn input(
             None => StopFor::Nothing,
         }),
         "stop_call" => Input::StopCall(one.no("call")?),
+        "stop_all" => Input::StopAll,
         "move_to_background" => Input::MoveToBackground(one.no("call")?),
         "unblock_behind" => Input::UnblockBehind(one.no("call")?),
         "switch_line" => {

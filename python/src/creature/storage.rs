@@ -38,7 +38,9 @@ impl PyVaultStorage {
 }
 
 /// A session in one file that only grows, which Rust and Node read too. What was committed is on
-/// the disk itself, also when the power fails. One program at a time writes to it.
+/// the disk itself, also when the power fails. One program at a time writes to it: while a kernel is
+/// open on it another one raises `OSError`, which says who has it. When the program ends, also when it
+/// is killed, the file is free.
 #[pyclass(name = "FileStorage", module = "karyo.creature", frozen)]
 pub(crate) struct PyFileStorage(Arc<FileStorage>);
 

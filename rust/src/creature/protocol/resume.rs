@@ -14,8 +14,8 @@ pub struct ResumePoint<C> {
     /// An answer that was not whole yet, when calls of it had begun.
     pub half_answer: Option<HalfAnswer<C>>,
     /// The results of calls that the line has no answer to: the row of the call, that of its
-    /// end, and what it brought.
-    pub ended_calls: Vec<(RowNo, RowNo, C)>,
+    /// end, what it brought, and how it ended.
+    pub ended_calls: Vec<(RowNo, RowNo, C, CallEnd)>,
     /// The calls whose end nobody saw.
     pub open_calls: Vec<OpenCall<C>>,
     /// The requests that a stop left unfinished: those that the model has yet to hear of, and

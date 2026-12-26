@@ -57,6 +57,7 @@ promised. Should there still be a fault inside Karyo, that one core ends: C says
 | `name` | `agent`, the name under which the rows are written |
 | `gaps` | false: a number that is missing between the rows is a row that was lost, and `open` fails. True: the host knows that nothing was lost |
 | `loop`, `skip_commits` | false: see "The loop" |
+| `retry` | false. With `loop`, the model is asked again when it does not answer and that may pass. True, or a map with those of `first` (1000), `longest` (60000) and `in_all` (600000) that are to be others, in milliseconds |
 
 ## A resume point and a state
 
@@ -64,7 +65,7 @@ Both are maps with `type` (`resume_point`, `state`), `in_turn`, `line`, `message
 
 - `line`: the number of the line in use. The first is 1, and each switch counts one on.
 - `messages`: the conversation, a list of messages (below).
-- `open_calls` in a resume point: calls without an end, maps with `row`, `name`, `run`, `background`. In a state: calls that run or wait, maps with `call`, `id`, `name`.
+- `open_calls` in a resume point: calls without an end, maps with `row`, `name`, `run`, `background`. In a state: calls that run or wait, maps with `call`, `id`, `name`, and with the option `loop` `stops`, true, when it was told to stop.
 - `unread_events`, only in a resume point: maps with `row`, `content`, `sender`, `kind`, `when`, and `how` for the end of a call.
 - `waiting_events`, only in a state: the tags of the events that no turn has taken.
 
@@ -72,6 +73,10 @@ Both are maps with `type` (`resume_point`, `state`), `in_turn`, `line`, `message
 
 **A message**: `role` (`system`, `user`, `assistant`, `tool`); `content`, or `blocks` when it has several parts, a list of pairs `[calls before it, content]`; `calls`, a
 list of tool calls; `call_rows`; `tool_call_id`, the call that it answers; `source_rows`. The two lists of rows are there with a session only.
+
+What comes out has three fields more where they say something. `how`: how the call ended that the message tells of, so that a service that wants to know of a failure can be told. `sender`: who says
+it, in a message with the role `user` that is not the user's. `call_id`: the call that has ended in the background, in the message that tells of that. The services know no role for the last two, so
+they come as `user`, and only these fields tell them from what a person has said. They are made of the rows of a session, also of those that an older Karyo has kept.
 
 **A tool call**, as the model wrote it: `id`, `name`, `args` (content), `extra` (content), which is what the service of the model wants back with it.
 
@@ -113,7 +118,7 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 | `model_said` | `request`, `content` |
 | `model_called` | `request`, `tool_call`, `decision` (none: `may_call` comes) |
 | `model_done` | `request`, `instead` (none), `ask_again` (false) |
-| `model_failed` | `request`, `temporary` (false), `instead` (none), content in the place of what was said |
+| `model_failed` | `request`, `temporary` (false), `instead` (none), content in the place of what was said; `forget` (false): what was said is taken back, when no call stands in it |
 | `model_not_asked` | `request`, `how`: `ok`, `refused`, `failed`, `suspended` (`refused`) |
 | `call_decided` | `question`, `decision` |
 | `tool_result` | `call`, `content`, `how`: `ok`, `error`, `stopped`, `ignored_stop` (`ok`) |
@@ -127,6 +132,7 @@ Each is a map whose first field is `type`. Fields with a value in brackets may b
 | `wait_over` | `request`, `why`: `time`, `person`, `new_model`, `gave_up` (`time`) |
 | `stop_turn` | one of `for_event`, a tag, `for_waiting`, `not_needed`, or none |
 | `stop_call` | `call` |
+| `stop_all` | the turn and every call, those in the background too. The model reads of their ends with the next turn, and is not asked because of them |
 | `move_to_background` | `call` |
 | `unblock_behind` | `call` |
 | `switch_line` | `pieces`: each is `[from, to]` of the line in use, `[from]` up to its end, or a new message; `line` (the one in use): with the number of a line that has been left nothing happens; `keep_turn` (false): the running turn goes on |
@@ -142,10 +148,10 @@ A system prompt is `switch_line` with the pieces `[[0], {"role": "system", "cont
 
 | Type | Fields |
 |---|---|
-| `answer` | `want`, and as `input` one of the inputs above. After a misuse the want is still open. One that has its answer, or is cancelled, takes no other: nothing happens |
+| `answer` | `want`, and as `input` one of the inputs above; `why` (none), a text: what a request failed of, or why it is not made. After a misuse the want is still open. One that has its answer, or is cancelled, takes no other: nothing happens |
 | `taken` | `want`: somebody has it now |
 | `started` | `want`, `patience` (5000), milliseconds: work for it has begun |
-| `ended` | `want`, `how`: `ok`, `error`, `stopped` (`ok`); `content` (nil), what a tool has brought, or why it failed; `temporary` (false): waiting may help |
+| `ended` | `want`, `how`: `ok`, `error`, `stopped` (`ok`); `content` (nil), what a tool has brought, or why it or the request failed; `temporary` (false): waiting may help |
 | `woke` | `timer` |
 | `save` | |
 
@@ -177,6 +183,8 @@ only comes when an option has asked for it.
 | Type | Fields |
 |---|---|
 | `commit_refused` | `up_to`; `timer` and `after`, unless the loop goes on without the disk |
+| `model_failed` | `why`, a text; `timer` and `after` when it is asked again |
+| `turn_over` | besides, `why`, a text, when it has failed or the model was not asked |
 | `wake` | `timer`, `after`, milliseconds |
 | `quiet` | `is_quiet` |
 
@@ -196,9 +204,11 @@ the same code. Then:
    has brought its `content`, a call about which nobody said anything is refused. When the want had an answer before, the end says nothing more.
 3. `cancel` has `want` instead of the numbers of the core. Tell the work to end, and pass over a want that nobody has taken yet. It is no answer: a call that nobody
    has taken or that ends then is `stopped` by itself, and one whose work goes on for longer than its `patience` is `ignored_stop`.
-4. `wake` and `commit_refused` have a `timer`: say `woke` with it after so many milliseconds. One that is not needed any more does nothing.
+4. `wake`, `commit_refused` and `model_failed` have a `timer`: say `woke` with it after so many milliseconds. One that is not needed any more does nothing.
 5. `commit_rows` is answered as always. After `rows_not_committed` it comes again after 1 s, then after twice as long each time, up to 30 s; at once after `commit_again`.
    With `skip_commits` the loop goes on without the disk each time, as after `skip_commit`.
+   In the same way a request that failed and that may pass is made again with `retry`: after `first`, then after twice as long each time, up to `longest`, until it has waited for `in_all`. What
+   such a request had said is taken back, unless it made a call. A word of a person ends the wait. Without `retry` and without `wait` the turn fails, and `why` says that nothing asks again.
 6. `quiet` says whether anything runs: a turn, a call, work of yours, a commit.
 7. At the end say `close` with `stop`, wait until it is quiet, and then `save`: if `commit_rows` comes, it has all that is not kept yet.
 
@@ -249,18 +259,26 @@ The file only grows. Nothing in it is ever changed, and to open it changes nothi
 | the program is killed, or the power fails while a record is written | Bytes that are no whole record are passed over. The next record stands behind them and says so in its gap |
 | a record that was whole is damaged later | To open fails, with the place. It is told from the case above because the next record knows of no gap. Damage to the very last record cannot be told from a failure of the power: that commit is missing |
 | the disk is full, or refuses | `write` fails, and nothing of the batch stays. The rows are in the session still, and come with the next commit |
-| another program writes to the file | A record counts only when it stands at its own place, right behind what its writer had read. So of two that write at the same moment one wins, and the other's `write` fails then and from then on, until the file is opened again. Whoever only reads disturbs nobody |
+| another program has the file open to write | It holds `<file>.lock` beside it, and whoever opens a kernel on the file is refused and told who that is. When a program ends, however that ends, the system lets go of it |
+| another program writes all the same | A record counts only when it stands at its own place, right behind what its writer had read. So of two that write at the same moment one wins, and the other's `write` fails then and from then on, until the file is opened again. Whoever only reads disturbs nobody |
 | the file is of a later format, or something else | To open fails, and the file stays as it is |
 
 When `write` returns the batch is on the disk itself: it is written with `fdatasync` (`FlushFileBuffers` on Windows, `F_FULLFSYNC` on macOS), and a new file with its
 folder. The model does not wait for that, only a call whose row is not there yet. On the SSD of a desktop of 2026 a commit takes 0.25 ms in Rust and Python and 1 ms in
 Node; on a hard disk or a cheap card it can be 10 ms and more. The file belongs on a disk of the computer: network drives do not promise that bytes are added at the end.
 
+The lock is held by the system: `flock` on Linux, which Node reaches through the program of that name, the same through `O_EXLOCK` on macOS and the BSDs, and on Windows a file that nobody else may
+open to write. What stands in it, the number and the name of the program, is for people; on Windows a program in Node writes that into the stream `who` of the file. The holder removes the file at the
+end; one that a killed program has left means nothing. Where the lock cannot be had, on a disk without locks, on a Linux without `flock`, or by Bun on Windows, only the row above protects: nothing is lost, but the
+second program learns of it when it writes.
+
 **Which storage?** `FileStorage` needs nothing besides, three languages read it, and a commit survives a failure of the power. `VaultStorage`, in Python, is a KohakuVault
 file: take it when other data of your program lies in the same file, when others read the session while it grows, or when plugins set large states often, each of which stays in a
 `FileStorage` for good. Its commit takes 0.02 ms and survives the end of the program, but not always that of the power.
+It does not keep a second program out: when two write to one file, rows of one take the place of the other's. See to it that only one does.
 
-A page has `PageStorage`: the rows lie in the IndexedDB `karyo` of its site, one entry for each. There the browser says when something is kept.
+A page has `PageStorage`: the rows lie in the IndexedDB `karyo` of its site, one entry for each. There the browser says when something is kept, and its locks (`navigator.locks`, in pages with https)
+keep a second page out.
 
 ## Courses
 

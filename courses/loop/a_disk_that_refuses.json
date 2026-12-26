@@ -46,7 +46,10 @@
         {"type": "started", "want": 1},
         {"type": "ended", "want": 1, "how": "error", "content": "the line is down", "temporary": true}
       ],
-      "out": [{"type": "wait_for_model", "request": 1, "want": 2}]
+      "out": [
+        {"type": "model_failed", "why": "the line is down"},
+        {"type": "wait_for_model", "request": 1, "want": 2}
+      ]
     },
     {
       "step": [
@@ -77,7 +80,7 @@
         {"type": "answer", "want": 5, "input": {"type": "call_decided", "question": 2, "decision": {"run": {"background": true}}}},
         {"type": "ended", "want": 3}
       ],
-      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}], "want": 6}]
+      "out": [{"type": "ask_model", "request": 3, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6], "how": "refused"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}], "want": 6}]
     },
     {
       "step": [{"type": "rows_committed", "up_to": 99}],
@@ -88,7 +91,10 @@
         {"type": "started", "want": 6},
         {"type": "ended", "want": 6, "how": "stopped"}
       ],
-      "out": [{"type": "wrap_up_turn", "ticket": 3, "how": "failed", "background": [2], "want": 8}]
+      "out": [
+        {"type": "model_failed", "why": "its work was stopped"},
+        {"type": "wrap_up_turn", "ticket": 3, "how": "failed", "background": [2], "want": 8}
+      ]
     },
     {
       "step": [{"type": "stop_turn"}],
@@ -100,10 +106,10 @@
         {"type": "ended", "want": 7}
       ],
       "out": [
-        {"type": "turn_over", "how": "failed"},
+        {"type": "turn_over", "how": "failed", "why": "its work was stopped"},
         {"type": "event_settled", "tag": "a", "how": "failed"},
         {"type": "turn_began"},
-        {"type": "ask_model", "request": 4, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6]}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}, {"role": "user", "content": ["[dig has ended] ", null], "source_rows": [12]}], "want": 9}
+        {"type": "ask_model", "request": 4, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "Go.", "source_rows": [1]}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": null}, {"id": "b", "name": "dig", "args": null}], "call_rows": [5, 7]}, {"role": "tool", "content": "nobody is there", "tool_call_id": "a", "source_rows": [6], "how": "refused"}, {"role": "tool", "content": "[it goes on, and its end is told later]", "tool_call_id": "b"}, {"role": "user", "content": ["[dig has ended] ", null], "source_rows": [12], "sender": "dig", "how": "ok", "call_id": "b"}], "want": 9}
       ]
     }
   ]

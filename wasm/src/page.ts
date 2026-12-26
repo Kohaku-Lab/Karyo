@@ -3,6 +3,8 @@ import type { KeptRow } from "./protocol.ts";
 import type { Storage } from "./storage.ts";
 
 const VERSION = 1;
+/** So many milliseconds a page that is being closed or loaded again has to let go. */
+const PATIENCE = 1000;
 type Row = KeptRow & { session: string };
 
 function done<T>(asked: IDBRequest<T>): Promise<T> {
@@ -14,7 +16,7 @@ function done<T>(asked: IDBRequest<T>): Promise<T> {
 
 /**
  * The sessions of a site lie in its database `karyo`, each under its own name. One page at a
- * time writes to a session: who has not read what another wrote is refused from then on. A
+ * time writes to a session: while a kernel is open on it, that of another page is refused. A
  * browser that runs out of room may clear what a site keeps, unless the page was given
  * `navigator.storage.persist()`.
  */
@@ -23,9 +25,27 @@ export class PageStorage implements Storage {
   #base: IDBDatabase | undefined;
   /** The number of the last row that is there, as far as is known here. */
   #last = -1;
+  /** Lets go of the session, and resolves when that has happened. */
+  #free: (() => Promise<unknown>) | undefined;
 
   constructor(session: string) {
     this.#session = session;
+  }
+
+  /** A page that was closed lets go by itself. Where there are no locks, in a page without https, only what is written tells two pages apart. */
+  async claim(): Promise<void> {
+    const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+    if (locks === undefined || this.#free !== undefined) return;
+    await new Promise<void>((resolve, reject) => {
+      const signal = AbortSignal.timeout(PATIENCE);
+      const over = locks.request(`karyo: ${this.#session}`, { signal }, () => {
+        return new Promise<void>((free) => {
+          this.#free = () => (free(), over);
+          resolve();
+        });
+      });
+      over.catch((why) => reject(signal.aborted ? new Error("another page of this site has this session open") : why));
+    });
   }
 
   async rows(): Promise<KeptRow[]> {
@@ -66,6 +86,9 @@ export class PageStorage implements Storage {
     this.#base?.close();
     this.#base = undefined;
     this.#last = -1;
+    const free = this.#free;
+    this.#free = undefined;
+    await free?.();
   }
 
   /** Forget the session. No kernel may use it then. */

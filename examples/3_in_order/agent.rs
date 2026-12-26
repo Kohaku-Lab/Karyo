@@ -56,5 +56,5 @@ fn main() {
             _ => {}
         }
     }
-    println!("{}", kernel.last());
+    println!("{}", kernel.last_answer().unwrap());
 }

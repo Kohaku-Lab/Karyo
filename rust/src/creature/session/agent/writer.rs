@@ -8,19 +8,28 @@ use super::rows::packed;
 use crate::creature::packed::write::Said;
 use crate::creature::protocol::{Recorder, Row};
 use crate::creature::session::log::{Kept, Session};
+use crate::creature::storage::StorageError;
 use crate::creature::vocab::{Content, RowNo};
 
-/// The name has a writer already.
+/// Why nobody can write under a name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NameTaken(pub String);
+pub enum NoWriter {
+    /// The name has a writer in this program already.
+    NameTaken(String),
+    /// The storage lets nobody write, such as when another program does.
+    Storage(StorageError),
+}
 
-impl fmt::Display for NameTaken {
+impl fmt::Display for NoWriter {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(to, "{:?} has a writer already", self.0)
+        match self {
+            NoWriter::NameTaken(name) => write!(to, "{name:?} has a writer already"),
+            NoWriter::Storage(why) => write!(to, "{why}"),
+        }
     }
 }
 
-impl std::error::Error for NameTaken {}
+impl std::error::Error for NoWriter {}
 
 /// Bytes of contents that a writer remembers.
 const REMEMBERED: usize = 1 << 20;
@@ -61,10 +70,10 @@ impl Lately {
 
 impl Session {
     /// The one writer of this name. The name is free again when the writer is gone.
-    pub fn writer(&self, name: &str) -> Result<Writer, NameTaken> {
+    pub fn writer(&self, name: &str) -> Result<Writer, NoWriter> {
         let name: Arc<str> = name.into();
-        if !self.take_name(&name) {
-            return Err(NameTaken(name.to_string()));
+        if !self.take_name(&name).map_err(NoWriter::Storage)? {
+            return Err(NoWriter::NameTaken(name.to_string()));
         }
         Ok(Writer { session: self.clone(), name, lately: Lately::default() })
     }

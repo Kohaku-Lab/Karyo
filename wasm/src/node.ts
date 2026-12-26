@@ -3,6 +3,7 @@ import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import { Claim } from "./claim.ts";
 import { BEFORE, begins, HEAD, read, record } from "./file.ts";
 import type { KeptRow } from "./protocol.ts";
 import type { Storage } from "./storage.ts";
@@ -12,8 +13,8 @@ import type { Storage } from "./storage.ts";
  * read too.
  *
  * What was written is on the disk itself when `write` resolves, also when the power fails then.
- * One program at a time writes to a file: who has not read what another wrote is refused from
- * then on.
+ * One program at a time writes to a file: while a kernel is open on it, another one is refused and
+ * hears who has it. When a program ends, also when it is killed, the file is free.
  */
 export class FileStorage implements Storage {
   /** The states of plugins, which Rust and Python may keep there, are numbered with the rows. */
@@ -29,10 +30,15 @@ export class FileStorage implements Storage {
   /** The first bytes of a record that the disk refused, and that may stand there all the same. */
   #refused: Uint8Array | undefined;
   #isLost = false;
+  #claim: Claim | undefined;
 
   /** A file that is not there begins with the first row. */
   constructor(path: string) {
     this.#path = path;
+  }
+
+  async claim(): Promise<void> {
+    await this.#says(async () => (this.#claim ??= await Claim.take(this.#path)));
   }
 
   /** Rejects when it is damaged, of a later Karyo or no session at all. The file stays as it is. */
@@ -88,6 +94,9 @@ export class FileStorage implements Storage {
     await this.#file?.close();
     this.#file = this.#refused = undefined;
     [this.#isRead, this.#isLost, this.#end, this.#size] = [false, false, 0, 0];
+    const claim = this.#claim;
+    this.#claim = undefined;
+    await claim?.free();
   }
 
   /** Whether the file is as it was left. */

@@ -1,5 +1,6 @@
 //! A session in one file that only grows.
 
+mod claim;
 mod format;
 #[cfg(test)]
 mod tests;
@@ -11,13 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{Item, Storage, StorageError};
+use claim::Claim;
 use format::{Begin, BEFORE, HEAD};
 
 /// A session in one file, which the storages of the same name for Python and Node read too.
 ///
 /// What was written is on the disk itself when `write` returns, also when the power fails then.
-/// One program at a time writes to a file: who has not read what another wrote is refused from
-/// then on. The rows are read from the file when they are asked for; only where they stand is
+/// One program at a time writes to a file: while a kernel is open on it, another one is refused and
+/// hears who has it. When a program ends, also when it is killed, the file is free. The rows are read from the file when they are asked for; only where they stand is
 /// kept in memory.
 pub struct FileStorage {
     path: PathBuf,
@@ -47,6 +49,8 @@ struct Inside {
     refused: Option<Vec<u8>>,
     /// Somebody else has written.
     is_lost: bool,
+    /// While somebody here writes.
+    claim: Option<Claim>,
 }
 
 impl FileStorage {
@@ -74,9 +78,14 @@ impl FileStorage {
 impl Storage for FileStorage {
     fn write(&self, batch: &[Item<'_>]) -> Result<(), StorageError> {
         let mut inside = self.inside();
-        inside
-            .write(&self.path, batch)
-            .map_err(|why| fault(&self.path, why))
+        let is_brief = inside.claim.is_none();
+        let written = inside
+            .claim(&self.path)
+            .and_then(|()| inside.write(&self.path, batch));
+        if is_brief {
+            inside.claim = None;
+        }
+        written.map_err(|why| fault(&self.path, why))
     }
 
     fn rows(&self, after: u64, each: &mut dyn FnMut(u64, &str, &[u8])) -> Result<(), StorageError> {
@@ -104,6 +113,23 @@ impl Storage for FileStorage {
     fn state(&self, name: &str, key: &str) -> Result<Option<Vec<u8>>, StorageError> {
         let key = (name.to_string(), key.to_string());
         Ok(self.inside().states.get(&key).cloned())
+    }
+
+    /// It fails as well when somebody has written since the file was read here.
+    fn claim(&self) -> Result<(), StorageError> {
+        let mut inside = self.inside();
+        let had = inside.claim.is_some();
+        let claimed = inside
+            .claim(&self.path)
+            .and_then(|()| inside.look(&self.path));
+        if claimed.is_err() && !had {
+            inside.claim = None;
+        }
+        claimed.map_err(|why| fault(&self.path, why))
+    }
+
+    fn release(&self) {
+        self.inside().claim = None;
     }
 }
 
@@ -182,11 +208,19 @@ impl Inside {
         }
     }
 
+    fn claim(&mut self, path: &Path) -> io::Result<()> {
+        if self.claim.is_none() {
+            self.claim = Some(Claim::take(path)?);
+        }
+        Ok(())
+    }
+
     fn write(&mut self, path: &Path, batch: &[Item<'_>]) -> io::Result<()> {
         if batch.is_empty() {
             return Ok(());
         }
         self.look(path)?;
+        self.opens(path)?;
         let is_new = self.end == 0;
         let (at, gap) = match is_new {
             true => (HEAD.len() as u64, 0),
@@ -234,15 +268,15 @@ impl Inside {
         if self.is_lost {
             return Err(taken());
         }
-        if self.appends.is_none() {
-            let mut options = OpenOptions::new();
-            self.appends = Some(options.append(true).create(true).open(path)?);
-        }
         if self.reads.is_none() {
-            self.reads = Some(BufReader::new(File::open(path)?));
+            self.reads = match File::open(path) {
+                Ok(file) => Some(BufReader::new(file)),
+                Err(why) if why.kind() == ErrorKind::NotFound => return Ok(()),
+                Err(why) => return Err(why),
+            };
         }
-        let now = self.appends.as_ref().map(File::metadata).transpose()?;
-        let size = now.map_or(0, |now| now.len());
+        let now = self.reads.as_ref().map(|file| file.get_ref().metadata());
+        let size = now.transpose()?.map_or(0, |now| now.len());
         if size != self.size || self.refused.is_some() {
             let before = self.size;
             let is_shorter = size < self.end;
@@ -255,6 +289,18 @@ impl Inside {
                 self.is_lost = true;
                 return Err(taken());
             }
+        }
+        Ok(())
+    }
+
+    /// Make the file ready to be written to. A beginning that never was whole goes.
+    fn opens(&mut self, path: &Path) -> io::Result<()> {
+        if self.appends.is_none() {
+            let mut options = OpenOptions::new();
+            self.appends = Some(options.append(true).create(true).open(path)?);
+        }
+        if self.reads.is_none() {
+            self.reads = Some(BufReader::new(File::open(path)?));
         }
         if self.end == 0 && self.size > 0 {
             cut(path, 0)?;

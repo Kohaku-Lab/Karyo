@@ -1,13 +1,14 @@
 //! The program is killed while a tool runs, and opened again.
 
 use std::error::Error;
+use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::thread::{sleep, spawn, JoinHandle};
 use std::time::Duration;
 
 use karyo::creature::conversation::Role;
-use karyo::creature::kernel::{AskModel, CallTool, Failed};
+use karyo::creature::kernel::{AskModel, CallTool, Failed, Retry};
 use karyo::creature::session::Session;
 use karyo::creature::storage::FileStorage;
 use karyo::creature::vocab::{Named, ToolCall};
@@ -51,18 +52,24 @@ fn run(kernel: &Kernel, digs: Sender<()>) -> JoinHandle<()> {
     })
 }
 
+fn open(file: &Path) -> Result<Kernel, Box<dyn Error>> {
+    let session = Session::open(Arc::new(FileStorage::open(file)?))?;
+    let kernel = Kernel::builder().session(&session, "agent");
+    Ok(kernel.retry(Retry::default()).open()?) // after a dropped connection it asks again
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let file = std::env::temp_dir().join(format!("karyo-garden-{}", std::process::id()));
     let (digs, has_begun) = channel();
 
-    let kernel = Kernel::open(&Session::open(Arc::new(FileStorage::open(&file)?))?, "agent")?;
+    let kernel = open(&file)?;
     let wants = run(&kernel, digs.clone());
     kernel.put("Dig a hole.");
     has_begun.recv()?;
     kernel.kill(); // as the end of the program would
     wants.join().unwrap();
 
-    let kernel = Kernel::open(&Session::open(Arc::new(FileStorage::open(&file)?))?, "agent")?;
+    let kernel = open(&file)?;
     let wants = run(&kernel, digs);
     kernel.all_done().wait(); // it goes on by itself, for the turn had not ended
     for one in kernel.line().messages() {

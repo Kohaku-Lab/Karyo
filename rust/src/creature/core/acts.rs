@@ -79,12 +79,18 @@ impl<C: Content> Core<C> {
                     return;
                 };
                 one.unanswered &= !one.id.is_empty();
-                let (content, row) = one.result.take().unzip();
+                let (content, row) = one
+                    .result
+                    .take()
+                    .map(|(content, row, _)| (content, row))
+                    .unzip();
                 let (sender, message) = (one.name.clone(), one.message.clone());
+                let call_id = Some(one.id.clone()).filter(|id| !id.is_empty());
                 self.of_calls.extend(row);
                 self.source(event, sender, content, row.unwrap_or(0), message);
                 if let Some(source) = self.events.get_mut(&event) {
                     (source.call, source.how) = (Some(call), Some(how));
+                    source.call_id = call_id;
                 }
             }
             Act::WrapUp { ticket, how, background } => match self.options.wrap_up {

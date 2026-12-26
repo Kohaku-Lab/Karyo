@@ -11,7 +11,7 @@
       ],
       "out": [
         {"type": "turn_began"},
-        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}]}]}
+        {"type": "ask_model", "request": 1, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}], "sender": "ann"}]}
       ]
     },
     {
@@ -39,7 +39,7 @@
         {"type": "tool_result", "call": 1, "content": {"a0": 0, "a1": 1, "a2": 2, "a3": 3, "a4": 4, "a5": 5, "a6": 6, "a7": 7, "a8": 8, "a9": 9, "a10": 10, "a11": 11, "a12": 12, "a13": 13, "a14": 14, "a15": 15, "a16": 16}}
       ],
       "out": [
-        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}]}, {"role": "assistant", "blocks": [[0, {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}], [0, "A fern: 羊歯 🌿"]], "calls": [{"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}]}, {"role": "tool", "content": {"a0": 0, "a1": 1, "a2": 2, "a3": 3, "a4": 4, "a5": 5, "a6": 6, "a7": 7, "a8": 8, "a9": 9, "a10": 10, "a11": 11, "a12": 12, "a13": 13, "a14": 14, "a15": 15, "a16": 16}, "tool_call_id": "a"}]}
+        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}], "sender": "ann"}, {"role": "assistant", "blocks": [[0, {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}], [0, "A fern: 羊歯 🌿"]], "calls": [{"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}]}, {"role": "tool", "content": {"a0": 0, "a1": 1, "a2": 2, "a3": 3, "a4": 4, "a5": 5, "a6": 6, "a7": 7, "a8": 8, "a9": 9, "a10": 10, "a11": 11, "a12": 12, "a13": 13, "a14": 14, "a15": 15, "a16": 16}, "tool_call_id": "a", "how": "ok"}]}
       ]
     },
     {
@@ -48,7 +48,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}]}, {"role": "assistant", "blocks": [[0, {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}], [0, "A fern: 羊歯 🌿"]], "calls": [{"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}]}, {"role": "tool", "content": {"a0": 0, "a1": 1, "a2": 2, "a3": 3, "a4": 4, "a5": 5, "a6": 6, "a7": 7, "a8": 8, "a9": 9, "a10": 10, "a11": 11, "a12": 12, "a13": 13, "a14": 14, "a15": 15, "a16": 16}, "tool_call_id": "a"}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": true, "line": 1, "messages": [{"role": "user", "content": ["[ann] ", {"type": "text", "text": "What is this?"}, {"type": "image", "data": {"$bytes": "89504e470d0a1a0aff00"}}], "sender": "ann"}, {"role": "assistant", "blocks": [[0, {"type": "thinking", "signature": "c2ln", "n": [0, 127, 128, 255, 256, 65535, 65536, 4294967295, 4294967296, 9007199254740991]}], [0, "A fern: 羊歯 🌿"]], "calls": [{"id": "a", "name": "measure", "args": {"cm": -1, "more": [-32, -33, -128, -129, -32768, -32769, -2147483648, -2147483649], "half": 0.5, "none": null, "yes": true}}]}, {"role": "tool", "content": {"a0": 0, "a1": 1, "a2": 2, "a3": 3, "a4": 4, "a5": 5, "a6": 6, "a7": 7, "a8": 8, "a9": 9, "a10": 10, "a11": 11, "a12": 12, "a13": 13, "a14": 14, "a15": 15, "a16": 16}, "tool_call_id": "a", "how": "ok"}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

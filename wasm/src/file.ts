@@ -1,4 +1,4 @@
-/** The bytes of a session in one file, as docs/format.md has them. */
+/** The bytes of a session in one file, as https://github.com/Kohaku-Lab/Karyo/blob/main/docs/format.md has them. */
 import { pack, unpack } from "./pack.ts";
 import type { Content } from "./pack.ts";
 import type { KeptRow } from "./protocol.ts";

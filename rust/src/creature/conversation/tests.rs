@@ -26,7 +26,7 @@ fn says(said: &str) -> Message<Text> {
 }
 
 fn answer(id: &str) -> Message<Text> {
-    Message::answer(id.into(), text("done"), 0)
+    Message::answer(id.into(), text("done"), 0, None)
 }
 
 /// question, two calls, both answers, next question

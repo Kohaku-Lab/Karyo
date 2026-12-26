@@ -57,10 +57,13 @@ pub(super) fn packed<C: Content>(row: &Row<'_, C>, said: Option<&Said>) -> Vec<u
                 fields.field("run", |to| run_of(to, run));
             }
         }
-        Row::CallEnded { call, how, content } => {
+        Row::CallEnded { call, how, content, no_wake } => {
             fields = Fields::of(&mut bytes, "call_ended");
             fields.no("call", *call);
             fields.str("how", how.name());
+            if *no_wake {
+                fields.field("no_wake", |to| to.bool(true));
+            }
             fields.said(Some(*content), said);
         }
         Row::TurnBegan => fields = Fields::of(&mut bytes, "turn_began"),

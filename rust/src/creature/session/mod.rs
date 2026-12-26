@@ -8,5 +8,5 @@ mod log;
 #[cfg(test)]
 mod tests;
 
-pub use agent::{blocks, content, content_row, NameTaken, Writer};
+pub use agent::{blocks, content, content_row, NoWriter, Writer};
 pub use log::{Session, VERSION};

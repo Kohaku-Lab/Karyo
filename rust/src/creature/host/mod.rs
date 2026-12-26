@@ -5,6 +5,7 @@
 //! then has to do comes out of [`Host::next`], one [`Act`] after the other.
 
 mod open;
+mod retry;
 #[cfg(test)]
 mod tests;
 
@@ -14,8 +15,12 @@ use std::time::Duration;
 use crate::creature::conversation::Line;
 use crate::creature::core::{Core, Misuse};
 use crate::creature::protocol::{Input, Notice, Want};
-use crate::creature::vocab::{CallEnd, Content, Decision, RowNo, WaitEnd, Work};
+use crate::creature::vocab::{
+    CallEnd, CallNo, Content, Decision, RequestNo, RowNo, TurnEnd, WaitEnd, Work,
+};
 use open::{Key, Open};
+pub use retry::Retry;
+use retry::Tries;
 
 /// Until a refused commit is tried again: at first, and at most.
 pub const FIRST_PAUSE: Duration = Duration::from_secs(1);
@@ -47,6 +52,18 @@ pub enum Act<C> {
     CommitRefused {
         up_to: RowNo,
         again: Option<(TimerNo, Duration)>,
+    },
+    /// The model did not answer, and `why`. `again`: call `woke` with this number after so long,
+    /// and it is asked once more; None when the turn fails, or when the program waits itself.
+    ModelFailed {
+        why: String,
+        again: Option<(TimerNo, Duration)>,
+    },
+    /// The turn has ended. It goes to whoever loops over the wants, as `Give` does. `why`: what it
+    /// failed of, or why the model was not asked.
+    TurnOver {
+        how: TurnEnd,
+        why: Option<String>,
     },
     /// Call `woke` with this number after so long, if it still `needs` it then.
     Wake {
@@ -109,17 +126,25 @@ enum Left<C> {
     Want(Want<C>, Option<Line<C>>),
     Refused(RowNo),
     Skip,
+    /// The model did not answer, and nobody waits for it.
+    Failed(String),
 }
 
 enum Waits {
     /// For the end of a call that was told to stop.
     Patience(WantNo),
     Commit,
+    /// To ask the model again.
+    Model(RequestNo),
 }
 
 pub struct Host<C: Content> {
     words: Words<C>,
     skips_commits: bool,
+    /// None: the program waits for the model itself, or nobody does.
+    tries: Option<Tries>,
+    /// What the last request failed of.
+    why: Option<String>,
     open: Vec<Open>,
     /// Whose work has begun and not ended, also of wants that nobody needs any more. One that was
     /// started twice is here twice.
@@ -141,6 +166,8 @@ impl<C: Content> Host<C> {
         Host {
             words,
             skips_commits,
+            tries: None,
+            why: None,
             open: Vec::new(),
             runs: Vec::new(),
             left: VecDeque::new(),
@@ -153,6 +180,12 @@ impl<C: Content> Host<C> {
             last_timer: 0,
             is_over: false,
         }
+    }
+
+    /// Ask the model again by itself when waiting may help. The core needs the option `wait` then.
+    pub fn with_retry(mut self, retry: Option<Retry>) -> Self {
+        self.tries = retry.map(Tries::new);
+        self
     }
 
     // What happens.
@@ -182,17 +215,36 @@ impl<C: Content> Host<C> {
         &mut self,
         core: &mut Core<C>,
         no: WantNo,
-        input: Input<C>,
+        mut input: Input<C>,
     ) -> Result<bool, Misuse> {
         let Some(at) = self.place(no) else {
             return Ok(false);
         };
         let one = self.open.remove(at);
+        let failed = self.looks_at(&mut input);
+        let before = self.left.len();
         let how = self.step(core, vec![input]);
         if how.is_err() {
             self.open.insert(at, one);
+        } else if let Some(is_temporary) = failed {
+            self.has_failed(is_temporary, before);
         }
         how.map(|()| true)
+    }
+
+    /// Say this before the answer or the end of an `AskModel` that has failed or is refused.
+    pub fn because(&mut self, no: WantNo, why: impl Into<String>) {
+        let is_ask = |at: usize| matches!(self.open[at].key, Key::Work(Work::Ask(_)));
+        if self.place(no).is_some_and(is_ask) {
+            self.why = Some(why.into());
+        }
+    }
+
+    /// Whether a call that has not ended was told to stop. Of the others `Core::open_calls` says
+    /// that they go on.
+    pub fn stops(&self, call: CallNo) -> bool {
+        let at = self.at(Key::Work(Work::Call(call)));
+        at.is_some_and(|at| self.open[at].is_cancelled)
     }
 
     /// Whether there ever was a want with this number.
@@ -241,6 +293,9 @@ impl<C: Content> Host<C> {
             return false;
         };
         self.open[at].runs = false;
+        if matches!(how, End::Cancelled) {
+            self.because(no, "its work was stopped");
+        }
         let Some(input) = self.means(self.open[at].key, how) else {
             return true;
         };
@@ -256,6 +311,9 @@ impl<C: Content> Host<C> {
         };
         match self.timers.remove(at).1 {
             Waits::Commit => self.commit_again(core),
+            Waits::Model(request) => {
+                self.says(core, Input::WaitOver { request, why: WaitEnd::Time });
+            }
             Waits::Patience(no) => {
                 let Some(Open { key: Key::Work(Work::Call(call)), runs: true, .. }) =
                     self.place(no).map(|at| &self.open[at])
@@ -273,7 +331,7 @@ impl<C: Content> Host<C> {
     pub fn needs(&self, timer: TimerNo) -> bool {
         let waits = self.timers.iter().find(|(no, _)| *no == timer);
         waits.is_some_and(|(_, what)| match what {
-            Waits::Commit => true,
+            Waits::Commit | Waits::Model(_) => true,
             Waits::Patience(no) => self.place(*no).is_some_and(|at| self.open[at].runs),
         })
     }
@@ -386,6 +444,9 @@ impl<C: Content> Host<C> {
         let (want, line) = match one {
             Left::Want(want, line) => (want, line),
             Left::Skip => return self.skip_commit(core),
+            Left::Failed(why) => {
+                return self.acts.push_back(Act::ModelFailed { why, again: None });
+            }
             Left::Refused(up_to) => {
                 self.waits_no_more();
                 let again = (!self.skips_commits).then(|| {
@@ -398,6 +459,9 @@ impl<C: Content> Host<C> {
         };
         let key = match &want {
             Want::AskModel { request, .. } => Key::Work(Work::Ask(*request)),
+            Want::WaitForModel(request) if self.tries.is_some() => {
+                return self.waits_for_model(core, *request);
+            }
             Want::WaitForModel(request) => Key::Work(Work::Wait(*request)),
             Want::MayCall { question, .. } => Key::Work(Work::May(*question)),
             Want::CallTool { call, .. } => Key::Work(Work::Call(*call)),
@@ -410,13 +474,16 @@ impl<C: Content> Host<C> {
                 self.commits = true;
                 return self.acts.push_back(Act::Commit(*up_to));
             }
-            Want::Tell(Notice::TurnOver(_)) => {
+            Want::Tell(Notice::TurnOver(how)) => {
                 self.no_ticket();
-                return self.acts.push_back(Act::Give { no: 0, want, line });
+                let has_failed = !matches!(how, TurnEnd::Ok | TurnEnd::Stopped);
+                let why = self.why.take().filter(|_| has_failed);
+                return self.acts.push_back(Act::TurnOver { how: *how, why });
             }
             Want::Tell(notice) => {
                 if *notice == Notice::TurnBegan {
                     self.no_ticket();
+                    self.is_answered();
                 }
                 return self.acts.push_back(Act::Tell(notice.clone()));
             }
@@ -431,6 +498,10 @@ impl<C: Content> Host<C> {
     }
 
     fn cancel(&mut self, core: &mut Core<C>, work: Work) {
+        if let Work::Wait(request) = work {
+            self.timers
+                .retain(|(_, one)| !matches!(one, Waits::Model(of) if *of == request));
+        }
         let Some(at) = self.at(Key::Work(work)) else {
             return;
         };
@@ -471,10 +542,10 @@ impl<C: Content> Host<C> {
         Some(match key {
             Key::Work(Work::Ask(request)) => match how {
                 End::Done(_) => Input::ModelDone { request, instead: None, ask_again: false },
-                End::Failed { temporary, .. } => {
-                    Input::ModelFailed { request, temporary, instead: None }
+                how => {
+                    let temporary = matches!(how, End::Failed { temporary: true, .. });
+                    Input::ModelFailed { request, temporary, instead: None, forget: false }
                 }
-                End::Cancelled => Input::ModelFailed { request, temporary: false, instead: None },
             },
             Key::Work(Work::May(question)) => {
                 let why = match how {

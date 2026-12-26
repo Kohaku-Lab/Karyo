@@ -38,7 +38,7 @@ Three programs show how far that goes, each in the way of a known agent. At thei
 |---|---|---|
 | after calls the model is asked again | yes | `AskModel.skip()` ends the turn as `ok`, `refuse()` as `refused`; with `suspend=True` it goes on later |
 | after an answer without calls the turn ends | yes | `ModelDone(ask_again=True)`; an event taken at `at="end"` |
-| when the model fails | what it had written stays, the turn ends as `failed` | `wait=True`: `WaitForModel` asks you to wait, and the model goes on behind its half answer. It comes only when waiting may help: an `OSError` in Python, `io::Error` and `Failed::for_now` in Rust; in TypeScript a line that `fetch` has lost, a time that ran out, whatever has a `status` of 408, 409, 425, 429 or 500 and more, so `throw answer`, and `Temporary` for the rest. `fail(why, temporary=)` decides it by yourself |
+| when the model fails | what it had written stays, the turn ends as `failed` | `retry=True`: the kernel asks again by itself, after 1 s, 2 s, 4 s and so on for ten minutes, or as a `Retry` says, and takes a half answer back. `wait=True`: `WaitForModel` asks you to wait, and the model goes on behind its half answer. Both only when waiting may help: an `OSError`, a lost line of httpx, aiohttp and the clients made of them, a `status_code` as below, and `Temporary` in Python; `io::Error` and `Failed::for_now` in Rust; in TypeScript a line that `fetch` has lost, a time that ran out, whatever has a `status` of 408, 409, 425, 429 or 500 and more, so `throw answer`, and `Temporary` for the rest. `fail(why, temporary=)` decides it by yourself |
 | what happens before the end | nothing | `wrap_up=True`: `WrapUpTurn` waits for you |
 
 ## What a stop does
@@ -46,7 +46,7 @@ Three programs show how far that goes, each in the way of a known agent. At thei
 | Decision | By default | Otherwise |
 |---|---|---|
 | calls of the turn | are told to stop | `kernel.to_background()` first |
-| calls in the background | go on | `kernel.stop(call)` for each |
+| calls in the background | go on, and `kernel.stop()` gives them back | `kernel.stop_all()`, or `kernel.stop(call)` for one |
 | what waits | opens the next turn. Only events of the kind `drive` are dropped: those by which an agent wakes itself | `kernel.drop(...)`, `PauseTurns`; or give them another `kind` |
 | half an answer | stays in the conversation | `SwitchLine` to a line without it |
 | a call that does not stop | the next turn waits for it | `ToolResult(call, content, "ignored_stop")` whenever you like; `Kernel` says so after 5 s, `start(patience=)` |

@@ -61,6 +61,23 @@
   await kernel.close();
   check(kernel.line.length === 4, JSON.stringify(kernel.line));
 
+  // While a kernel is open on a session no other page writes to it.
+  const page = document.createElement("iframe");
+  page.srcdoc = `<script type="module">
+    import { Kernel } from "${new URL("../dist/index.js", location.href)}";
+    import { PageStorage } from "${new URL("../dist/page.js", location.href)}";
+    await Kernel.open({ storage: new PageStorage("pond") });
+    parent.postMessage("open", "*");
+  <\/script>`;
+  await new Promise((resolve) => (addEventListener("message", resolve, { once: true }), document.body.append(page)));
+  const pond = () => Kernel.open({ storage: new PageStorage("pond") });
+  await refused(pond(), /another page of this site has/);
+  page.remove();
+  const mine = await pond();
+  await refused(pond(), /another page/);
+  await mine.close();
+  await (await pond()).close();
+
   // The database of a later Karyo.
   const asked = indexedDB.open("karyo", 2);
   await new Promise((resolve) => (asked.onsuccess = resolve));

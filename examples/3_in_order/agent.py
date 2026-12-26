@@ -41,7 +41,7 @@ async def main():
                 want.start(tools[name](**args))
             case TurnOver():
                 break
-    print(kernel.line[-1].content)
+    print(kernel.last_answer)
 
 
 asyncio.run(main())

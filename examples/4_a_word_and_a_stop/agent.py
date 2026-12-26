@@ -8,15 +8,17 @@ digs, may_end, searches = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
 
 async def model(messages):
-    match messages[-1].content:
+    last = messages[-1]
+    if last.call_id:  # nobody has said this: a call has ended in the background
+        yield "The pond is there."
+        return
+    match last.content:
         case "Dig a pond.":
             yield ToolCall("a", "dig", {})
         case "Are you there?":
             yield "Yes. I am still digging."
         case "Look through every file.":
             yield ToolCall("b", "search", {})
-        case _:
-            yield "The pond is there."
 
 
 async def dig():
@@ -49,14 +51,14 @@ async def main():
     kernel.put("Dig a pond.")
     await digs.wait()
     await kernel.put("Are you there?")  # answered while the tool digs
-    print(kernel.line[-1].content)
+    print(kernel.last_answer)
     may_end.set()
     await kernel.all_done()
-    print(kernel.line[-1].content)
+    print(kernel.last_answer)
 
     turn = kernel.put("Look through every file.")
     await searches.wait()
-    kernel.stop()
+    kernel.stop()  # the turn; stop_all() ends what runs in the background too
     print("the turn:", await turn)
     await kernel.all_done()
     print(kernel.line[-1].content)  # no call is left without an answer

@@ -8,7 +8,9 @@ export interface Storage {
   rows(): Promise<KeptRow[]>;
   /** Resolves when all of them are kept, and rejects when none is. A row replaces one of the same number. */
   write(rows: KeptRow[]): Promise<void>;
-  /** Nobody uses it any more, until `rows` is called again. */
+  /** Somebody begins to write: until `close` no other program or page may. Rejects when one does, and says who. */
+  claim?(): Promise<void>;
+  /** Nobody uses it any more, until `claim` and `rows` are called again. */
   close?(): Promise<void>;
   /** It notices itself when a row was lost, and numbers may be missing for another reason. */
   readonly gaps?: boolean;
@@ -56,12 +58,18 @@ export class Shared {
   open(karyo: Karyo, options: Options): Promise<Core> {
     return this.#next(async () => {
       const [other] = this.#cores;
-      const rows = await this.#storage.rows();
-      const whole: Options = { ...options, rows, gaps: this.#storage.gaps ?? false };
-      const core = other === undefined ? karyo.open(whole) : other.openBeside(whole);
-      if (other === undefined) this.#kept = rows.reduce((last, one) => Math.max(last, one.no), -1);
-      this.#cores.add(core);
-      return core;
+      if (other === undefined) await this.#storage.claim?.();
+      try {
+        const rows = await this.#storage.rows();
+        const whole: Options = { ...options, rows, gaps: this.#storage.gaps ?? false };
+        const core = other === undefined ? karyo.open(whole) : other.openBeside(whole);
+        if (other === undefined) this.#kept = rows.reduce((last, one) => Math.max(last, one.no), -1);
+        this.#cores.add(core);
+        return core;
+      } catch (why) {
+        if (other === undefined) await this.#storage.close?.();
+        throw why;
+      }
     });
   }
 

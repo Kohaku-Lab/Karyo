@@ -58,7 +58,7 @@
     {
       "step": [{"type": "tool_result", "call": 1, "content": "dry", "how": "error"}],
       "out": [
-        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "green", "tool_call_id": "b"}]}
+        {"type": "ask_model", "request": 2, "new_input": false, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a", "how": "error"}, {"role": "tool", "content": "green", "tool_call_id": "b", "how": "ok"}]}
       ]
     },
     {
@@ -71,7 +71,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a"}, {"role": "tool", "content": "green", "tool_call_id": "b"}, {"role": "assistant", "content": "The fern is dry."}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "How are fern and moss?"}, {"role": "assistant", "content": "I look. Both.", "calls": [{"id": "a", "name": "look", "args": {"at": "fern"}}, {"id": "b", "name": "look", "args": {"at": "moss"}}]}, {"role": "tool", "content": "dry", "tool_call_id": "a", "how": "error"}, {"role": "tool", "content": "green", "tool_call_id": "b", "how": "ok"}, {"role": "assistant", "content": "The fern is dry."}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

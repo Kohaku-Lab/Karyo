@@ -50,10 +50,12 @@ pub enum Input<C> {
         ask_again: bool,
     },
     /// The request failed. `temporary`: waiting may help. `instead` replaces what was said.
+    /// `forget`: what was said is taken back, when no call stands in it.
     ModelFailed {
         request: RequestNo,
         temporary: bool,
         instead: Option<C>,
+        forget: bool,
     },
     /// The model was not asked, and the turn ends so: ok when there is nothing left to do,
     /// refused, failed, or suspended when it goes on in a later one.
@@ -108,6 +110,9 @@ pub enum Input<C> {
     // What a person or the host decides.
     StopTurn(StopFor),
     StopCall(CallNo),
+    /// Stop the turn and every call, those in the background too. The model reads of their ends
+    /// with the next turn, and is not asked because of them.
+    StopAll,
     /// This call goes on in the background from now on.
     MoveToBackground(CallNo),
     /// The calls behind this one have waited long enough for it.
@@ -161,6 +166,7 @@ impl<C> Input<C> {
             Input::WaitOver { request, .. } => ("WaitOver", *request),
             Input::StopTurn(_) => ("StopTurn", 0),
             Input::StopCall(call) => ("StopCall", *call),
+            Input::StopAll => ("StopAll", 0),
             Input::MoveToBackground(call) => ("MoveToBackground", *call),
             Input::UnblockBehind(call) => ("UnblockBehind", *call),
             Input::SwitchLine { from: of, .. } => ("SwitchLine", of.row()),

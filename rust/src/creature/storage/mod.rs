@@ -43,4 +43,11 @@ pub trait Storage: Send + Sync {
     /// Gives every row behind `after`, of all names, in the order of their numbers.
     fn rows(&self, after: u64, each: &mut dyn FnMut(u64, &str, &[u8])) -> Result<(), StorageError>;
     fn state(&self, name: &str, key: &str) -> Result<Option<Vec<u8>>, StorageError>;
+    /// The first writer of a session begins: until `release` no other program may write there.
+    /// Fails when one does, and says who.
+    fn claim(&self) -> Result<(), StorageError> {
+        Ok(())
+    }
+    /// The last writer has gone.
+    fn release(&self) {}
 }

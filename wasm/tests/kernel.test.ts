@@ -370,3 +370,79 @@ test("a storage that cannot be read does not keep the next try from opening", as
   disk.broken = false;
   await (await Kernel.open({ storage: disk })).close();
 });
+
+test("a dropped line is asked again with one option, and without it the turn says so", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const told: Notice[] = [];
+  const kernel = await Kernel.open({ retry: { first: 1 }, on_notice: (one) => told.push(one) });
+  const turn = kernel.put("Hi.");
+  let tries = 0;
+  for await (const want of kernel) {
+    if (want.type === "turn_over") {
+      assert.deepEqual(want, { type: "turn_over", how: "ok" });
+      break;
+    }
+    if (want.type !== "ask_model") continue;
+    // Half an answer is not left behind.
+    assert.deepEqual([want.messages.length, want.half_answer], [1, false]);
+    want.start(async function* () {
+      yield "Hel";
+      if (++tries < 3) throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+      yield "lo.";
+    });
+  }
+  assert.deepEqual([await turn, kernel.lastAnswer], ["ok", "Hello."]);
+  assert.deepEqual(told.filter((one) => one.type === "model_failed"), [1, 2].map((again) => ({ type: "model_failed", why: "Error: socket hang up", again })));
+
+  const alone = await Kernel.open();
+  for (const [fault, mayPass] of [[new Temporary("too much to do"), true], [new Error("no such model"), false]] as const) {
+    const turn = alone.put("Hi.");
+    (await next(alone, "ask_model")).fail(fault);
+    const over = await next(alone, "turn_over");
+    assert.equal(over.how, "failed");
+    assert.ok(over.why!.startsWith(String(fault)));
+    assert.equal(over.why!.includes("`retry`"), mayPass);
+    assert.deepEqual([await turn, alone.lastAnswer], ["failed", undefined]);
+  }
+});
+
+test("a stop says what goes on, and everything is stopped with one call", async () => {
+  const storage = new MemoryStorage();
+  let kernel = await Kernel.open({ storage });
+  const begins = later<void>();
+  let search: AbortSignal | undefined;
+  const work = async (_: CallTool, signal: AbortSignal) => {
+    search = signal;
+    begins.resolve();
+    await sleep(3_600_000, undefined, { signal });
+  };
+  void bus(kernel, [[new ToolCall("a", "search")], ["Yes."]], work);
+  kernel.put("Look.");
+  await begins.promise;
+  assert.equal(await kernel.put("Are you there?"), "ok");
+  assert.deepEqual(kernel.stop().map(({ id, name }) => [id, name]), [["a", "search"]]);
+  assert.equal(search!.aborted, false);
+  kernel.stopAll();
+  assert.deepEqual([search!.aborted, kernel.stop()], [true, []]);
+  await kernel.allDone();
+  assert.equal(kernel.line.length, 5); // nobody was asked because of the end
+  await kernel.close();
+  kernel = await Kernel.open({ storage });
+  assert.equal(kernel.inTurn, false);
+  void bus(kernel, [["Here."]]);
+  await kernel.put("And now?");
+  const end = kernel.line.at(-3)!;
+  assert.deepEqual([end.role, end.sender, end.how, end.call_id], ["user", "search", "stopped", "a"]);
+  assert.equal(kernel.line.at(-2)!.sender, undefined);
+  await kernel.close();
+});
+
+test("an adapter sees that a call failed", async () => {
+  const kernel = await Kernel.open();
+  void bus(kernel, [[new ToolCall("a", "dig"), new ToolCall("b", "look")], ["Oh."]], (want) => {
+    if (want.name === "dig") throw new Error("the spade is broken");
+  });
+  await kernel.put("Dig.");
+  assert.deepEqual(kernel.line.map((one) => one.how), [undefined, undefined, "error", "ok", undefined]);
+  await kernel.close();
+});

@@ -12,7 +12,7 @@ use super::{Carried, Loose};
 use crate::creature::conversation::{Line, Message};
 use crate::creature::core::Misuse;
 use crate::creature::host::{End, WantNo};
-use crate::creature::protocol::{Input, Notice, TurnEvent, WaitingEvent, Want as Wanted};
+use crate::creature::protocol::{Input, TurnEvent, WaitingEvent, Want as Wanted};
 use crate::creature::vocab::{
     Boundary, CallEnd, CallNo, Content, Decision, QuestionNo, RequestNo, Run, Tag, TicketNo,
     ToolCall, TurnEnd, WaitEnd,
@@ -24,13 +24,28 @@ pub enum Want<C: Content = String> {
     AskModel(AskModel<C>),
     MayCall(MayCall<C>),
     CallTool(CallTool<C>),
-    /// The turn has ended.
-    TurnOver(TurnEnd),
+    TurnOver(TurnOver),
     // These come only when an option asks for them.
     ComposeMessages(ComposeMessages<C>),
     ChooseEvents(ChooseEvents<C>),
     WaitForModel(WaitForModel<C>),
     WrapUpTurn(WrapUpTurn<C>),
+}
+
+/// The turn has ended. `why`: what it failed of, or why the model was not asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnOver {
+    pub how: TurnEnd,
+    pub why: Option<String>,
+}
+
+impl fmt::Display for TurnOver {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.why {
+            Some(why) => write!(to, "{}: {why}", self.how),
+            None => write!(to, "{}", self.how),
+        }
+    }
 }
 
 impl<C: Content> Want<C> {
@@ -91,7 +106,6 @@ pub(super) fn given<C: Carried>(
         Wanted::WrapUpTurn { ticket, how, background } => {
             Want::WrapUpTurn(WrapUpTurn { how, background, ticket, of })
         }
-        Wanted::Tell(Notice::TurnOver(how)) => Want::TurnOver(how),
         Wanted::Cancel(_) | Wanted::CommitRows(_) | Wanted::Tell(_) => return None,
     })
 }
@@ -112,8 +126,12 @@ impl<C: Content> Clone for Of<C> {
 
 impl<C: Carried> Of<C> {
     fn answer(&self, input: Input<C>) -> Result<(), Misuse> {
+        self.answer_for(None, input)
+    }
+
+    fn answer_for(&self, why: Option<String>, input: Input<C>) -> Result<(), Misuse> {
         let kernel = self.kernel.upgrade();
-        kernel.map_or(Ok(()), |kernel| kernel.answer(self, input))
+        kernel.map_or(Ok(()), |kernel| kernel.answer(self, input, why))
     }
 
     /// An answer that fits whatever the program says.
@@ -169,8 +187,10 @@ macro_rules! works {
 
 works!(MayCall ComposeMessages ChooseEvents WaitForModel WrapUpTurn);
 
-/// Why the model did not answer. A fault of the line is `temporary`: waiting may help.
-#[derive(Clone, Debug)]
+/// Why the model did not answer. `temporary`: it may pass, as when the line was dropped, and a
+/// kernel with [`Builder::retry`](super::Builder::retry) asks again. A fault of `std::io` becomes
+/// such a one with `?`, a text one that stays.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failed {
     pub why: String,
     pub temporary: bool,
@@ -182,6 +202,14 @@ impl Failed {
         Failed { why: why.into(), temporary: true }
     }
 }
+
+impl fmt::Display for Failed {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        to.write_str(&self.why)
+    }
+}
+
+impl std::error::Error for Failed {}
 
 impl From<std::io::Error> for Failed {
     fn from(fault: std::io::Error) -> Self {
@@ -231,7 +259,8 @@ pub struct AskModel<C: Content = String> {
     pub line: Line<C>,
     /// Something was said since the last request.
     pub new_input: bool,
-    /// The last message is half an answer that is to go on.
+    /// The last message is half an answer that is to go on. With `Builder::retry` there is none:
+    /// half an answer is taken back, and the request made again as it was.
     pub half_answer: bool,
     request: RequestNo,
     of: Of<C>,
@@ -248,6 +277,9 @@ fn answered<C: Carried>(how: Result<(), Failed>) -> Outcome<C> {
 }
 
 impl<C: Carried> AskModel<C> {
+    /// The conversation. The end of a call in the background comes as a message with the role of
+    /// the user too: it has a `sender`, a `call_id` and `how` it ended, and the user's have none.
+    /// The answer to a call that failed has `how` too.
     pub fn messages(&self) -> &[Arc<Message<C>>] {
         self.line.messages()
     }
@@ -265,7 +297,8 @@ impl<C: Carried> AskModel<C> {
             Piece::Called(tool_call) => Input::ModelCalled { request, tool_call, decision: None },
         };
         if let (false, Some(kernel)) = (self.is_cancelled(), self.of.kernel.upgrade()) {
-            let failed = Input::ModelFailed { request, temporary: false, instead: None };
+            let failed =
+                Input::ModelFailed { request, temporary: false, instead: None, forget: false };
             kernel.piece(&self.of, input, failed);
         }
     }
@@ -298,11 +331,15 @@ impl<C: Carried> AskModel<C> {
             .fits(Input::ModelDone { request: self.request, instead, ask_again });
     }
 
-    /// The request failed. `instead` replaces what was said.
+    /// The request failed. `instead` replaces what was said. Work that was started says so by
+    /// returning a [`Failed`].
     pub fn fail(self, how: impl Into<Failed>, instead: Option<C>) {
-        let temporary = how.into().temporary;
+        let Failed { why, temporary } = how.into();
+        let failed =
+            Input::ModelFailed { request: self.request, temporary, instead, forget: false };
         self.of
-            .fits(Input::ModelFailed { request: self.request, temporary, instead });
+            .answer_for(Some(why), failed)
+            .expect("it fits at any time");
     }
 
     /// The model is not asked and the turn ends.
@@ -395,9 +432,12 @@ impl<C: Carried> MayCall<C> {
     }
 }
 
-/// Run this. `id` is what the model calls it.
+/// Run this.
 pub struct CallTool<C: Content = String> {
+    /// Its number while this program runs, for `Kernel::stop_call`. Another program that goes on
+    /// with it has another one.
     pub call: CallNo,
+    /// What the model calls it. This one stays.
     pub id: String,
     pub name: String,
     pub args: C,
@@ -554,7 +594,8 @@ impl<C: Carried> WrapUpTurn<C> {
     }
 }
 
-/// The service of the model does not answer.
+/// The service of the model does not answer, for a host that waits itself: with `Options::wait`.
+/// [`Builder::retry`](super::Builder::retry) does it for you.
 pub struct WaitForModel<C: Content = String> {
     request: RequestNo,
     of: Of<C>,

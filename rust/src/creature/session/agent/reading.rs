@@ -36,7 +36,22 @@ enum Found<C> {
 struct Call<C> {
     said: ToolCall<C>,
     run: Option<Run<C>>,
-    ended: Option<(RowNo, CallEnd, C)>,
+    ended: Option<Ended<C>>,
+}
+
+struct Ended<C> {
+    row: RowNo,
+    how: CallEnd,
+    content: C,
+    no_wake: bool,
+}
+
+/// What a row tells of whoever reads of it in a message.
+struct Told {
+    /// None: the user.
+    sender: Option<String>,
+    how: Option<CallEnd>,
+    call_id: Option<String>,
 }
 
 struct Reading<C> {
@@ -55,6 +70,8 @@ struct Reading<C> {
     words: HashMap<RowNo, C>,
     /// The rows of calls and of their ends.
     of_calls: HashSet<RowNo>,
+    /// What the messages that hold these rows tell of.
+    told: HashMap<RowNo, Told>,
     /// What a stop left unfinished: not told yet, and told.
     cut: (Vec<RowNo>, Vec<RowNo>),
     elsewhere: bool,
@@ -71,9 +88,11 @@ impl<C: Content> Reading<C> {
         if matches!(kind, "call" | "call_ended") {
             self.of_calls.insert(no);
         }
+        self.tells(no, kind, &fields);
         match kind {
             "message" => {
                 let mut one: Message<C> = fields.message()?;
+                self.is_told(&mut one);
                 if let Some(row) = fields.no("content_row") {
                     one.said = self
                         .words
@@ -138,13 +157,54 @@ impl<C: Content> Reading<C> {
             }
             "call_ended" => {
                 let (how, content) = (fields.word("how")?, self.words.get(&no)?.clone());
+                let no_wake = fields.is("no_wake");
                 if let Some(call) = self.calls.get_mut(&fields.no("call")?) {
-                    call.ended = Some((no, how, content));
+                    call.ended = Some(Ended { row: no, how, content, no_wake });
                 }
             }
             _ => {}
         }
         Some(())
+    }
+
+    /// Remember who said what stands in this row, or which call it is about.
+    fn tells(&mut self, no: RowNo, kind: &str, fields: &Fields<'_>) {
+        let one = match kind {
+            "event" => {
+                let sender = fields.str("sender").filter(|sender| *sender != "user");
+                Some(Told { sender: sender.map(String::from), how: None, call_id: None })
+            }
+            // Until its end is known it was lost.
+            "call" => {
+                let call = fields.at("tool_call").and_then(Fields::of);
+                let text = |name| call.as_ref()?.str(name).map(String::from);
+                let call_id = text("id").filter(|id| !id.is_empty());
+                Some(Told { sender: text("name"), how: Some(CallEnd::Stopped), call_id })
+            }
+            "call_ended" => {
+                let call = fields.no("call").and_then(|call| self.told.get(&call));
+                call.map(|call| Told {
+                    sender: call.sender.clone(),
+                    how: fields.word("how"),
+                    call_id: call.call_id.clone(),
+                })
+            }
+            _ => None,
+        };
+        self.told.extend(one.map(|one| (no, one)));
+    }
+
+    /// What a message tells of, by the one row that it holds.
+    fn is_told(&self, one: &mut Message<C>) {
+        let ([row], false) = (&one.source_rows[..], one.role == Role::Assistant) else {
+            return;
+        };
+        if let Some(told) = self.told.get(row) {
+            one.how = told.how;
+            if one.role == Role::User {
+                (one.sender, one.call_id) = (told.sender.clone(), told.call_id.clone());
+            }
+        }
     }
 
     fn new_line(&mut self, no: RowNo, own: bool, fields: &Fields<'_>) -> Option<()> {
@@ -154,7 +214,9 @@ impl<C: Content> Reading<C> {
         for _ in 0..pieces.list()? {
             let piece = Reader(pieces.value()?);
             let Some(places) = nos(piece) else {
-                messages.push(Arc::new(Fields::of(piece)?.message()?));
+                let mut one = Fields::of(piece)?.message()?;
+                self.is_told(&mut one);
+                messages.push(Arc::new(one));
                 continue;
             };
             let [from, to] = places[..] else {
@@ -229,7 +291,9 @@ impl<C: Content> Reading<C> {
             // An answer names the row of the call itself when that is the last word on it.
             let notify = run.as_ref().is_some_and(|run| run.notify) && !self.heard.contains(&row);
             match (ended, waits.contains(&row)) {
-                (Some((end, _, content)), true) => point.ended_calls.push((row, end, content)),
+                (Some(end), true) => {
+                    point.ended_calls.push((row, end.row, end.content, end.how));
+                }
                 (None, waited_for) if waited_for || notify => {
                     if let Some(run) = run {
                         let (name, background, rerun) = (said.name, !waited_for, false);
@@ -238,14 +302,14 @@ impl<C: Content> Reading<C> {
                             .push(OpenCall { row, name, run, background, rerun });
                     }
                 }
-                (Some((end, how, content)), false) if notify && !self.heard.contains(&end) => {
+                (Some(end), false) if notify && !self.heard.contains(&end.row) => {
+                    let Ended { row: at, how, content, no_wake } = end;
                     let (call, sender) = (Some((row, how)), said.name);
-                    let (kind, when) = (EventKind::Other, When::Shared);
-                    let (tag, row) = (None, end);
+                    let when = if no_wake { When::NoWake } else { When::Shared };
+                    let (tag, row, kind) = (None, at, EventKind::Other);
                     self.unread
-                        .insert(end, UnreadEvent { tag, row, call, sender, content, kind, when });
+                        .insert(at, UnreadEvent { tag, row, call, sender, content, kind, when });
                 }
-
                 _ => {}
             }
         }
@@ -291,6 +355,7 @@ fn read<C: Content>(
         heard: HashSet::new(),
         words: HashMap::new(),
         of_calls: HashSet::new(),
+        told: HashMap::new(),
         cut: Default::default(),
         elsewhere: false,
     };

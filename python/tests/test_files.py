@@ -117,6 +117,32 @@ while True:
         self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
         self.assertGreaterEqual(len(numbers), seen[-1])
 
+    def test_a_second_program_is_refused_until_the_first_was_killed(self):
+        program = """
+import os, sys
+from karyo.creature import FileStorage, Session
+writer = Session(FileStorage(sys.argv[1])).writer("a")
+writer.write("note")
+writer.commit()
+print(os.getpid(), flush=True)
+sys.stdin.read()
+"""
+        command = [sys.executable, "-c", program, str(self.path)]
+        pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE}
+        with subprocess.Popen(command, **pipes) as running:
+            number = int(running.stdout.readline())
+            session = Session(FileStorage(self.path))  # whoever only reads disturbs nobody
+            self.assertEqual(session.names(), ["a"])
+            with self.assertRaisesRegex(OSError, f"process {number} .* has it open"):
+                session.writer("b")
+            running.kill()
+        writer = session.writer("b")
+        with self.assertRaisesRegex(OSError, "this program has it open already"):
+            Session(FileStorage(self.path)).writer("a")
+        writer.close()
+        Session(FileStorage(self.path)).writer("a").close()
+        self.assertEqual([one.name for one in self.path.parent.iterdir()], [self.path.name])
+
     def test_a_disk_without_room(self):
         # The disk takes a part of the bytes, or none, and nothing of the batch stays.
         program = """
@@ -165,9 +191,8 @@ assert [no for no, *_ in FileStorage(path).rows()] == [1, 2, 3]
         other = Session(FileStorage(self.path))
         one.writer("b").write("note")
         one.commit()
-        other.writer("c").write("note")
         with self.assertRaisesRegex(OSError, "another program"):
-            other.commit()
+            other.writer("c")
 
 
 async def talk_on(kernel):

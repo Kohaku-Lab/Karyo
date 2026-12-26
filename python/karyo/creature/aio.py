@@ -8,12 +8,62 @@ import asyncio
 import logging
 from collections import deque
 from contextlib import aclosing, suppress
+from typing import NamedTuple
 
 from karyo._native import Host
 from karyo.creature import core
 from karyo.creature.core import Refuse, Run, ToolCall
 
 _log = logging.getLogger(__name__)
+
+
+class Temporary(Exception):
+    """Raise it when the model does not answer and that may pass: with ``retry`` it is asked again.
+
+    Without it the kernel sees for itself that it may: a line that was lost, a time that ran out,
+    and whatever has a ``status_code`` of 408, 409, 425, 429 or 500 and more.
+    """
+
+
+class Retry(NamedTuple):
+    """When the model is asked again, in seconds: after ``first``, then after twice as long each
+    time, up to ``longest``. When it has waited for ``in_all`` without an answer the turn fails.
+    """
+
+    first: float = 1
+    longest: float = 60
+    in_all: float = 600
+
+
+_PASSES = frozenset({408, 409, 425, 429})
+#: What the clients of HTTP raise when the line is lost, where that is no ``OSError``.
+_LOST_LINE = frozenset({"TransportError", "APIConnectionError", "ClientConnectionError"})
+_NEVER_PASSES = frozenset({"UnsupportedProtocol", "LocalProtocolError"})
+
+
+def _may_pass(fault, depth=0):
+    if fault is None or depth > 4:
+        return False
+    if isinstance(fault, Temporary):
+        return True
+    for one in (fault, getattr(fault, "response", None)):
+        status = getattr(one, "status_code", None) or getattr(one, "status", None)
+        if isinstance(status, int):
+            return status >= 500 or status in _PASSES
+    names = {kind.__name__ for kind in type(fault).__mro__}
+    if names & _NEVER_PASSES:
+        return False
+    if isinstance(fault, OSError) or names & _LOST_LINE:
+        return True
+    return _may_pass(fault.__cause__, depth + 1)
+
+
+def _said(why):
+    return f"{type(why).__name__}: {why}" if isinstance(why, BaseException) else str(why)
+
+
+def _again(after):
+    return "" if after is None else f"; it is asked again in {after:g} s"
 
 
 class _Want:
@@ -39,19 +89,19 @@ class _Want:
         if self._task is not None:
             self._task.cancel()
 
-    def _answer(self, answer):
-        """Whether the kernel still waited for one."""
-        return self._kernel._answer(self._want, answer)
+    def _answer(self, answer, why=None):
+        """``why``: what a request failed of, or why it is not made."""
+        self._kernel._answer(self._want, answer, why)
 
     def _ended(self, task):
         """The work is over."""
         if task.cancelled():
             fault, how, content = None, "stopped", None
         elif (fault := task.exception()) is not None:
-            how, content = "error", f"{type(fault).__name__}: {fault}"
+            how, content = "error", _said(fault)
         else:
             how, content = "ok", self._brought(task.result())
-        if self._kernel._over(self._want, how, content, isinstance(fault, OSError)):
+        if self._kernel._over(self._want, how, content, _may_pass(fault)):
             self._told(how, fault)
 
     def _brought(self, result):
@@ -65,7 +115,12 @@ class AskModel(_Want):
     """Ask the model for the next answer.
 
     ``messages``: the conversation, a new list each time. ``new_input``: something was said since
-    the last request. ``half_answer``: the last message is half an answer that is to go on.
+    the last request. ``half_answer``: the last message is half an answer that is to go on. With
+    ``retry`` there is none: half an answer is taken back, and the request made again as it was.
+
+    The end of a call in the background comes as a message with the role ``user`` too: it has a
+    ``sender``, a ``call_id`` and ``how`` it ended, and the user's have none. The answer to a call
+    that failed has ``how`` too: ``error``.
     """
 
     __match_args__ = ("messages",)
@@ -86,7 +141,11 @@ class AskModel(_Want):
         self._kernel.step(kind(self._request, piece))
 
     async def answer_all(self, pieces):
-        """Take every piece of an async generator, and then the end."""
+        """Take every piece of an async generator, and then the end.
+
+        A fault of it comes out of here for you to catch. One that you let pass within ``start``
+        ends the request, and ``TurnOver`` says why.
+        """
         async with aclosing(pieces):
             async for piece in pieces:
                 self.answer(piece)
@@ -96,25 +155,22 @@ class AskModel(_Want):
         """The answer is whole. ``instead`` replaces its text; ``ask_again``: ask once more."""
         self._answer(core.ModelDone(self._request, instead, ask_again))
 
-    def fail(self, why, *, temporary=False, instead=None):
-        """The request failed. ``temporary``: waiting may help. ``instead`` replaces its words."""
-        if self._answer(core.ModelFailed(self._request, temporary, instead)):
-            _log.warning("the model did not answer: %s", why)
+    def fail(self, why, *, temporary=None, instead=None):
+        """The request failed. ``temporary``: it may pass, and with ``retry`` it is made again;
+        without it ``why`` says so, when that is an exception. ``instead`` replaces its words.
+        """
+        if temporary is None:
+            temporary = isinstance(why, BaseException) and _may_pass(why)
+        self._answer(core.ModelFailed(self._request, temporary, instead), why)
 
     def refuse(self, why=None, *, suspend=False):
         """The model is not asked and the turn ends. ``suspend``: it goes on in a later one."""
         how = "suspended" if suspend else "refused"
-        if self._answer(core.ModelNotAsked(self._request, how)) and why is not None:
-            _log.info("the model is not asked: %s", why)
+        self._answer(core.ModelNotAsked(self._request, how), why)
 
     def skip(self):
         """The model is not asked, for nothing is left to do: the turn ends as ``ok``."""
         self._answer(core.ModelNotAsked(self._request, "ok"))
-
-    def _told(self, how, fault):
-        if how != "ok":
-            why = "its work was cancelled" if fault is None else fault
-            _log.warning("the model did not answer: %s", why)
 
 
 class MayCall(_Want):
@@ -156,7 +212,11 @@ class MayCall(_Want):
 
 
 class CallTool(_Want):
-    """Run this. ``id`` is what the model calls it."""
+    """Run this. ``id`` is what the model calls it, and stays.
+
+    ``call`` is its number while this program runs, for ``stop``. A program that goes on with it
+    later has another one.
+    """
 
     __match_args__ = ("name", "args")
 
@@ -255,7 +315,8 @@ class WrapUpTurn(_Want):
 
 
 class WaitForModel(_Want):
-    """The service of the model does not answer. With ``wait``.
+    """The service of the model does not answer, for a program that waits itself: with ``wait``.
+    ``retry`` does it for you.
 
     With ``start(asyncio.sleep(10))`` the model is asked again after that.
     """
@@ -274,15 +335,27 @@ class WaitForModel(_Want):
 
 
 class TurnOver:
-    """The turn has ended: ok, stopped, failed, refused or suspended."""
+    """The turn has ended: ok, stopped, failed, refused or suspended.
 
-    __match_args__ = ("how",)
+    ``why``: what it failed of, or why the model was not asked; else None.
+    """
 
-    def __init__(self, how):
-        self.how = how
+    __match_args__ = ("how", "why")
+
+    def __init__(self, how, why=None):
+        self.how, self.why = how, why
 
     def __repr__(self):
-        return f"TurnOver({self.how!r})"
+        return f"TurnOver({self.how!r}{'' if self.why is None else f', {self.why!r}'})"
+
+
+class ModelDidNotAnswer(NamedTuple):
+    """``again``: it is asked again after so many seconds; None when the turn fails, or when
+    ``WaitForModel`` comes.
+    """
+
+    why: str
+    again: float | None
 
 
 _WANTS = {
@@ -306,11 +379,15 @@ class Kernel:
     not go on by itself.
 
     ``on_notice(one)`` gets what may be shown besides: ``TurnBegan``, ``CallWaits``,
-    ``CallInBackground``, ``EventSettled``, ``LineSwitched``, and ``RowsNotCommitted`` when the
-    disk refuses. Then no call begins whose row is not on disk, and it is tried again after a
-    while, or at once with ``commit_again()``.
+    ``CallInBackground``, ``EventSettled``, ``LineSwitched``, ``ModelDidNotAnswer``, and
+    ``RowsNotCommitted`` when the disk refuses. Then no call begins whose row is not on disk, and
+    it is tried again after a while, or at once with ``commit_again()``.
     ``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to
     the disk when it takes them again.
+
+    ``retry=True`` asks the model again when it does not answer and that may pass, such as after a
+    dropped connection: after 1 s, 2 s, 4 s and so on, for ten minutes, or as a ``Retry`` says. A
+    word of the user ends the wait at once, and so does ``stop``. Without it the turn fails.
 
     ``options`` are those of ``Core``. With ``compose``, ``wrap_up``, ``wait`` or ``choose``
     the wants ``ComposeMessages``, ``WrapUpTurn``, ``WaitForModel`` and ``ChooseEvents`` come too.
@@ -325,8 +402,12 @@ class Kernel:
         on_notice=None,
         start=True,
         skip_commits=False,
+        retry=False,
         **options,
     ):
+        if retry:
+            retry = Retry() if retry is True else Retry(*retry)
+            options["wait"] = True
         if session is None:
             self._core = core.Core(**options)
         else:
@@ -336,7 +417,7 @@ class Kernel:
             self._core = core.Core(point, session.writer(name), **options)
         self.session, self.name = session, name
         self._on_notice = on_notice or (lambda one: None)
-        self._host = Host(self._core, skip_commits)
+        self._host = Host(self._core, skip_commits, retry or None)
         self._wants, self._open, self._tasks = asyncio.Queue(), {}, set()
         self._left, self._drains, self._ended = deque(), False, False
         self._turns, self._refused, self._quiet = set(), None, asyncio.Event()
@@ -349,6 +430,14 @@ class Kernel:
     def line(self):
         """The conversation as it stands now."""
         return self._core.line
+
+    @property
+    def last_answer(self):
+        """What the model has said last. None when something else stands at the end, such as the
+        user's own message after a failure.
+        """
+        line = self.line
+        return line[-1].content if len(line) and line[-1].role == "assistant" else None
 
     @property
     def in_turn(self):
@@ -383,8 +472,18 @@ class Kernel:
         return over
 
     def stop(self, call=None):
-        """End the turn, or only this call."""
+        """End the turn, or only this call. A call that has moved to the background, as every one
+        does when the user speaks while it runs, goes on: those come back, as ``open_calls`` has
+        them. ``stop_all`` ends them too.
+        """
         self.step(core.StopTurn() if call is None else core.StopCall(call))
+        return [one for one in self.open_calls if not self._host.stops(one[0])]
+
+    def stop_all(self):
+        """End the turn and every call. The model reads of their ends with the next message and is
+        not asked because of them. What was put and no turn has taken waits on.
+        """
+        self.step(core.StopAll())
 
     def drop(self, *events, stop=False):
         """Take back what ``put`` returned, if no turn has it. ``stop``: else stop that turn."""
@@ -457,7 +556,7 @@ class Kernel:
         self.step(core.Close(stop=True))
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(self.all_done(), patience)
-        self.kill()
+        self._end()
         if (writer := self._core.writer) is not None:
             try:
                 await asyncio.to_thread(writer.commit)
@@ -465,7 +564,14 @@ class Kernel:
                 writer.close()
 
     def kill(self):
-        """Leave everything as it is, as the end of the program would."""
+        """Leave everything as it is, as the end of the program would. The name is free, and so is
+        the file of the session when nobody else here writes to it.
+        """
+        self._end()
+        if (writer := self._core.writer) is not None:
+            writer.close()
+
+    def _end(self):
         self._ended = True
         self._host.kill()
         for task in self._tasks:
@@ -505,8 +611,8 @@ class Kernel:
 
     def _carry(self, act, *what):
         match act, *what:
-            case "give", _, core.TurnOver(how=how):
-                self._wants.put_nowait(TurnOver(how))
+            case "over", how, why:
+                self._wants.put_nowait(TurnOver(how, why))
             case "give", number, one:
                 want = self._open[number] = _WANTS[type(one)](self, number, one)
                 self._wants.put_nowait(want)
@@ -519,6 +625,13 @@ class Kernel:
                 self._on_notice(core.RowsNotCommitted(up_to, str(self._refused)))
                 if again is not None:
                     self._wake(*again)
+            case "failed", why, again:
+                after = None
+                if again is not None:
+                    self._wake(*again)
+                    after = again[1]
+                _log.warning("the model did not answer: %s%s", why, _again(after))
+                self._on_notice(ModelDidNotAnswer(why, after))
             case "wake", timer, after:
                 self._wake(timer, after)
             case "tell", core.EventSettled(tag=over, how=how) as one:
@@ -562,18 +675,21 @@ class Kernel:
             self._host.committed(on_disk)
         self._do()
 
-    def _answer(self, number, answer):
+    def _answer(self, number, answer, why):
         try:
+            if why is not None:
+                self._host.because(number, _said(why))
             was_open = self._host.answer(number, answer)
             if was_open:
                 self._open.pop(number, None)
         finally:
             self._do()
-        return was_open
 
     def _over(self, number, how, content, temporary):
         """The work of a want has ended. Whether nobody had answered it."""
         self._open.pop(number, None)
+        if how == "error":
+            self._host.because(number, str(content))
         try:
             was_open = self._host.ended(number, how, content, temporary)
         except ValueError:  # no content that can be kept

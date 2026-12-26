@@ -1,5 +1,5 @@
 /**
- * MessagePack as docs/format.md has it: no extension types, the shortest form of every number.
+ * MessagePack as https://github.com/Kohaku-Lab/Karyo/blob/main/docs/format.md has it: no extension types, the shortest form of every number.
  *
  * A number of JavaScript without a fraction is packed as a whole number. Whole numbers beyond
  * 2**53 are bigints. A field that is undefined is left out.

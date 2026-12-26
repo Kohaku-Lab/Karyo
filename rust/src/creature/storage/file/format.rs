@@ -1,4 +1,5 @@
-//! The bytes of a session in one file, as docs/format.md has them.
+//! The bytes of a session in one file, as
+//! [the format](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/format.md) has them.
 //!
 //! A file begins with [`HEAD`]. Behind it stands a record for each batch. A record says where it
 //! stands and how many bytes before it are of no record, so that whatever was not written whole,

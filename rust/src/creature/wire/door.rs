@@ -9,7 +9,7 @@ use super::shelf::Shelf;
 use super::write::{act, messages, resume_point, want, Around};
 use crate::creature::conversation::Line;
 use crate::creature::core::{Core, Misuse, Options, Texts};
-use crate::creature::host::{Act, Host, WantNo, Words};
+use crate::creature::host::{Act, End, Host, WantNo, Words};
 use crate::creature::packed::write::Fields;
 use crate::creature::protocol::{Input, NoRecorder, Notice, Recorder, ResumePoint, Want};
 use crate::creature::session::Session;
@@ -183,6 +183,9 @@ impl Wire {
                 fields.no("call", call);
                 fields.str("id", id);
                 fields.str("name", name);
+                if self.host.as_ref().is_some_and(|host| host.stops(call)) {
+                    fields.field("stops", |to| to.bool(true));
+                }
                 fields.done();
             }
         });
@@ -248,10 +251,10 @@ impl Wire {
             let Some(one) = one.filter(|_| how.is_ok()) else {
                 break;
             };
-            if let Said::Answer(no, _)
+            if let Said::Answer(no, ..)
             | Said::Taken(no)
             | Said::Started(no, _)
-            | Said::Ended(no, _) = &one
+            | Said::Ended(no, ..) = &one
             {
                 if !host.knows(*no) {
                     let what = format!("there never was a want {no}");
@@ -261,7 +264,10 @@ impl Wire {
             }
             match one {
                 Said::Input(_) => {}
-                Said::Answer(want, input) => {
+                Said::Answer(want, input, why) => {
+                    if let Some(why) = why {
+                        host.because(want, why);
+                    }
                     how = host
                         .answer(core, want, input)
                         .map(drop)
@@ -269,7 +275,12 @@ impl Wire {
                 }
                 Said::Taken(want) => drop(host.taken(want)),
                 Said::Started(want, patience) => host.started(want, patience),
-                Said::Ended(want, end) => drop(host.ended(core, want, end)),
+                Said::Ended(want, end, why) => {
+                    if let (Some(why), End::Failed { .. }) = (why, &end) {
+                        host.because(want, why);
+                    }
+                    host.ended(core, want, end);
+                }
                 Said::Woke(timer) => host.woke(core, timer),
                 Said::Committed(up_to) => {
                     let up_to = self.has(up_to);
@@ -401,9 +412,10 @@ fn host(given: &Given<'_>) -> Result<Option<Host<Raw>>, Why> {
     if !given.is("loop", false)? {
         return Ok(None);
     }
+    let retry = given.retry()?;
     let mut words = Words::plain().map(Raw::Text);
     words.nothing = Raw::unpack(&[0xc0]).ok_or("nil is a value")?;
-    Ok(Some(Host::new(words, skips_commits)))
+    Ok(Some(Host::new(words, skips_commits).with_retry(retry)))
 }
 
 fn parts(given: &Given<'_>, beside: Kept) -> Result<(Parts, Kept), Why> {
@@ -423,6 +435,8 @@ fn parts(given: &Given<'_>, beside: Kept) -> Result<(Parts, Kept), Why> {
     ] {
         *option = given.is(name, *option)?;
     }
+    // Only a loop has a clock to ask again by.
+    options.wait |= given.is("loop", false)? && given.retry()?.is_some();
     let texts = &mut parts.texts;
     for (name, text) in [
         ("background_text", &mut texts.background_text),

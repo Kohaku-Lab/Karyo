@@ -20,6 +20,12 @@ macro_rules! names {
                 match name { $($name => Some($type::$one),)+ _ => None }
             }
         }
+
+        impl std::fmt::Display for $type {
+            fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                to.write_str($crate::creature::vocab::Named::name(*self))
+            }
+        }
     )+ };
 }
 pub(crate) use names;
@@ -41,7 +47,8 @@ names! {
 
 /// Number of an event, given by whoever sends it.
 pub type Tag = u64;
-/// Number of a call; the kernel counts.
+/// Number of a call while the program runs; the kernel counts. After a restart the same call has
+/// another one: what stays is the id that the model gave it.
 pub type CallNo = u64;
 /// Number of a request to the model; the kernel counts.
 pub type RequestNo = u64;

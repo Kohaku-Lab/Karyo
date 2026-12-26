@@ -25,8 +25,11 @@ for want in &kernel {
         _ => {}
     }
 }
-assert_eq!(kernel.last(), "It is dry.");
+assert_eq!(kernel.last_answer().unwrap(), "It is dry.");
 ```
+
+`Kernel::builder().retry(Retry::default())` asks again after a dropped connection; without it the turn fails, and `Want::TurnOver` says why. `kernel.stop()` ends a turn and
+gives back the calls that go on in the background, `stop_all()` ends those too.
 
 With futures it is `while let Some(want) = kernel.next().await`, in any runtime or none, and `want.start(...)`. [Five
 programs](https://github.com/Kohaku-Lab/Karyo/tree/main/examples) begin with the smallest and end with one that is killed and goes on.

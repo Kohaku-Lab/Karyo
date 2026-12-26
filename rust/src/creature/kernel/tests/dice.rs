@@ -177,7 +177,7 @@ impl Course {
                     format!("wrap {}", one.how.name()),
                     one.background.iter().map(CallNo::to_string),
                 ),
-                Want::TurnOver(how) => format!("over {}", how.name()),
+                Want::TurnOver(over) => format!("over {}", over.how),
             };
             self.say(line);
             if !matches!(want, Want::TurnOver(_)) {
@@ -301,7 +301,7 @@ impl Course {
         }
         let calls = self.kernel.open_calls();
         match (what, self.last) {
-            (13, _) => self.kernel.stop(),
+            (13, _) => drop(self.kernel.stop()),
             (14, _) if !calls.is_empty() => {
                 self.kernel.stop_call(calls[self.dice.roll(calls.len())].0);
             }

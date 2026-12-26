@@ -100,6 +100,8 @@ pub struct Course {
     /// Calls without an id, and the events of their ends that no message has yet.
     pub(super) apart: Vec<CallNo>,
     pub(super) ended_apart: Vec<QueuedEvent>,
+    /// Calls that were stopped with everything else: their ends open no turn.
+    pub(super) hushed: Vec<CallNo>,
     /// Whether something was said since the last request.
     pub(super) new_input: bool,
     pub(super) paused: bool,
@@ -132,6 +134,7 @@ impl Course {
             now_in_background: Vec::new(),
             apart: Vec::new(),
             ended_apart: Vec::new(),
+            hushed: Vec::new(),
             new_input: false,
             paused: false,
             closed: false,

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::step::Source;
+use super::step::{Answer, Source};
 use super::Core;
 use crate::creature::conversation::{Message, Role};
 use crate::creature::protocol::{Notice, Row, TurnEvent, WaitingEvent, Want};
@@ -67,13 +67,14 @@ impl<C: Content> Core<C> {
         row: RowNo,
         message: Option<Arc<Message<C>>>,
     ) {
-        let (tag, call, how, written) = (None, None, None, false);
+        let (tag, call, how, call_id, written) = (None, None, None, None, false);
         self.events.insert(
             event,
             Source {
                 tag,
                 call,
                 how,
+                call_id,
                 sender,
                 content,
                 row,
@@ -184,7 +185,9 @@ impl<C: Content> Core<C> {
             if let Some(one) = self.running.get_mut(&call) {
                 one.unanswered = false;
                 if !one.id.is_empty() {
-                    self.answers.push((call, one.id.clone(), content, 0));
+                    let (id, name) = (one.id.clone(), one.name.clone());
+                    self.answers
+                        .push(Answer { call, id, name, content, row: 0, how: None });
                 }
             }
         }
@@ -198,10 +201,30 @@ impl<C: Content> Core<C> {
         }
         // As many messages as events: each holds one. Else the first holds them all.
         let each = messages.len() == takes.len();
-        for content in messages {
+        // Without a session there are no rows to tell which event a message holds.
+        let by_place = takes.is_empty() && messages.len() == composing.events.len();
+        for (at, content) in messages.into_iter().enumerate() {
             let count = if each { 1 } else { takes.len() };
-            let takes = takes.drain(..count).collect();
-            self.say(Message { source_rows: takes, ..Message::new(Role::User, content) });
+            let source_rows: Vec<RowNo> = takes.drain(..count).collect();
+            let of_row = |row| {
+                let mut sources = composing
+                    .events
+                    .iter()
+                    .filter_map(|one| self.events.get(one));
+                sources.find(|source| source.row == row)
+            };
+            let source = match source_rows[..] {
+                [row] => of_row(row),
+                [] if by_place => self.events.get(&composing.events[at]),
+                _ => None,
+            };
+            let mut one = Message::new(Role::User, content);
+            if let Some(Source { sender, how, call_id, .. }) = source {
+                let is_users = how.is_none() && sender == "user";
+                one.sender = (!is_users).then(|| sender.clone());
+                (one.how, one.call_id) = (*how, call_id.clone());
+            }
+            self.say(Message { source_rows, ..one });
         }
         let message = self.line.messages().last().cloned();
         for event in composing.events {

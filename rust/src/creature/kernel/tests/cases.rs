@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::super::*;
 use crate::creature::core::Options;
 use crate::creature::storage::{Item, MemoryStorage, Storage};
-use crate::creature::vocab::{Boundary, Named, ToolCall, WaitEnd};
+use crate::creature::vocab::{Boundary, CallEnd, Named, ToolCall, WaitEnd};
 
 fn call(id: &str, name: &str, args: &str) -> ToolCall<String> {
     ToolCall::new(id, name, args.into())
@@ -169,7 +169,9 @@ fn a_stop_drops_a_future_and_whoever_took_nothing_is_not_waited_for() {
     kernel.all_done().wait();
     assert_eq!(contents(&kernel), ["work", "-", "[stopped]"]);
     assert!(closed.load(Ordering::SeqCst));
-    assert!(matches!(kernel.try_next(), Some(Want::TurnOver(TurnEnd::Stopped))));
+    assert!(
+        matches!(kernel.try_next(), Some(Want::TurnOver(over)) if over.how == TurnEnd::Stopped)
+    );
     assert!(kernel.try_next().is_none());
 }
 
@@ -221,7 +223,7 @@ fn futures_wait_for_each_other_without_a_runtime() {
                         Ok::<_, String>("a hole".into())
                     });
                 }
-                Want::TurnOver(how) => return how,
+                Want::TurnOver(over) => return over.how,
                 _ => {}
             }
         }
@@ -365,7 +367,7 @@ fn work_that_panics_and_a_second_call_with_one_id_fail_and_hold_nothing_up() {
     let news = Arc::<Mutex<Vec<String>>>::default();
     let heard = news.clone();
     let on_news = move |one: &News| {
-        if let News::ModelFailed(why) = one {
+        if let News::ModelFailed { why, again: None } = one {
             locked(&heard).push(why.clone());
         }
     };
@@ -518,4 +520,196 @@ fn a_stop_ends_the_wait_for_the_model() {
     let asks = block_on(kernel.next());
     assert!(matches!(asks, Some(Want::AskModel(_))));
     let _ = WaitEnd::Time;
+}
+
+/// The next want that is no end of a turn. It may wait for the disk.
+fn wanted(kernel: &Kernel) -> Option<Want> {
+    let mut all = kernel.into_iter();
+    all.find(|want| !matches!(want, Want::TurnOver(_)))
+}
+
+/// The next want, which has to be a request.
+fn asked(kernel: &Kernel) -> AskModel {
+    match wanted(kernel) {
+        Some(Want::AskModel(want)) => want,
+        _ => panic!("it asks the model"),
+    }
+}
+
+/// The model calls `name`, and the call runs.
+fn runs(kernel: &Kernel, id: &str, name: &str) -> CallTool {
+    let ask = asked(kernel);
+    ask.answer(call(id, name, ""));
+    ask.end();
+    let Some(Want::MayCall(may)) = wanted(kernel) else {
+        panic!("it asks for the call");
+    };
+    may.run();
+    let Some(Want::CallTool(tool)) = wanted(kernel) else {
+        panic!("the call runs");
+    };
+    tool
+}
+
+#[test]
+fn a_dropped_line_is_asked_again_with_one_option_and_without_it_the_turn_says_so() {
+    let told = Arc::<Mutex<Vec<String>>>::default();
+    let heard = told.clone();
+    let news = move |one: &News| {
+        if let News::ModelFailed { .. } = one {
+            locked(&heard).push(one.to_string());
+        }
+    };
+    let first = Duration::from_millis(1);
+    let retry = Retry { first, ..Retry::default() };
+    let kernel = Kernel::builder().on_news(news).retry(retry).open().unwrap();
+    let turn = kernel.put("Hi.");
+    let mut tries = 0;
+    for want in &kernel {
+        match want {
+            Want::AskModel(want) => {
+                tries += 1;
+                // Half an answer is not left behind.
+                assert_eq!((want.messages().len(), want.half_answer), (1, false));
+                want.start_thread(move |want| {
+                    want.answer("Hel");
+                    if tries < 3 {
+                        Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset))?;
+                    }
+                    want.answer("lo.");
+                    Ok(())
+                });
+            }
+            Want::TurnOver(over) => {
+                assert_eq!(over.to_string(), "ok");
+                break;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!((turn.wait(), kernel.last_answer()), (TurnEnd::Ok, Some("Hello.".into())));
+    let told = locked(&told);
+    assert!(told.len() == 2 && told[1].ends_with("asked again in 2ms"), "{told:?}");
+
+    let kernel = quiet().open().unwrap();
+    let turn = kernel.put("Hi.");
+    asked(&kernel).fail(Failed::for_now("too much to do"), None);
+    let Some(Want::TurnOver(over)) = kernel.try_next() else {
+        panic!("the turn has ended");
+    };
+    let why = over.why.unwrap();
+    assert!(why.starts_with("too much to do") && why.contains("`retry`"), "{why}");
+    assert_eq!((turn.wait(), kernel.last_answer()), (TurnEnd::Failed, None));
+    kernel.put("Hi.");
+    asked(&kernel).fail("there is no such model", None);
+    let Some(Want::TurnOver(over)) = kernel.try_next() else {
+        panic!("the turn has ended");
+    };
+    assert_eq!(over.to_string(), "failed: there is no such model");
+}
+
+#[test]
+fn a_stop_says_what_goes_on_and_everything_is_stopped_with_one_call() {
+    let storage = Arc::new(MemoryStorage::default());
+    let open = || {
+        let session = Session::open(storage.clone()).unwrap();
+        quiet().session(&session, "agent").open().unwrap()
+    };
+    let kernel = open();
+    kernel.put("Look.");
+    let search = runs(&kernel, "a", "search");
+    kernel.put("Are you there?");
+    let ask = asked(&kernel);
+    let going = kernel.stop();
+    assert_eq!(going, [(search.call, "a".into(), "search".into())]);
+    assert!(ask.is_cancelled() && !search.is_cancelled());
+    kernel.stop_all();
+    assert!(search.is_cancelled() && kernel.stop().is_empty());
+    search.stopped("three files read");
+    // Nobody is asked because of it, also after a restart; the next turn tells.
+    let over = std::iter::from_fn(|| kernel.try_next()).all(|one| matches!(one, Want::TurnOver(_)));
+    assert!(over && !kernel.in_turn());
+    kernel.close().wait().unwrap();
+    let kernel = open();
+    assert!(!kernel.in_turn() && kernel.try_next().is_none());
+    kernel.put("And now?");
+    let told = asked(&kernel);
+    let [.., end, last] = told.messages() else {
+        panic!("both are there");
+    };
+    assert_eq!(end.content().unwrap(), "[search has ended] three files read");
+    assert_eq!(
+        (end.how, last.content().unwrap().as_str()),
+        (Some(CallEnd::Stopped), "And now?")
+    );
+}
+
+#[test]
+fn a_message_says_whose_it_is_and_whether_a_call_failed() {
+    let storage = Arc::new(MemoryStorage::default());
+    let open = || {
+        let session = Session::open(storage.clone()).unwrap();
+        quiet().session(&session, "agent").open().unwrap()
+    };
+    let marks = |kernel: &Kernel| -> Vec<_> {
+        let line = kernel.line();
+        let one = |one: &Arc<Message<String>>| {
+            (one.role, one.sender.clone(), one.how.map(CallEnd::name), one.call_id.clone())
+        };
+        line.messages().iter().map(one).collect()
+    };
+    let kernel = open();
+    kernel.put("Dig.");
+    runs(&kernel, "a", "dig").fail("the spade is broken");
+    let search = runs(&kernel, "b", "search");
+    kernel.put("Are you there?");
+    asked(&kernel).end();
+    search.done("nothing");
+    asked(&kernel).end();
+    kernel.put(Event::new("It is noon.").from("clock"));
+    let ask = asked(&kernel);
+    ask.answer("Yes.");
+    ask.end();
+    let (some, none) = (|text: &str| Some(String::from(text)), || None::<String>);
+    let expected = [
+        (Role::User, none(), None, none()),
+        (Role::Assistant, none(), None, none()),
+        (Role::Tool, none(), Some("error"), none()),
+        (Role::Assistant, none(), None, none()),
+        (Role::Tool, none(), None, none()),
+        (Role::User, none(), None, none()),
+        (Role::User, some("search"), Some("ok"), some("b")),
+        (Role::User, some("clock"), None, none()),
+        (Role::Assistant, none(), None, none()),
+    ];
+    assert_eq!(marks(&kernel), expected);
+    let line = kernel.line();
+    kernel.close().wait().unwrap();
+    // By the rows that were there always: nothing more is written.
+    let again = open();
+    assert_eq!(marks(&again), expected);
+    assert_eq!(again.line().messages(), line.messages());
+}
+
+#[test]
+fn one_program_at_a_time_writes_to_a_file() {
+    use crate::creature::storage::FileStorage;
+    let folder = std::env::temp_dir().join(format!("karyo-claim-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let open = || {
+        let storage = FileStorage::open(folder.join("session"))?;
+        Kernel::open(&Session::open(Arc::new(storage))?, "agent")
+    };
+    let refused = || open().map(drop).expect_err("somebody has it").to_string();
+    let one = open().unwrap();
+    assert!(refused().contains("this program has it open already"));
+    // Two agents of one session are no two programs.
+    let other = Kernel::open(one.0.session.as_ref().unwrap(), "other").unwrap();
+    one.close().wait().unwrap();
+    refused();
+    other.kill();
+    assert!(!folder.join("session.lock").exists());
+    drop(open().unwrap());
+    open().unwrap().close().wait().unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }

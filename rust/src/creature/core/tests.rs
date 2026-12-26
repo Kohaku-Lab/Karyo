@@ -416,12 +416,15 @@ fn a_broken_answer_goes_on_where_it_broke() {
         .step(
             [
                 said(1, "half of"),
-                ModelFailed { request: 1, temporary: true, instead: None },
+                ModelFailed { request: 1, temporary: true, instead: None, forget: false },
             ],
             &["wait 1"],
         )
         .step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2 half"])
-        .step([ModelFailed { request: 2, temporary: true, instead: None }], &["wait 2"])
+        .step(
+            [ModelFailed { request: 2, temporary: true, instead: None, forget: false }],
+            &["wait 2"],
+        )
         .step(
             [WaitOver { request: 2, why: WaitEnd::GaveUp }],
             &["over Failed", "event 1 Failed"],
@@ -448,7 +451,10 @@ fn a_host_that_says_so_waits_on_when_a_person_speaks() {
     let options = Options { wait: true, retry_on_message: false, ..Options::default() };
     let mut turn = turn(options);
     turn.step([says(1)], &["began", "ask 1 heard"])
-        .step([ModelFailed { request: 1, temporary: true, instead: None }], &["wait 1"])
+        .step(
+            [ModelFailed { request: 1, temporary: true, instead: None, forget: false }],
+            &["wait 1"],
+        )
         .step([says(2)], &[])
         .step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2 heard"]);
     turn.reads(&["user: event 1", "user: event 2"]);
@@ -955,7 +961,8 @@ fn a_line_at_rest_may_bring_calls_that_nobody_runs() {
 #[test]
 fn what_stays_of_a_failed_answer_is_what_the_host_says() {
     let mut turn = turn(Options::default());
-    let failed = ModelFailed { request: 1, temporary: false, instead: Some(text("half")) };
+    let failed =
+        ModelFailed { request: 1, temporary: false, instead: Some(text("half")), forget: false };
     turn.step([says(1)], &["began", "ask 1 heard"])
         .step([said(1, "ha"), failed], &["over Failed", "event 1 Failed"]);
     turn.reads(&["user: event 1", "model: half"]);

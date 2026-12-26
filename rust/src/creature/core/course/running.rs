@@ -124,13 +124,19 @@ impl Course {
     }
 
     pub fn ended(&mut self, call: CallNo, how: CallEnd) {
+        let is_hushed = self.is_hushed(call);
+        self.hushed.retain(|one| *one != call);
         let Some(was) = self.calls.end(call, how) else {
             return;
         };
         match was.waited_by {
             WaitedBy::Background if !was.notify || self.closed => {}
             WaitedBy::Background => {
-                let event = self.own(When::Shared);
+                let event = self.own(if is_hushed {
+                    When::NoWake
+                } else {
+                    When::Shared
+                });
                 self.acts.push(Act::Reports { event, call, how });
             }
             WaitedBy::Line if self.phase == Phase::Idle => self.take_ended(),

@@ -4,7 +4,7 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from karyo.creature import AskModel, CallTool, Kernel, MayCall, Session, ToolCall, VaultStorage
+from karyo.creature import AskModel, CallTool, FileStorage, Kernel, MayCall, Session, ToolCall
 
 digs = asyncio.Event()
 
@@ -35,14 +35,15 @@ async def run(kernel):
 async def main():
     file = Path(tempfile.mkdtemp()) / "garden"
 
-    kernel = Kernel(Session(VaultStorage(file)))
+    # With retry it asks again after a dropped connection.
+    kernel = Kernel(Session(FileStorage(file)), retry=True)
     loop = asyncio.create_task(run(kernel))
     kernel.put("Dig a hole.")
     await digs.wait()
     kernel.kill()  # as the end of the program would
     await loop
 
-    kernel = Kernel(Session(VaultStorage(file)))
+    kernel = Kernel(Session(FileStorage(file)), retry=True)
     loop = asyncio.create_task(run(kernel))
     await kernel.all_done()  # it goes on by itself, for the turn had not ended
     for one in kernel.line:

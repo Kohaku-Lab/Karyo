@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::step::{Running, Source};
+use super::step::{Answer, Running, Source};
 use super::Core;
 use crate::creature::conversation::{Line, Message, Piece};
 use crate::creature::protocol::{Notice, OpenCall};
@@ -103,9 +103,11 @@ impl<C: Content> Core<C> {
                 continue;
             };
             one.unanswered = false;
-            let lost = || (self.texts.lost_text.clone(), one.row);
-            let (content, row) = one.result.take().unwrap_or_else(lost);
-            self.answers.push((call, String::new(), content, row));
+            let lost = || (self.texts.lost_text.clone(), one.row, CallEnd::Stopped);
+            let (content, row, how) = one.result.take().unwrap_or_else(lost);
+            let (id, name, how) = (String::new(), one.name.clone(), Some(how));
+            self.answers
+                .push(Answer { call, id, name, content, row, how });
         }
         self.add_answers();
     }
@@ -122,7 +124,7 @@ impl<C: Content> Core<C> {
             self.running
                 .values()
                 .any(|one| one.unanswered && one.id == *id)
-                || self.answers.iter().any(|(_, answered, ..)| answered == id)
+                || self.answers.iter().any(|one| one.id == *id)
         };
         if self.line.open_calls().iter().any(|id| !runs(id)) {
             self.close_named_calls();
@@ -147,8 +149,13 @@ impl<C: Content> Core<C> {
             .filter(|(_, one)| waits.contains(&one.id))
         {
             let row = last.call_rows.get(at).copied().unwrap_or(0);
-            self.say(Message::answer(call.id.clone(), self.texts.lost_text.clone(), row));
+            self.says_lost(call.id.clone(), row);
         }
+    }
+
+    fn says_lost(&mut self, id: String, row: RowNo) {
+        let lost = self.texts.lost_text.clone();
+        self.say(Message::answer(id, lost, row, Some(CallEnd::Stopped)));
     }
 
     /// Bring what the session had into the core. Returns the ends of the calls that were lost.
@@ -169,6 +176,7 @@ impl<C: Content> Core<C> {
         self.were_cut(resume.cut_requests, resume.told_requests, unread);
         for one in resume.unread_events {
             let message = one.call.and_then(|(row, _)| self.message_of(row));
+            let call_id = one.call.map(|(row, _)| id_of(&message, row));
             let event = match one.call {
                 Some(_) => self.course.own(one.when),
                 None => self.course.came(one.kind, one.sender.clone(), one.when),
@@ -177,7 +185,7 @@ impl<C: Content> Core<C> {
                 self.of_calls.insert(one.row);
             }
             self.source(event, one.sender, Some(one.content), one.row, message);
-            self.is_end(event, one.call.map(|(_, how)| how));
+            self.is_end(event, one.call.map(|(_, how)| how), call_id);
             if let Some(tag) = one.tag {
                 self.has_tag(event, tag);
             }
@@ -186,9 +194,10 @@ impl<C: Content> Core<C> {
     }
 
     /// The event tells of the end of a call from before the program began.
-    fn is_end(&mut self, event: u64, how: Option<CallEnd>) {
+    fn is_end(&mut self, event: u64, how: Option<CallEnd>, call_id: Option<String>) {
         if let Some(source) = self.events.get_mut(&event) {
             source.how = how;
+            source.call_id = call_id.filter(|id| !id.is_empty());
         }
     }
 
@@ -201,8 +210,9 @@ impl<C: Content> Core<C> {
             if !rerun {
                 let event = self.course.own(When::NoWake);
                 self.of_calls.insert(row);
+                let id = id_of(&message, row);
                 self.source(event, name, Some(self.texts.lost_text.clone()), row, message);
-                self.is_end(event, Some(CallEnd::Stopped));
+                self.is_end(event, Some(CallEnd::Stopped), Some(id));
                 lost.push(event);
                 continue;
             }
@@ -226,7 +236,7 @@ impl<C: Content> Core<C> {
     }
 
     /// Answer the open calls of the last answer, but for those that are awaited still.
-    fn reopen(&mut self, ended: Vec<(RowNo, RowNo, C)>, open: Vec<OpenCall<C>>) {
+    fn reopen(&mut self, ended: Vec<(RowNo, RowNo, C, CallEnd)>, open: Vec<OpenCall<C>>) {
         let Some(last) = self
             .line
             .messages()
@@ -248,12 +258,12 @@ impl<C: Content> Core<C> {
                 .iter()
                 .find(|one| one.rerun && one.row == row && row > 0);
             match (result, awaited) {
-                (Some((_, end, content)), _) => {
-                    self.say(Message::answer(id.clone(), content.clone(), *end));
+                (Some((_, end, content, how)), _) => {
+                    self.say(Message::answer(id.clone(), content.clone(), *end, Some(*how)));
                 }
                 (None, Some(one)) => still.push((id.clone(), name.clone(), row, one.run.clone())),
                 (None, None) => {
-                    self.say(Message::answer(id.clone(), self.texts.lost_text.clone(), row));
+                    self.says_lost(id.clone(), row);
                 }
             }
         }

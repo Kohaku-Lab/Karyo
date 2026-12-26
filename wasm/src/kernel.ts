@@ -3,7 +3,7 @@ import { load, Misuse } from "./index.ts";
 import type { Core, Karyo } from "./index.ts";
 import { ToolCall } from "./protocol.ts";
 import type { Content } from "./pack.ts";
-import type { Act, EventKind, Input, Message, Options, Piece, Run, Said, State, TurnEnd, TurnEvent, WaitingEvent } from "./protocol.ts";
+import type { Act, EventKind, Input, Message, Options, Piece, Run, Said, Retry, State, TurnEnd, TurnEvent, WaitingEvent } from "./protocol.ts";
 import { Shared } from "./storage.ts";
 import type { Storage } from "./storage.ts";
 
@@ -13,8 +13,8 @@ type Of<T extends Act["type"]> = Extract<Act, { type: T }>;
 export type Turn = Promise<TurnEnd | "dropped">;
 
 /**
- * Throw it when the model does not answer and waiting may help. Without it the kernel sees that
- * for itself: a line that `fetch` has lost, a time that ran out, and whatever has a `status` of
+ * Throw it when the model does not answer and that may pass: with the option `retry` the kernel
+ * asks again then. Without it the kernel sees for itself that it may: a line that `fetch` has lost, a time that ran out, and whatever has a `status` of
  * 408, 409, 425, 429 or 500 and more. So `if (!answer.ok) throw answer;` is all that a request needs.
  */
 export class Temporary extends Error {
@@ -93,12 +93,10 @@ abstract class Work {
 
   protected _failed(_fault: unknown): void {}
 
-  /** Whether the kernel still waited for an answer. */
-  protected _answer(input: Input): boolean {
-    const wasOpen = this.#isOpen && !this._kernel.isOver;
-    this._kernel._say({ type: "answer", want: this.#want, input });
+  /** `why`: what a request failed of, or why it is not made. */
+  protected _answer(input: Input, why?: unknown): void {
+    this._kernel._say({ type: "answer", want: this.#want, input, why: why === undefined ? undefined : told(why) });
     this.#isOpen = false;
-    return wasOpen;
   }
 
   /** @internal */
@@ -125,7 +123,8 @@ function kept(content: Content | undefined, say: (content: Content | undefined) 
 
 /**
  * Ask the model for the next answer. `new_input`: something was said since the last request.
- * `half_answer`: the last message is half an answer that is to go on.
+ * `half_answer`: the last message is half an answer that is to go on. With the option `retry`
+ * there is none: half an answer is taken back, and the request made again as it was.
  */
 export class AskModel extends Work {
   readonly type = "ask_model";
@@ -150,7 +149,11 @@ export class AskModel extends Work {
     else this._kernel.step({ type: "model_said", request, content: piece });
   }
 
-  /** Take every piece. What `start` gets back from its work it takes by itself, and then the end. */
+  /**
+   * Take every piece, and then say `end`. What `start` gets back from its work it takes by itself,
+   * and the end too. A fault of `pieces` comes out of here for you to catch; one that you let pass
+   * within `start` ends the request, and `turn_over` says why.
+   */
   async answerAll(pieces: AsyncIterable<Content | ToolCall> | Iterable<Content | ToolCall>): Promise<void> {
     for await (const piece of pieces) {
       if (this._isCancelled) return;
@@ -168,23 +171,19 @@ export class AskModel extends Work {
     this._answer({ type: "model_done", request: this.#request, instead, ask_again });
   }
 
-  /** The request failed. `temporary`: waiting may help; without it `why` says so. `instead` replaces its words. */
+  /** The request failed. `temporary`: it may pass, and with the option `retry` it is made again; without it `why` says so. `instead` replaces its words. */
   fail(why: unknown, { temporary = isTemporary(why), instead }: { temporary?: boolean; instead?: Content } = {}): void {
-    if (this._answer({ type: "model_failed", request: this.#request, temporary, instead })) this._failed(why);
+    this._answer({ type: "model_failed", request: this.#request, temporary, instead }, why);
   }
 
   /** The model is not asked and the turn ends. `suspend`: it goes on in a later one. */
-  refuse({ suspend = false } = {}): void {
-    this._answer({ type: "model_not_asked", request: this.#request, how: suspend ? "suspended" : "refused" });
+  refuse({ why, suspend = false }: { why?: unknown; suspend?: boolean } = {}): void {
+    this._answer({ type: "model_not_asked", request: this.#request, how: suspend ? "suspended" : "refused" }, why);
   }
 
   /** The model is not asked, for nothing is left to do: the turn ends as `ok`. */
   skip(): void {
     this._answer({ type: "model_not_asked", request: this.#request, how: "ok" });
-  }
-
-  protected override _failed(fault: unknown): void {
-    if (!this._isCancelled) console.warn("karyo: the model did not answer:", told(fault));
   }
 }
 
@@ -220,10 +219,12 @@ export class MayCall extends Work {
   }
 }
 
-/** Run this. `id` is what the model calls it. */
+/** Run this. */
 export class CallTool extends Work {
   readonly type = "call_tool";
+  /** Its number while this program runs, for `stop`. A program that goes on with it later has another one. */
   readonly call: number;
+  /** What the model calls it. This one stays. */
   readonly id: string;
   readonly name: string;
   readonly args: any;
@@ -340,7 +341,7 @@ export class WrapUpTurn extends Work {
   }
 }
 
-/** The service of the model does not answer. With `wait`. When the work that it is started with ends, the model is asked again. */
+/** The service of the model does not answer, for a program that waits itself: with `wait`. When the work that it is started with ends, the model is asked again. `retry` does it for you. */
 export class WaitForModel extends Work {
   readonly type = "wait_for_model";
   readonly #request: number;
@@ -361,8 +362,11 @@ export class WaitForModel extends Work {
   }
 }
 
-/** The turn has ended. */
-export type TurnOver = { type: "turn_over"; how: TurnEnd };
+/** The turn has ended. `why`: what it failed of, or why the model was not asked. */
+export type TurnOver = { type: "turn_over"; how: TurnEnd; why?: string };
+
+/** A call that runs or waits. `stops`: it was told to stop and has not ended. */
+export type OpenCall = { call: number; id: string; name: string; stops?: boolean };
 
 export type KernelWant = AskModel | MayCall | CallTool | TurnOver | ChooseEvents | ComposeMessages | WrapUpTurn | WaitForModel;
 
@@ -374,7 +378,9 @@ export type Notice =
   | { type: "line_switched"; line: number }
   | { type: "event_settled"; tag: Turn | undefined; how: TurnEnd | "dropped" }
   /** The disk refuses. No call begins whose row is not kept, and it is tried again. */
-  | { type: "rows_not_committed"; up_to: number; why: unknown };
+  | { type: "rows_not_committed"; up_to: number; why: unknown }
+  /** `again`: it is asked again after so many milliseconds; without it the turn fails, or `wait_for_model` comes. */
+  | { type: "model_failed"; why: string; again?: number };
 
 /** With `compose`, `wrap_up`, `wait` or `choose` the wants of these names come too. */
 export type KernelOptions = Omit<Options, "rows" | "gaps" | "loop"> & {
@@ -382,7 +388,15 @@ export type KernelOptions = Omit<Options, "rows" | "gaps" | "loop"> & {
   storage?: Storage;
   /** Whether a call without a result is called again after a restart, such as a question to the user. The model hears that the others were lost. */
   rerun?: (run: Run) => boolean;
+  /** What may be shown besides. Without it a failure of the model and one of the storage are written to the console. */
   on_notice?: (one: Notice) => void;
+  /**
+   * Ask the model again when it does not answer and that may pass, such as after a dropped
+   * connection. `true` waits 1 s, 2 s, 4 s and so on, for ten minutes; a word of the user ends the
+   * wait at once, and so does `stop`. Without it the turn fails. `wait` is for a program that
+   * waits itself: then `wait_for_model` comes.
+   */
+  retry?: boolean | Retry;
   /** Without it an unfinished turn does not go on by itself. */
   start?: boolean;
   /** The WebAssembly, where it does not lie beside the script. */
@@ -408,6 +422,14 @@ function loadOnce(): Promise<Karyo> {
   return loaded;
 }
 
+/** Without somebody who listens. */
+function warn(one: Notice): void {
+  if (one.type === "rows_not_committed") console.warn("karyo: the session cannot be written:", told(one.why));
+  if (one.type !== "model_failed") return;
+  const again = one.again === undefined ? "" : `; it is asked again in ${one.again / 1000} s`;
+  console.warn(`karyo: the model did not answer: ${one.why}${again}`);
+}
+
 const ENDED: State = { type: "state", in_turn: false, line: 0, messages: [], open_calls: [], waiting_events: [] };
 
 /** One agent: what happens goes in, and `for await` gives what it wants. */
@@ -420,7 +442,8 @@ export class Kernel {
   readonly #turns = new Map<string, { over: Turn; settle: (how: TurnEnd | "dropped") => void }>();
   readonly #tagOf = new WeakMap<Turn, string>();
   readonly #timers = new Set<ReturnType<typeof setTimeout>>();
-  #again: ReturnType<typeof setTimeout> | undefined;
+  /** Until something is written again, or the model asked again. These keep the program alive. */
+  readonly #again: { commit?: ReturnType<typeof setTimeout>; model?: ReturnType<typeof setTimeout> } = {};
   readonly #wants: (Work | TurnOver)[] = [];
   /** What somebody has got since the kernel was last told of anything. */
   #taken: Said[] = [];
@@ -439,7 +462,7 @@ export class Kernel {
   private constructor(core: Core, shared: Shared | undefined, { rerun, on_notice, start = true }: KernelOptions) {
     this.#core = core;
     this.#shared = shared;
-    this.#onNotice = on_notice ?? (() => {});
+    this.#onNotice = on_notice ?? warn;
     const again = core.resumePoint.open_calls.filter((one) => rerun?.(one.run)).map((one) => one.row);
     this.#do(start ? core.start({ rerun: again }) : core.step());
   }
@@ -461,6 +484,15 @@ export class Kernel {
     return this.#seen;
   }
 
+  /** What the model has said last. Undefined when something else stands at the end, such as the user's own message after a failure. Of several parts those that are texts. */
+  get lastAnswer(): Content | undefined {
+    const last = this.line.at(-1);
+    if (last?.role !== "assistant") return undefined;
+    if (last.blocks === undefined) return last.content;
+    const texts = last.blocks.map(([, content]) => content).filter((one) => typeof one === "string");
+    return texts.length > 0 ? texts.join("") : undefined;
+  }
+
   /** The conversation as it stands now. */
   get line(): readonly Message[] {
     return this.#look().messages;
@@ -477,7 +509,7 @@ export class Kernel {
   }
 
   /** The calls that run or wait. */
-  get openCalls(): readonly { call: number; id: string; name: string }[] {
+  get openCalls(): readonly OpenCall[] {
     return this.#look().open_calls;
   }
 
@@ -512,9 +544,18 @@ export class Kernel {
     return over;
   }
 
-  /** End the turn, or only this call. */
-  stop(call?: number): void {
+  /**
+   * End the turn, or only this call. A call that has moved to the background, as every one does
+   * when the user speaks while it runs, goes on: those come back. `stopAll` ends them too.
+   */
+  stop(call?: number): readonly OpenCall[] {
     this.step(call === undefined ? { type: "stop_turn" } : { type: "stop_call", call });
+    return this.openCalls.filter((one) => !one.stops);
+  }
+
+  /** End the turn and every call. The model reads of their ends with the next message and is not asked because of them. What was put and no turn has taken waits on. */
+  stopAll(): void {
+    this.step({ type: "stop_all" });
   }
 
   /** Take back what `put` gave back, if no turn has it. `stop`: else stop that turn. */
@@ -603,9 +644,10 @@ export class Kernel {
   #end(): void {
     if (this.#isOver) return;
     this.#isOver = true;
-    clearTimeout(this.#again);
     this.#timers.forEach(clearTimeout);
     this.#timers.clear();
+    clearTimeout(this.#again.commit);
+    clearTimeout(this.#again.model);
     for (const work of this.#open.values()) work._cancel();
     this.#open.clear();
     for (const { settle } of this.#turns.values()) settle("suspended");
@@ -715,6 +757,7 @@ export class Kernel {
   #carry(one: Act): void {
     switch (one.type) {
       case "ask_model":
+        clearTimeout(this.#again.model);
         return this.#give(new AskModel(this, one), one.want);
       case "may_call":
         return this.#give(new MayCall(this, one), one.want);
@@ -729,23 +772,25 @@ export class Kernel {
       case "wait_for_model":
         return this.#give(new WaitForModel(this, one), one.want);
       case "turn_over":
-        return this.#give({ type: "turn_over", how: one.how });
+        clearTimeout(this.#again.model);
+        return this.#give(one);
       case "cancel":
         this.#open.get(one.want!)?._cancel();
         this.#open.delete(one.want!);
         return;
       case "commit_rows":
-        clearTimeout(this.#again);
+        clearTimeout(this.#again.commit);
         return void this.#commit(one);
       case "commit_refused":
-        if (one.timer !== undefined) {
-          // This one keeps a program alive that has something to write.
-          const { timer, after } = one;
-          this.#again = setTimeout(() => this._say({ type: "woke", timer }), after);
-        }
+        if (one.timer !== undefined) this.#again.commit = this.#wake(one.timer, one.after!);
         return this.#onNotice({ type: "rows_not_committed", up_to: one.up_to, why: this.#commitError });
+      case "model_failed":
+        if (one.timer !== undefined) this.#again.model = this.#wake(one.timer, one.after!);
+        return this.#onNotice({ type: "model_failed", why: one.why, again: one.after });
       case "wake":
-        return this.#wake(one.timer, one.after);
+        // Only a tool that does not stop: no reason to keep the program.
+        (this.#wake(one.timer, one.after) as { unref?(): void }).unref?.();
+        return;
       case "quiet":
         this.#isQuiet = one.is_quiet;
         if (one.is_quiet) this.#waitForQuiet.splice(0).forEach((resolve) => resolve());
@@ -764,13 +809,13 @@ export class Kernel {
     }
   }
 
-  #wake(number: number, after: number): void {
+  #wake(number: number, after: number): ReturnType<typeof setTimeout> {
     const timer = setTimeout(() => {
       this.#timers.delete(timer);
       this._say({ type: "woke", timer: number });
     }, after);
-    (timer as { unref?(): void }).unref?.();
     this.#timers.add(timer);
+    return timer;
   }
 
   async #commit(one: Of<"commit_rows">): Promise<void> {
@@ -780,7 +825,6 @@ export class Kernel {
         this.#commitError = undefined;
         return this._say({ type: "rows_committed", up_to: one.up_to });
       }
-      if (this.#commitError === undefined) console.warn("karyo: the session cannot be written:", told(refused.why));
       this.#commitError = refused.why;
       this._say({ type: "rows_not_committed", up_to: one.up_to });
     });

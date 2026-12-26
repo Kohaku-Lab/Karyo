@@ -1,6 +1,8 @@
 /** A session in one file, which Rust, Python and Node write alike. See docs/format.md. */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -170,6 +172,27 @@ test("of two that write at the same moment one wins and the other knows", async 
     assert.deepEqual(found.map((one) => one.bytes[0]), Array(3).fill(kept.indexOf(3)));
     await Promise.all(all.map((one) => one.close()));
   }
+});
+
+test("a second program is refused until the first was killed", async () => {
+  const path = fresh();
+  const program = `
+    import { Kernel } from ${JSON.stringify(new URL("../dist/index.js", import.meta.url))};
+    import { FileStorage } from ${JSON.stringify(new URL("../dist/node.js", import.meta.url))};
+    await Kernel.open({ storage: new FileStorage(process.argv[1]) });
+    console.log("it has it");
+    setInterval(() => {}, 1000);`;
+  const running = spawn(process.execPath, ["--input-type=module", "-e", program, path], { stdio: ["ignore", "pipe", "inherit"] });
+  await once(running.stdout!, "data");
+  const open = (name?: string) => Kernel.open({ storage: new FileStorage(path), name });
+  await assert.rejects(open(), new RegExp(`process ${running.pid} .* has it open`));
+  running.kill("SIGKILL");
+  await once(running, "exit");
+  const kernel = await open();
+  await assert.rejects(open("other"), /this program has it open already/);
+  await kernel.close();
+  await (await open()).close();
+  assert.equal(existsSync(`${path}.lock`), false);
 });
 
 test("a disk without room", async (t) => {

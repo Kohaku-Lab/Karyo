@@ -10,12 +10,17 @@ use karyo::creature::vocab::{Named, ToolCall};
 use karyo::creature::{Kernel, Want};
 
 fn model(want: AskModel) -> Result<(), Failed> {
-    let last = want.messages().last().and_then(|one| one.content());
-    match last.map_or("", String::as_str) {
+    let last = want.messages().last().unwrap();
+    if last.call_id.is_some() {
+        // Nobody has said this: a call has ended in the background, and comes as the user's too.
+        want.answer("The pond is there.");
+        return Ok(());
+    }
+    match last.content().map_or("", String::as_str) {
         "Dig a pond." => want.answer(ToolCall::new("a", "dig", String::new())),
         "Are you there?" => want.answer("Yes. I am still digging."),
         "Look through every file." => want.answer(ToolCall::new("b", "search", String::new())),
-        _ => want.answer("The pond is there."),
+        _ => {}
     }
     Ok(())
 }
@@ -59,17 +64,18 @@ fn main() {
     kernel.put("Dig a pond.");
     has_begun.recv().unwrap();
     kernel.put("Are you there?").wait(); // answered while the tool digs
-    println!("{}", kernel.last());
+    println!("{}", kernel.last_answer().unwrap());
     end.send(()).unwrap();
     kernel.all_done().wait();
-    println!("{}", kernel.last());
+    println!("{}", kernel.last_answer().unwrap());
 
     let turn = kernel.put("Look through every file.");
     has_begun.recv().unwrap();
-    kernel.stop();
+    kernel.stop(); // the turn; stop_all() ends what runs in the background too
     println!("the turn: {}", turn.wait().name());
     kernel.all_done().wait();
-    println!("{}", kernel.last()); // no call is left without an answer
+    let line = kernel.line();
+    println!("{}", line.messages().last().unwrap().content().unwrap()); // no call is left without an answer
     kernel.close().wait().unwrap();
     run.join().unwrap();
 }

@@ -128,3 +128,96 @@ fn work_has_the_patience_that_it_was_started_with() {
     }
     assert!(host.is_quiet(&core));
 }
+
+/// A host that asks again, with the model asked for the first time: its want and what came with it.
+fn asks_again(retry: Retry) -> (Core<String>, Host<String>, WantNo) {
+    let options = Options { wait: true, ..Options::default() };
+    let recorder = Box::new(crate::creature::protocol::NoRecorder);
+    let mut core = Core::new(ResumePoint::default(), recorder, Texts::default(), options);
+    let mut host = Host::new(Words::plain(), false).with_retry(Some(retry));
+    say(&mut core, &mut host, 1);
+    let ask = given(&acts(&mut core, &mut host)).unwrap();
+    (core, host, ask)
+}
+
+fn say(core: &mut Core<String>, host: &mut Host<String>, tag: u64) {
+    let (kind, sender, when) = (EventKind::Person, "user".into(), When::Shared);
+    let event = Input::Event { tag, content: "go".into(), kind, sender, when };
+    host.step(core, vec![event]).unwrap();
+}
+
+/// The number of the request that is wanted.
+fn given(acts: &[Act<String>]) -> Option<WantNo> {
+    acts.iter().find_map(|act| match act {
+        Act::Give { no, want: Want::AskModel { .. }, .. } => Some(*no),
+        _ => None,
+    })
+}
+
+/// The line drops; what follows.
+fn drops(core: &mut Core<String>, host: &mut Host<String>, ask: WantNo) -> Vec<Act<String>> {
+    let end = End::Failed { why: String::new(), temporary: true };
+    host.because(ask, "the line is down");
+    assert!(host.ended(core, ask, end));
+    acts(core, host)
+}
+
+fn again(acts: &[Act<String>]) -> Option<(TimerNo, Duration)> {
+    acts.iter().find_map(|act| match act {
+        Act::ModelFailed { again, .. } => *again,
+        _ => None,
+    })
+}
+
+#[test]
+fn a_model_that_does_not_answer_is_asked_again_after_longer_and_longer_pauses_until_it_is_too_long()
+{
+    let seconds = Duration::from_secs;
+    let retry = Retry { first: seconds(2), longest: seconds(9), in_all: seconds(32) };
+    let (mut core, mut host, mut ask) = asks_again(retry);
+    let mut pauses = Vec::new();
+    let last = loop {
+        let after = drops(&mut core, &mut host, ask);
+        let Some((timer, pause)) = again(&after) else {
+            break after;
+        };
+        pauses.push(pause.as_secs());
+        assert!(core.in_turn() && host.needs(timer));
+        host.woke(&mut core, timer);
+        ask = given(&acts(&mut core, &mut host)).unwrap();
+    };
+    assert_eq!(pauses, [2, 4, 8, 9, 9]);
+    let over = last.iter().find_map(|act| match act {
+        Act::TurnOver { how, why } => Some((*how, why.clone().unwrap())),
+        _ => None,
+    });
+    assert_eq!(over.unwrap(), (TurnEnd::Failed, "the line is down (asked 6 times)".into()));
+}
+
+#[test]
+fn an_answer_a_word_and_a_stop_end_the_wait() {
+    let (mut core, mut host, ask) = asks_again(Retry::default());
+    let (first, pause) = again(&drops(&mut core, &mut host, ask)).unwrap();
+    assert_eq!(pause, Duration::from_secs(1));
+    // Somebody speaks: it is asked at once, and the timer is for nothing.
+    say(&mut core, &mut host, 2);
+    let ask = given(&acts(&mut core, &mut host)).unwrap();
+    assert!(!host.needs(first));
+    let (second, pause) = again(&drops(&mut core, &mut host, ask)).unwrap();
+    assert_eq!(pause, Duration::from_secs(2));
+    // It answers with a call, and the pauses begin anew.
+    host.woke(&mut core, second);
+    let ask = given(&acts(&mut core, &mut host)).unwrap();
+    let done = Input::ModelDone { request: 3, instead: None, ask_again: true };
+    host.answer(&mut core, ask, done).unwrap();
+    let ask = given(&acts(&mut core, &mut host)).unwrap();
+    let (third, pause) = again(&drops(&mut core, &mut host, ask)).unwrap();
+    assert_eq!(pause, Duration::from_secs(1));
+    host.step(&mut core, vec![Input::StopTurn(StopFor::Nothing)])
+        .unwrap();
+    let after = acts(&mut core, &mut host);
+    let is_over =
+        |act: &Act<String>| matches!(act, Act::TurnOver { how: TurnEnd::Stopped, why: None });
+    assert!(after.iter().any(is_over) && !host.needs(third));
+    assert!(host.is_quiet(&core));
+}

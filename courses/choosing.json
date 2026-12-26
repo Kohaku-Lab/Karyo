@@ -45,7 +45,7 @@
     {
       "step": [{"type": "events_chosen", "ticket": 3, "events": [4, 1]}],
       "out": [
-        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}]}
+        {"type": "ask_model", "request": 2, "new_input": true, "half_answer": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a", "how": "ok"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}]}
       ]
     },
     {
@@ -83,7 +83,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "two"}, {"role": "assistant", "calls": [{"id": "a", "name": "look", "args": {}}]}, {"role": "tool", "content": "seen", "tool_call_id": "a", "how": "ok"}, {"role": "user", "content": "three"}, {"role": "user", "content": "one"}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

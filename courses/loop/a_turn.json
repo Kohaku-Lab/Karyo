@@ -88,7 +88,7 @@
     },
     {
       "look": null,
-      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}, {"role": "assistant", "content": "At once. ", "calls": [{"id": "a", "name": "dig", "args": {"deep": 2}}], "call_rows": [5]}, {"role": "tool", "content": "[told to stop, and still running]", "tool_call_id": "a", "source_rows": [8]}], "open_calls": [], "waiting_events": []}
+      "out": {"type": "state", "in_turn": false, "line": 1, "messages": [{"role": "user", "content": "Dig.", "source_rows": [1]}, {"role": "assistant", "content": "At once. ", "calls": [{"id": "a", "name": "dig", "args": {"deep": 2}}], "call_rows": [5]}, {"role": "tool", "content": "[told to stop, and still running]", "tool_call_id": "a", "source_rows": [8], "how": "ignored_stop"}], "open_calls": [], "waiting_events": []}
     }
   ]
 }

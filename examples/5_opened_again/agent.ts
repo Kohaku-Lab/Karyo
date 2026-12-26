@@ -38,14 +38,15 @@ async function run(kernel: Kernel) {
 
 const file = join(await mkdtemp(join(tmpdir(), "karyo-")), "garden");
 
-let kernel = await Kernel.open({ storage: new FileStorage(file) });
+// With retry it asks again after a dropped connection.
+let kernel = await Kernel.open({ storage: new FileStorage(file), retry: true });
 let loop = run(kernel);
 kernel.put("Dig a hole.");
 await digs.promise;
 kernel.kill(); // as the end of the program would
 await loop;
 
-kernel = await Kernel.open({ storage: new FileStorage(file) });
+kernel = await Kernel.open({ storage: new FileStorage(file), retry: true });
 loop = run(kernel);
 await kernel.allDone(); // it goes on by itself, for the turn had not ended
 for (const one of kernel.line) console.log(`${one.role}: ${one.content ?? one.calls?.[0]?.name}`);

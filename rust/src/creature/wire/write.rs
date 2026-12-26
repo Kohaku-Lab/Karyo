@@ -28,6 +28,15 @@ pub fn messages(to: &mut Packer<'_>, line: &Line<Raw>) {
     for one in line.messages() {
         let mut fields = Fields::new(to.0);
         message(&mut fields, one, None);
+        if let Some(sender) = &one.sender {
+            fields.str("sender", sender);
+        }
+        if let Some(how) = one.how {
+            fields.str("how", how.name());
+        }
+        if let Some(id) = &one.call_id {
+            fields.str("call_id", id);
+        }
         fields.done();
     }
 }
@@ -193,6 +202,21 @@ pub fn act(to: &mut Vec<u8>, one: &Act<Raw>) {
             if let Some((timer, after)) = again {
                 fields.no("timer", *timer);
                 fields.no("after", milliseconds(after));
+            }
+        }
+        Act::ModelFailed { why, again } => {
+            fields = Fields::of(to, "model_failed");
+            fields.str("why", why);
+            if let Some((timer, after)) = again {
+                fields.no("timer", *timer);
+                fields.no("after", milliseconds(after));
+            }
+        }
+        Act::TurnOver { how, why } => {
+            fields = Fields::of(to, "turn_over");
+            fields.str("how", how.name());
+            if let Some(why) = why {
+                fields.str("why", why);
             }
         }
         Act::Wake { timer, after } => {

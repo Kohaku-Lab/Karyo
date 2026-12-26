@@ -26,7 +26,7 @@ pub(super) type OnNews = Box<dyn Fn(&News) + Send + Sync>;
 pub(super) type Shared = Arc<Mutex<Option<Writer>>>;
 type Task<C> = Pin<Box<dyn Future<Output = Outcome<C>> + Send>>;
 
-/// How the work of a want has ended. `why`: what the model failed of, for people.
+/// How the work of a want has ended. `why`: what the model failed of.
 pub(super) struct Outcome<C> {
     pub end: End<C>,
     pub why: Option<String>,
@@ -183,10 +183,10 @@ impl<C: Carried> State<C> {
     }
 
     fn is_done(&mut self, no: WantNo, outcome: Outcome<C>) {
-        let was_open = self.host.ended(&mut self.core, no, outcome.end);
-        if let (true, Some(why)) = (was_open, outcome.why) {
-            self.deeds.push_back(Deed::Tell(News::ModelFailed(why)));
+        if let Some(why) = outcome.why {
+            self.host.because(no, why);
         }
+        self.host.ended(&mut self.core, no, outcome.end);
     }
 }
 
@@ -232,6 +232,20 @@ impl<C: Carried> Kernel<C> {
                 if let Some((timer, after)) = again {
                     self.wakes(timer, after);
                 }
+            }
+            Act::ModelFailed { why, again } => {
+                if let Some((timer, after)) = again {
+                    self.wakes(timer, after);
+                }
+                let again = again.map(|(_, after)| after);
+                state
+                    .deeds
+                    .push_back(Deed::Tell(News::ModelFailed { why, again }));
+            }
+            Act::TurnOver { how, why } => {
+                state
+                    .wants
+                    .push_back(Want::TurnOver(want::TurnOver { how, why }));
             }
             // The work may have ended with the cancelling already.
             Act::Wake { timer, after } if state.host.needs(timer) => self.wakes(timer, after),
@@ -375,8 +389,17 @@ impl<C: Carried> Kernel<C> {
 
     // What the wants use.
 
-    pub(super) fn answer(&self, of: &Of<C>, input: Input<C>) -> Result<(), Misuse> {
+    /// `why`: what the model failed of.
+    pub(super) fn answer(
+        &self,
+        of: &Of<C>,
+        input: Input<C>,
+        why: Option<String>,
+    ) -> Result<(), Misuse> {
         self.within(|state| {
+            if let Some(why) = why {
+                state.host.because(of.no, why);
+            }
             if state.host.answer(&mut state.core, of.no, input)? {
                 state.is_answered(of.no);
             }
@@ -391,11 +414,10 @@ impl<C: Carried> Kernel<C> {
                 return;
             };
             of.cancelled.store(true, Ordering::Release);
+            state.host.because(of.no, misuse.to_string());
             let answered = state.host.answer(&mut state.core, of.no, failed);
             if answered.is_ok_and(|was_open| was_open) {
                 state.is_answered(of.no);
-                let news = News::ModelFailed(misuse.to_string());
-                state.deeds.push_back(Deed::Tell(news));
             }
         });
     }
