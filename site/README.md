@@ -28,10 +28,14 @@ After a change of the library, its README or its pictures, with a Python that ha
 # wasm/examples/smallest.ts of the checkout around the site, or of the one that KARYO_LIBRARY names.
 python tools/karyo/library.py FOLDER   # reference, examples, docs/en, costs; says which words the README lacks
 python tools/karyo/run.py              # runs Karyo's code in every language, with the released packages; --check compares it with the file
+python tools/karyo/run.py --here       # the same before a release, see below
 python tools/pictures.py FOLDER        # the pictures
 python tools/cards.py                 # after a change of the headline: the picture of a link; needs playwright
 python tools/gems.py FOLDER            # after a new piece of Kohaku Gems came into use
 ```
+
+`--here` takes the packages from the checkout that `KARYO_LIBRARY` names. Build them there first (`docs/building.md` of Karyo): the wheel, installed into
+the Python that runs this, `wasm/dist` with `npm run build`, and with `scripts/pack_c.py` the archive of the C library in `dist/`.
 
 With a Python that has KohakuTerrarium and its `dev` extra, `python tools/kt/run.py [--write]` runs the code of `/terrarium`.
 

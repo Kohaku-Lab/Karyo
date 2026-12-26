@@ -19,16 +19,17 @@ import tempfile
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parents[2]
+KEPT = None
 # Its title here, when the one of the file is too long for a list; what it is about; and what the site shows in the
-# place of each block of code: a piece in every language (src/snippets/karyo/languages.mjs), or nothing. Without
-# such a list the page keeps its code. They come in the order of the README.
+# place of each block of code: a piece in every language (src/snippets/karyo/languages.mjs), nothing, or KEPT for
+# the block itself. Without such a list the page keeps its code. They come in the order of the README.
 PAGES = {
     "messages": ("", "What happens when somebody writes before the agent has finished.", ["say"]),
-    "calls": ("", "Side by side, in order or in the background, and each with one result.", ["order"]),
+    "calls": ("", "Side by side, in order or in the background, and each with one result.", ["order", KEPT]),
     "stop": ("", "What becomes of the calls that run.", ["stop"]),
     "lines": ("", "A new conversation that shares the older messages.", ["back"]),
     "sessions": ("", "What is on disk before a tool begins, and where the record is.", ["power"]),
-    "rules": ("", "Limits, questions and changes as plain code.", ["rules"]),
+    "rules": ("", "Limits, questions and changes as plain code.", ["rules", KEPT]),
     "parts": ("", "The queue, the calls, the conversation and the record by themselves.", ["queue", ""]),
     "choices": ("", "What Karyo does unless you say otherwise, and how to say it.", None),
     "host": ("", "What a host has to do, in which order, and what it must never do.", None),
@@ -38,10 +39,11 @@ SOURCE = "https://github.com/Kohaku-Lab/Karyo/blob/main/"
 PICTURE = re.compile(r'<p>\n<picture>.*?<img src="\.\./pictures/([\w-]+?)-light\.svg".*?</picture>\n</p>', re.S)
 CODE = re.compile(r"^```.*?^```$", re.S | re.M)
 GROUPS = [
-    ("The kernel", ["Kernel"]),
+    ("The kernel", ["Kernel", "RunningCall"]),
     ("What it wants", ["AskModel", "MayCall", "CallTool", "TurnOver"]),
     ("What it asks when you want it to", ["ChooseEvents", "ComposeMessages", "WrapUpTurn", "WaitForModel"]),
-    ("The parts", ["Queue", "Calls", "Message", "Line", "ToolCall", "Session", "MemoryStorage", "VaultStorage"]),
+    ("When something goes wrong", ["RequestFailed", "WorkFailed", "Retry", "Temporary"]),
+    ("The parts", ["Queue", "Calls", "Message", "Line", "ToolCall", "Session", "MemoryStorage", "FileStorage", "VaultStorage"]),
     ("Around a session", ["Storage", "Writer", "ResumePoint", "UnreadEvent", "OpenCall"]),
 ]
 CORE = {"a call": "A call", "what goes into a core": "What goes in", "what a core wants": "What it wants"}
@@ -170,6 +172,13 @@ def examples(folder):
     return out
 
 
+def placed(block, piece):
+    """What stands in the place of a block of code."""
+    if piece is KEPT:
+        return block
+    return f"<!-- pieces: {piece} -->" if piece else ""
+
+
 def pages(folder):
     """The pages of docs/ as the site has them, with places for its own pictures and code."""
     texts = {name: (folder / f"{name}.md").read_text("utf-8").split("\n", 1) for name in PAGES}
@@ -181,7 +190,7 @@ def pages(folder):
             if len(CODE.findall(text)) != len(pieces):
                 sys.exit(f"docs/{name}.md has another number of code blocks than PAGES says")
             left = iter(pieces)
-            text = CODE.sub(lambda _: f"<!-- pieces: {piece} -->" if (piece := next(left)) else "", text)
+            text = CODE.sub(lambda block: placed(block[0], next(left)), text)
         text = re.sub(r"\[(\w+)\.md\]\(\1\.md\)", lambda one: f"[{titles[one[1]]}]({one[1]}.md)" if one[1] in titles else one[0], text)
         text = re.sub(r"\n{3,}", "\n\n", text.replace("](../", f"]({SOURCE}"))
         head = f"---\ntitle: {json.dumps(titles[name])}\nsummary: {json.dumps(summary)}\n---\n"

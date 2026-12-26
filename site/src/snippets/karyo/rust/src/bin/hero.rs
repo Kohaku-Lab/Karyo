@@ -1,13 +1,13 @@
 //! The agent of the first screen as it runs. Prints each step: which part of the picture, and what is said.
 
-use std::sync::mpsc::Receiver;
-use std::sync::Mutex;
+use std::error::Error;
+use std::sync::{Arc, Mutex};
 
-use karyo::creature::conversation::Line;
-use karyo::creature::protocol::Notice;
-use karyo::creature::vocab::{Decision, Named, Run, ToolCall};
-use karyo_pieces::host::{self, Agent, Fault, Opened, Piece};
-use karyo_pieces::kept::open;
+use karyo::creature::kernel::{AskModel, CallTool, Failed};
+use karyo::creature::session::Session;
+use karyo::creature::storage::{FileStorage, StorageError};
+use karyo::creature::vocab::{Named, ToolCall};
+use karyo::creature::{self, Want};
 use serde_json::{json, Value};
 
 static STEPS: Mutex<Vec<Value>> = Mutex::new(Vec::new());
@@ -16,113 +16,90 @@ fn step(way: &str, what: impl Into<Value>) {
     STEPS.lock().unwrap().push(json!([way, what.into()]));
 }
 
-/// An agent that says each of its steps.
-struct Watched<A>(A);
+/// The same kernel, which writes down what goes in and what it wants.
+struct Kernel(creature::Kernel);
 
-impl<A: Agent> Agent for Watched<A> {
-    fn model(&self, line: &Line<String>) -> impl Iterator<Item = Piece> {
-        step("ask", line.messages().len());
-        self.0.model(line).inspect(|piece| match piece {
-            Piece::Text(text) => step("said", text.as_str()),
-            Piece::Call(call) => {
-                step("said", format!("{}({})", call.name, call.args))
+impl Kernel {
+    fn open(session: &Session, name: &str) -> Result<Self, StorageError> {
+        creature::Kernel::open(session, name).map(Kernel)
+    }
+
+    fn put(&self, said: &str) {
+        step("put", said);
+        self.0.put(said);
+    }
+}
+
+impl<'a> IntoIterator for &'a Kernel {
+    type Item = Want;
+    type IntoIter = Box<dyn Iterator<Item = Want> + 'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.0.into_iter().inspect(|want| match want {
+            Want::MayCall(want) => {
+                step("may", format!("{}({})", want.name, want.args))
             }
-            Piece::Failed => {}
-        })
+            Want::TurnOver(over) => step("over", over.how.name()),
+            _ => {}
+        }))
     }
+}
 
-    fn may(&self, call: &ToolCall<String>) -> Decision<String> {
-        step("may", format!("{}({})", call.name, call.args));
-        let decision = self.0.may(call);
-        let ran = matches!(decision, Decision::Run(_));
-        step("decide", if ran { "run" } else { "refuse" });
-        decision
+fn my_model(want: AskModel) -> Result<(), Failed> {
+    let count = want.messages().len();
+    step("ask", count);
+    let say = |text: &str| {
+        step("said", text);
+        want.answer(text);
+    };
+    if count > 1 {
+        say("The fern has its water.");
+        return Ok(());
     }
+    say("I water it right now.");
+    step("said", "water(fern)");
+    want.answer(ToolCall::new("a", "water", "fern".into()));
+    Ok(())
+}
 
-    fn tool(
-        &self,
-        run: &Run<String>,
-        stopped: &Receiver<()>,
-    ) -> Result<String, String> {
-        let text = std::fs::read_to_string("garden").unwrap();
-        let rows = |line: &str| {
-            let batch: Vec<Value> = serde_json::from_str(line).unwrap();
-            batch.iter().filter(|row| row[0].is_u64()).count()
-        };
-        step("rows", text.lines().map(rows).sum::<usize>());
-        step("call", format!("{}({})", run.name, run.args));
-        let result = self.0.tool(run, stopped)?;
-        step("result", result.as_str());
-        Ok(result)
-    }
-
-    fn notice(&self, notice: &Notice) {
-        if let Notice::TurnOver(how) = notice {
-            step("over", how.name());
+fn my_tool(want: CallTool) -> Result<String, StorageError> {
+    // A tool is only reached when it was decided so.
+    step("decide", "run");
+    // What was in the file before this began: the rows up to that of the call.
+    let mut rows = 0;
+    let is_call = |bytes: &[u8]| bytes.windows(4).any(|part| part == b"call");
+    let session = Session::open(Arc::new(FileStorage::open("garden")?))?;
+    session.rows(None, 0, &mut |no, _, bytes| {
+        if rows == 0 && is_call(bytes) {
+            rows = no;
         }
-    }
+    })?;
+    step("rows", rows);
+    step("call", format!("{}({})", want.name, want.args));
+    let result = format!("The {} has a litre.", want.args);
+    step("result", result.as_str());
+    Ok(result)
 }
 
-struct Host;
-
-impl Host {
-    fn new<A: Agent>(
-        agent: A,
-        garden: Opened,
-    ) -> Result<host::Host<Watched<A>>, Fault> {
-        step("put", "Water the fern.");
-        host::Host::new(Watched(agent), garden)
-    }
-}
-
-fn my_model(line: &Line<String>) -> std::vec::IntoIter<Piece> {
-    let text = |text: &str| Piece::Text(text.into());
-    match line.messages().len() {
-        1 => vec![
-            text("I water it right now."),
-            Piece::Call(ToolCall::new("a", "water", "fern".into())),
-        ],
-        _ => vec![text("The fern has its water.")],
-    }
-    .into_iter()
-}
-
-fn my_tool(run: &Run<String>) -> Result<String, String> {
-    Ok(format!("The {} has a litre.", run.args))
-}
-
-fn main() -> Result<(), Fault> {
+fn main() -> Result<(), Box<dyn Error>> {
     //: show
-    struct Garden;
+    let storage = FileStorage::open("garden")?;
+    let session = Session::open(Arc::new(storage))?;
+    let kernel = Kernel::open(&session, "agent")?; //= rows
+    kernel.put("Water the fern."); //= put
 
-    impl Agent for Garden {
-        fn model(&self, line: &Line<String>) -> impl Iterator<Item = Piece> {
-            my_model(line) //= ask said
-        }
-
-        fn may(&self, call: &ToolCall<String>) -> Decision<String> {
-            //= may
-            match call.name.as_str() {
-                "delete" => {
-                    Decision::Refuse("The user does not want that.".into())
-                }
-                _ => Decision::Run(Run::new(&call.name, call.args.clone())), //= decide
+    for want in &kernel {
+        match want {
+            Want::AskModel(want) => want.start_thread(my_model), //= ask said
+            Want::MayCall(want) if want.name == "delete" => {
+                want.refuse("The user does not want that.")
             }
-        }
-
-        fn tool(
-            &self,
-            run: &Run<String>,
-            _stopped: &Receiver<()>,
-        ) -> Result<String, String> {
-            my_tool(run) //= call result
+            Want::MayCall(want) => want.run(), //= may decide
+            Want::CallTool(want) => want.start_thread(my_tool), //= call result
+            Want::TurnOver(_) => break,                         //= over
+            _ => {}
         }
     }
-
-    let mut host = Host::new(Garden, open("garden")?)?; //= rows
-    host.put("Water the fern.")?; //= put
-    host.run()?; //= over
-
     //: end
     println!("{}", json!(*STEPS.lock().unwrap()));
     Ok(())

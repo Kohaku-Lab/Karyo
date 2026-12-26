@@ -9,4 +9,4 @@ A conversation never changes. What is different is a new line, and both share th
 
 <!-- pieces: back -->
 
-In TypeScript and C the input is `switch_line`: [The written format](format.md).
+In TypeScript that is `kernel.switch([[0, 2]], { content: "Water it." })`, and in C the input `switch_line`: [The written format](format.md).

@@ -49,7 +49,7 @@ export default {
   'part.session': ['What happened', '事件紀錄', '事件记录'],
   'part.session.p': ['Many writers, one order for all.', '可以多方寫入，全部排成單一順序。', '可以多方写入，全部排成同一个顺序。'],
   'part.storage': ['Where it is kept', '存在哪裡', '存在哪里'],
-  'part.storage.p': ['In memory, in a file, or behind three methods of your own.', '記憶體、檔案，或自己實作三個方法。', '内存、文件，或自己实现三个方法。'],
+  'part.storage.p': ['In a file, in memory, or behind three methods of your own.', '檔案、記憶體，或自己實作三個方法。', '文件、内存，或自己实现三个方法。'],
   'part.core': ['The loop without asyncio', '不靠 asyncio 的迴圈', '不靠 asyncio 的循环'],
   'part.core.p': ['One step after the other, for a host of your own.', '一次推進一步，外層怎麼跑由你實作。', '一次推进一步，外层怎么跑由你实现。'],
   'size.h': ['How much do you need?', '你需要多少功能？', '你需要多少功能？'],

@@ -1,7 +1,7 @@
 ---
 title: 只拿一个组件来用
 summary: 单独使用事件队列、调用顺序、对话和记录。
-of: 64b5d3acd4
+of: 8f2e6b3008
 ---
 
 在 Python 和 Rust 里，每个组件都能单独使用。
@@ -12,7 +12,7 @@ of: 64b5d3acd4
 | `Calls` | 有些工作要并行，有些要按顺序，每一件都要有一个结果 |
 | `Line` | 你保存的对话要支持开分支和缩短 |
 | `Session` | 多方写入同一份记录，并且要就顺序达成一致 |
-| `Core` | 你想自己驱动循环，不用 asyncio |
+| `Core` | 你想自己驱动循环，不用 asyncio。TypeScript 也有这一个：[`steps.ts`](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/steps.ts)；Rust 的示例是 [`steps.rs`](https://github.com/Kohaku-Lab/Karyo/blob/main/rust/examples/steps.rs) |
 
 <!-- pieces: queue -->
 

@@ -11,7 +11,7 @@ Each part works without the others, from Python and from Rust.
 | `Calls` | some work runs side by side, some in order, and every piece needs one answer |
 | `Line` | you keep conversations that branch and are shortened |
 | `Session` | several write into one record and have to agree on the order |
-| `Core` | you drive the loop yourself, without asyncio |
+| `Core` | you drive the loop yourself, without asyncio. TypeScript has this one too: [`steps.ts`](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/steps.ts), and in Rust [`steps.rs`](https://github.com/Kohaku-Lab/Karyo/blob/main/rust/examples/steps.rs) |
 
 <!-- pieces: queue -->
 

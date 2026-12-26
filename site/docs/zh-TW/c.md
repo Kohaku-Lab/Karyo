@@ -1,10 +1,10 @@
 ---
 title: C 和其他語言
 summary: 函式庫、它的函式，以及傳遞的資料。
-of: c084a299f1
+of: a1beb1ebaf
 ---
 
-能呼叫 C 的語言都能用。函式庫裡是核心，外圍的迴圈由你寫，session 的紀錄也由你存。進出的資料都是 MessagePack，多數語言都有現成的函式庫。
+能呼叫 C 的語言都能用。函式庫裡是核心，外圍的迴圈由你寫，session 的紀錄也由你存。打開 `loop` 這個選項，它還會記住哪些 want 還沒回答、不再等停不下來的工作，寫入失敗時也會要你重試：[迴圈](format.md#the-loop)。進出的資料都是 MessagePack，多數語言都有現成的函式庫。
 
 到 [release 的檔案](https://github.com/Kohaku-Lab/Karyo/releases/latest)下載 `karyo-c-版本-系統`，支援 Windows、macOS、Linux 的 x86-64 和 ARM。裡面有動態和靜態函式庫、兩個 header，以及下面的範例。寫 C 的話，`karyo_pack.h` 可以打包和讀取這些 bytes。
 

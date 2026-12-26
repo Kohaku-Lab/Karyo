@@ -5,7 +5,7 @@ summary: One agent from its first line to the one that goes on after a restart. 
 
 `Kernel` is a whole agent without the parts that are yours. You put in what happens, and `async for` tells you what it wants: ask the model, decide about a call, run a tool. You do it, and the answer goes back on the same want.
 
-It is there for Python. [Rust](rust.md), [TypeScript and JavaScript](typescript.md) and [C](c.md) have the core below it, for which you write the loop yourself.
+This page is about Python. [Rust](rust.md) and [TypeScript and JavaScript](typescript.md) have the same `Kernel`. [C](c.md) has the core below it, for which you write the loop yourself.
 
 <!-- if pypi -->
 ```bash
@@ -27,10 +27,12 @@ The answers of the model are written down here. A real one is an async generator
 |---|---|---|
 | `AskModel(messages)` | send the messages to the model | `want.start(want.answer_all(pieces))`, or `answer(piece)` for each and `end()` |
 | `MayCall(name, args)` | decide, at once or after asking somebody | `want.run()` or `want.refuse(why)` |
-| `CallTool(name, args)` | run the tool | `want.start(work)`, or `done(result)` and `fail(why)` |
+| `CallTool(name, args)` | run the tool | `want.start(tools)`, or `done(result)` and `fail(why)` |
 | `TurnOver(how)` | nothing: `how` is `ok`, `stopped`, `failed`, `refused` or `suspended` | |
 
 `want.start(work)` takes a coroutine, runs it beside the loop and ends it when nobody needs it any more. What it returns is the answer. What it raises becomes an error that the model reads.
+
+`want.start(tools)` takes all your tools, a dict of functions by their names, and runs the one that the model named with the arguments that it wrote. A wrong name or a wrong argument is an error that the model reads, too.
 
 The pieces below use this loop again and again:
 
@@ -70,7 +72,7 @@ A conversation is a `Line`. It never changes: another one grows from it, and bot
 
 <!-- code: keep.py -->
 
-With a session, every step is in the file before a tool begins. No call runs a second time by itself: the model hears which ones were cut off, and `rerun` says for which it is safe to run again.
+With a session, every step is in the file before a tool begins. No call runs a second time by itself: the model hears which ones were cut off, and `rerun` says for which it is safe to run again. Rust and Node read the same files.
 
 ## A sub-agent
 

@@ -1,6 +1,5 @@
-import { load } from "@kohaku-lab/karyo";
-import type { Message, ToolCall } from "@kohaku-lab/karyo";
-import { Host } from "./host.mts";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { Message } from "@kohaku-lab/karyo";
 
 const { OPENAI_API_KEY, OPENAI_BASE_URL = "https://api.openai.com/v1" } =
   process.env;
@@ -15,9 +14,10 @@ const CHECK_STOCK = {
   },
 };
 
-async function check_stock({ item }: { item: string }) {
-  return `${item}: ${STOCK[item] ?? 0}`;
-}
+const tools = {
+  check_stock: async ({ item }: { item: string }) =>
+    `${item}: ${STOCK[item] ?? 0}`,
+};
 
 const sent = ({ role, content, tool_call_id, calls }: Message) => ({
   role,
@@ -30,10 +30,7 @@ const sent = ({ role, content, tool_call_id, calls }: Message) => ({
   })),
 });
 
-async function* model(
-  messages: Message[],
-  signal: AbortSignal,
-): AsyncGenerator<string | ToolCall> {
+async function* model(messages: Message[], signal: AbortSignal) {
   const answer = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
     method: "POST",
     signal,
@@ -47,24 +44,25 @@ async function* model(
       tools: [{ type: "function", function: CHECK_STOCK }],
     }),
   });
-  if (!answer.ok) throw new Error(`the service answers ${answer.status}`);
+  if (!answer.ok) throw answer;
   const said = (await answer.json()).choices[0].message;
   if (said.content) yield said.content;
   for (const { id, function: call } of said.tool_calls ?? []) {
-    yield { id, name: call.name, args: JSON.parse(call.arguments) };
+    yield new ToolCall(id, call.name, JSON.parse(call.arguments));
   }
 }
 
-const content =
-  "You keep a small plant shop. Answer in one or two sentences.";
-const clerk = new Host((await load()).open(), {
-  model,
-  tools: { check_stock },
-});
-clerk.happened({
-  type: "switch_line",
-  pieces: [[0], { role: "system", content }],
-});
+const clerk = await Kernel.open();
+clerk.add(
+  "system",
+  "You keep a small plant shop. Answer in one or two sentences.",
+);
 clerk.put("Can I sell five ferns?");
-await clerk.allDone();
-console.log(clerk.core.look().messages.at(-1)?.content);
+for await (const want of clerk) {
+  if (want.type === "ask_model")
+    want.start((signal) => model(want.messages, signal));
+  if (want.type === "may_call") want.run();
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+console.log(clerk.lastAnswer);

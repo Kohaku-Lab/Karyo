@@ -1,38 +1,50 @@
-import { load } from "@kohaku-lab/karyo";
-import type { Message, ToolCall } from "@kohaku-lab/karyo";
-import { Host } from "./host.mts";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { MayCall, Message } from "@kohaku-lab/karyo";
 
-const answers: (string | ToolCall)[][] = [
+const answers = [
   [
-    { id: "a", name: "bash", args: { line: "rm -r fern" } },
-    { id: "b", name: "search", args: { words: "shade" } },
+    new ToolCall("a", "bash", { line: "rm -r fern" }),
+    new ToolCall("b", "search", { words: "shade" }),
   ],
-  ["The fern likes the shade."],
+  ["never reached"],
 ];
 async function* model(_: Message[]) {
   yield* answers.shift()!;
 }
-const search = async ({ words, limit }: any) =>
-  `${limit} pages about ${words}`;
+const tools = {
+  search: async ({ words, limit }: any) => `${limit} pages about ${words}`,
+};
 const today = () => "It is Sunday.";
-const core = (await load()).open();
+let money = 1;
 
-//: show
-const host = new Host(core, {
-  model(messages) {
+async function askTheUser(want: MayCall) {
+  await sleep(1); // until they have answered
+  want.refuse("The user does not want that.");
+}
+
+const kernel = await Kernel.open();
+kernel.put("Look after the fern.");
+for await (const want of kernel) {
+  //: show
+  if (want.type === "ask_model") {
     // Changes what is sent, not what is kept.
-    return model([...messages, { role: "user", content: today() }]);
-  },
-  may({ name, args }) {
-    if (name === "bash") return { refuse: "The user does not want that." };
+    const now: Message = { role: "user", content: today() };
+    if (money <= 0)
+      want.refuse(); // the turn ends here
+    else want.start(() => model([...want.messages, now]));
+    //: skip
+    money -= 1;
+    //: end
+  }
+  if (want.type === "may_call") {
+    // Only this call waits, not the program.
+    if (want.name === "bash") want.start(() => askTheUser(want));
     // It runs, but as you want it.
-    if (name === "search")
-      return { run: { args: { ...(args as object), limit: 5 } } };
-    return { run: {} };
-  },
-  tools: { search },
-});
-//: end
-host.put("Look after the fern.");
-await host.allDone();
-for (const { content } of core.look().messages.slice(2)) console.log(content);
+    else want.run({ args: { ...want.args, limit: 5 } });
+  }
+  //: end
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+for (const { content } of kernel.line.slice(2)) console.log(content);

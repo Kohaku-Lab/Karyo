@@ -35,7 +35,7 @@ export default {
   'said.Yes, the water still runs.': ['Yes, the water still runs.', '在，還在澆。', '在，还在浇。'],
   'said.[wants water]': ['wants water(fern)', '要求執行 water(fern)', '要求执行 water(fern)'],
   'said.[wants dig]': ['wants dig()', '要求執行 dig()', '要求执行 dig()'],
-  'said.[stopped]': ['[stopped]', '[stopped]', '[stopped]'],
+  'said.[stopped while it ran: it may have done some of its work]': ['[stopped while it ran: it may have done some of its work]', '[stopped while it ran: it may have done some of its work]', '[stopped while it ran: it may have done some of its work]'],
   'said.Leave it, it rains.': ['Leave it, it rains.', '不用了，下雨了。', '不用了，下雨了。'],
   'said.How is the fern?': ['How is the fern?', '蕨類還好嗎？', '蕨类还好吗？'],
   'said.It is green.': ['It is green.', '葉子是綠的。', '叶子是绿的。'],

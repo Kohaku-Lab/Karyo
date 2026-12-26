@@ -1,9 +1,9 @@
 ---
 title: TypeScript and JavaScript
-summary: The core as WebAssembly with a loop of your own, in Node, Deno and a page.
+summary: An agent from its first line to a session in a file or in the browser, for Node, Deno and a page.
 ---
 
-The package has the core as WebAssembly, with its types. You tell `step` what happened, and it gives back at once what is to be done, both as plain objects. The loop around it is yours. The ready loop, `Kernel`, comes with [Python](README.md) only.
+`Kernel` is a whole agent without the parts that are yours. You put in what happens, and `for await` tells you what it wants: ask the model, decide about a call, run a tool. You do it, and the answer goes back on the same want. It is the `Kernel` of [Python](README.md); the core inside is WebAssembly.
 
 <!-- if pypi -->
 ```bash
@@ -27,30 +27,26 @@ node smallest.mts
 
 For JavaScript, name it `smallest.mjs` and leave the types out.
 
+The answers of the model are written down here. A real one is an async generator, too: it gets the messages and yields text and `ToolCall`s as the service sends them.
+
 ## What it wants
 
-| Want | What you do | What you send back |
+| `want.type` | What you do | How you answer |
 |---|---|---|
-| `ask_model` | send `messages` to the model | `model_said` and `model_called` for each piece, then `model_done`, or `model_failed` |
-| `may_call` | decide, at once or after asking somebody | `call_decided` with `{ run: {} }` or `{ refuse: why }` |
-| `call_tool` | run the tool | `tool_result` |
-| `cancel` | end that work | nothing; for a `call` its `tool_result` all the same |
-| `commit_rows` | keep `rows` | `rows_committed` or `rows_not_committed` |
-| `turn_over` | nothing: `how` says how it ended | |
+| `ask_model` | send `want.messages` to the model | `want.start(() => model(want.messages))`, or `answer(piece)` for each and `end()` |
+| `may_call` | decide, at once or after asking somebody | `want.run()` or `want.refuse(why)` |
+| `call_tool` | run the tool | `want.start(tools)`, or `done(result)` and `fail(why)` |
+| `turn_over` | nothing: `how` says how it ended, and `why` what it failed of | |
 
-Others only say what goes on, or come only when `open` is told so. [The written format](format.md) has every field, and [the duties of a host](host.md) what goes wrong without an answer.
+Others come only when `Kernel.open` is told so: [What Karyo decides, and how to choose otherwise](choices.md).
 
-## A host to copy
+`want.start(tools)` takes all your tools, a function for each name, and runs the one that the model named with the arguments that it wrote. What it throws becomes an error that the model reads, and so does a name that is not there. Every tool gets an `AbortSignal` behind its arguments: hand it to `fetch`, and a stop ends that, too.
 
-The example above waits for its model and its tool. This file runs them beside each other, so that a person can speak or stop at any time. It needs nothing but the package: copy it, or write your own.
-
-<!-- code: karyo/typescript/host.mts -->
-
-An agent on it says what is its own: the model, the tools, whether a call may run, and where the rows go.
+## With a rule and a session
 
 <!-- code: karyo/typescript/hero.mts -->
 
-`model` and `tools` are yours. `kept` and `keep` hold the session in a file, see below.
+`model` and `tools` are yours, such as those of the first example. The session is in the file `garden`.
 
 ## Somebody says something, stops or goes back
 
@@ -58,11 +54,11 @@ A person speaks while a tool runs. The call goes on in the background, and the m
 
 <!-- code: karyo/typescript/cases.mts#say -->
 
-A stop. Calls that run get a `cancel`, and the conversation can go on when they have ended:
+A stop. The calls of the turn are told to stop and have five seconds for it; each has a result afterwards, so that the conversation can go on:
 
 <!-- code: karyo/typescript/cases.mts#stop -->
 
-A new line from the first two messages, with other words behind them. What `core.look().messages` gave before stays as it was:
+A new line from the first two messages, with other words behind them. What `kernel.line` gave before stays as it was:
 
 <!-- code: karyo/typescript/cases.mts#back -->
 
@@ -70,27 +66,35 @@ And in the answer to `may_call`, what changes something keeps its order:
 
 <!-- code: karyo/typescript/cases.mts#order -->
 
-## A session
+What `put` gives back can be awaited: it says how the turn ended.
 
-The core hands you rows as bytes, and you keep them: in a file, in a table or in the browser. This keeps them in a file with Node:
+## Going on after a restart
 
-<!-- code: karyo/typescript/kept.mts -->
+<!-- code: karyo/typescript/cases.mts#power -->
 
-Give all rows to `open`. The host calls `core.start()` first. It goes on with what was not done when the program ended. No call runs a second time by itself: the model hears which ones were cut off. Answer each `commit_rows` with `rows_committed` when the rows are kept; no tool begins before that.
+With a storage, every step is kept before a tool begins. Opened again, the agent goes on with what was not done when the program ended. No call runs a second time by itself: the model hears which ones were cut off, and the option `rerun` says for which it is safe to run again.
+
+| Storage | From | Where |
+|---|---|---|
+| `FileStorage` | `@kohaku-lab/karyo/node` | a file, which Python and Rust read too |
+| `PageStorage` | `@kohaku-lab/karyo/page` | the IndexedDB of a browser |
+| `MemoryStorage` | `@kohaku-lab/karyo` | gone with the program |
+
+For a table or a service, write two methods. This is a whole one:
+
+<!-- code: karyo/typescript/parts/storage.mts -->
 
 ## In a page
 
-`load()` looks for `karyo.wasm` beside its own script. After a bundler it may lie elsewhere: give `load` its address or its bytes. [A page without a bundler](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/page.html) is in the repository.
-
-Call `core.free()` when an agent is not needed any more.
+`Kernel.open()` looks for `karyo.wasm` beside its own script. After a bundler it may lie elsewhere: `Kernel.open({ karyo: await load(address) })`, with `load` from the same package. One page at a time writes to a session of `PageStorage`; another one is refused. Call `await kernel.close()` when an agent is not needed any more.
 
 ## With a real model
 
-A clerk that looks up the stock, for every service that speaks the API of OpenAI. It uses the host above:
+A clerk that looks up the stock, for every service that speaks the API of OpenAI:
 
 <!-- code: karyo/typescript/clerk.mts -->
 
 ## Read on
 
-- [What Karyo decides, and how to choose otherwise](choices.md)
-- [The duties of a host](host.md): order, what never to do, and what a session needs
+- [What Karyo decides, and how to choose otherwise](choices.md), with the names in TypeScript
+- [The duties of a host](host.md): for a loop of your own around `Core`, which takes one step and gives back a list of wants. [`steps.ts`](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/steps.ts) is the smallest agent on it

@@ -4,9 +4,14 @@ use karyo::creature::vocab::ToolCall;
 
 fn main() -> Result<(), LineError> {
     let read = ToolCall::new("a", "read", "{}".to_string());
-    let long =
-        Message::answer("a".into(), "three thousand lines".to_string(), 0);
-    let short = Message::answer("a".into(), "(shortened)".to_string(), 0);
+    let long = Message::answer(
+        "a".into(),
+        "three thousand lines".to_string(),
+        0,
+        None,
+    );
+    let short =
+        Message::answer("a".into(), "(shortened)".to_string(), 0, None);
 
     let mut line = Line::default();
     line.add(

@@ -3,17 +3,18 @@
 //! Prints what happened as JSON, the same as cases.py. What stands under `//: CASE` is shown on the page.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use karyo::creature::conversation::{self, Line, Message};
-use karyo::creature::protocol::Input;
-use karyo::creature::vocab::{Decision, Named, Run, StopFor, ToolCall};
+use karyo::creature::conversation::{Message, Piece};
+use karyo::creature::core::Texts;
+use karyo::creature::session::Session;
+use karyo::creature::storage::{FileStorage, StorageError};
+use karyo::creature::vocab::{Named, ToolCall};
+use karyo::creature::{Kernel, Want};
 use karyo_pieces::homemade::{turn, Call, Said, Stopped};
-use karyo_pieces::host::{event, Agent, Fault, Host, Opened, Piece};
-use karyo_pieces::kept::{in_memory, open};
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -28,12 +29,13 @@ const DIG: Bit = Bit::Call("a", "dig", "");
 
 type Answers = VecDeque<Vec<Bit>>;
 type Log = Arc<Mutex<Vec<Value>>>;
-/// A tool: its name, its argument, and what tells it to stop.
+/// A tool: its name, its argument, and whether it is to stop.
 type Tool = Arc<
-    dyn Fn(&str, &str, &Receiver<()>) -> Result<String, Stopped>
+    dyn Fn(&str, &str, &dyn Fn() -> bool) -> Result<String, Stopped>
         + Send
         + Sync,
 >;
+
 fn told(log: &Log, who: &str, text: &str) {
     log.lock().unwrap().push(json!([who, text]));
 }
@@ -70,55 +72,48 @@ fn home_model(
     }
 }
 
-/// The agent of a case: answers written down before, one tool, and an order.
-struct Told {
-    answers: Mutex<Answers>,
-    tool: Tool,
-    log: Log,
-}
-
-impl Agent for Told {
-    fn model(&self, _line: &Line<String>) -> impl Iterator<Item = Piece> {
-        let answer = self.answers.lock().unwrap().pop_front().unwrap();
-        answer.into_iter().map(|bit| match bit {
-            Bit::Text(text) => {
-                told(&self.log, "model", text);
-                Piece::Text(text.into())
+/// The loop around a kernel, on a thread of its own: answers written down before, and one tool.
+fn carry(kernel: &Kernel, answers: Vec<Vec<Bit>>, tool: Tool, log: Log) {
+    let kernel = kernel.clone();
+    let mut answers = Answers::from(answers);
+    thread::spawn(move || {
+        for want in &kernel {
+            match want {
+                Want::AskModel(want) => {
+                    let answer = answers.pop_front().unwrap();
+                    let log = log.clone();
+                    want.start_thread(move |want| {
+                        for bit in answer {
+                            match bit {
+                                Bit::Text(text) => {
+                                    told(&log, "model", text);
+                                    want.answer(text);
+                                }
+                                Bit::Call(id, name, args) => want.answer(
+                                    ToolCall::new(id, name, args.into()),
+                                ),
+                            }
+                        }
+                        Ok(())
+                    })
+                }
+                Want::MayCall(want) => {
+                    //: order
+                    let ordered = want.name == "water";
+                    want.ordered(ordered).run();
+                    //: end
+                }
+                Want::CallTool(want) => {
+                    let tool = tool.clone();
+                    want.start_thread(move |want| {
+                        tool(&want.name, &want.args, &|| want.is_cancelled())
+                            .map_err(|_| Texts::default().halfway_text)
+                    })
+                }
+                _ => {}
             }
-            Bit::Call(id, name, args) => {
-                Piece::Call(ToolCall::new(id, name, args.into()))
-            }
-        })
-    }
-
-    //: order
-    fn may(&self, call: &ToolCall<String>) -> Decision<String> {
-        let ordered = call.name == "water";
-        Decision::Run(Run {
-            ordered,
-            ..Run::new(&call.name, call.args.clone())
-        })
-    }
-    //: end
-
-    fn tool(
-        &self,
-        run: &Run<String>,
-        stopped: &Receiver<()>,
-    ) -> Result<String, String> {
-        (self.tool)(&run.name, &run.args, stopped)
-            .map_err(|_| "[stopped]".into())
-    }
-}
-
-fn host(
-    opened: std::io::Result<Opened>,
-    answers: Vec<Vec<Bit>>,
-    tool: Tool,
-    log: Log,
-) -> Host<Told> {
-    let answers = Mutex::new(answers.into());
-    Host::new(Told { answers, tool, log }, opened.unwrap()).unwrap()
+        }
+    });
 }
 
 fn row(role: &str, content: &str, calls: Vec<&str>) -> Value {
@@ -183,8 +178,7 @@ fn say(home: bool, log: Log) -> Value {
             ],
             log.clone(),
         );
-        let (_stop, stopped) = mpsc::channel();
-        let tools = |call: &Call| water(&call.name, &call.args, &stopped);
+        let tools = |call: &Call| water(&call.name, &call.args, &|| false);
         let mut messages = vec![user("Water the fern.")];
         let _ = turn(&mut messages, &mut model, &tools);
         person.join().unwrap();
@@ -196,18 +190,15 @@ fn say(home: bool, log: Log) -> Value {
             vec![Text("Yes, the water still runs.")],
             vec![Text("The fern has its water.")],
         ];
-        let mut host = host(in_memory(), answers, water, log.clone());
-        let (happened, of) = (host.sender(), log.clone());
-        let person = thread::spawn(move || {
-            wait(150);
-            told(&of, "you", "Are you there?");
-            //: say
-            happened.send(event("Are you there?"))
-            //: end
-        });
-        host.put("Water the fern.").unwrap();
-        host.run().unwrap();
-        person.join().unwrap().unwrap();
+        let kernel = Kernel::new();
+        carry(&kernel, answers, water, log.clone());
+        kernel.put("Water the fern.");
+        wait(150);
+        told(&log, "you", "Are you there?");
+        //: say
+        kernel.put("Are you there?");
+        //: end
+        kernel.all_done().wait();
     }
     let log = log.lock().unwrap();
     json!(*log)
@@ -238,14 +229,13 @@ fn order(home: bool, log: Log) -> Value {
         vec![Text("Done.")],
     ];
     if home {
-        let (_stop, stopped) = mpsc::channel();
         let _ = turn(&mut vec![], &mut home_model(answers, log), &|call| {
-            tool(&call.name, &call.args, &stopped)
+            tool(&call.name, &call.args, &|| false)
         });
     } else {
-        let mut host = host(in_memory(), answers, tool, log);
-        host.put("Look around, then water both.").unwrap();
-        host.run().unwrap();
+        let kernel = Kernel::new();
+        carry(&kernel, answers, tool, log);
+        kernel.put("Look around, then water both.").wait();
     }
     let place = |bar: &Value| {
         calls
@@ -258,42 +248,39 @@ fn order(home: bool, log: Log) -> Value {
 }
 
 fn stop(home: bool, log: Log) -> Value {
-    let water: Tool = Arc::new(|_, _, stopped| {
-        match stopped.recv_timeout(Duration::from_secs(60)) {
-            Ok(()) => Err(Stopped),
-            Err(_) => Ok(String::new()),
+    let water: Tool = Arc::new(|_, _, stops| {
+        while !stops() {
+            wait(1);
         }
+        Err(Stopped)
     });
     if home {
-        let (stop, stopped) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stops = stop.clone();
         thread::spawn(move || {
             wait(100);
-            stop.send(()).unwrap();
-            wait(10_000);
+            stop.store(true, Ordering::Release);
         });
+        let stops = || stops.load(Ordering::Acquire);
         let mut messages = vec![user("Water the fern.")];
         let _ = turn(
             &mut messages,
             &mut home_model(vec![vec![FERN]], log),
-            &|call| water(&call.name, &call.args, &stopped),
+            &|call| water(&call.name, &call.args, &stops),
         );
         messages.push(user("Leave it, it rains."));
         return json!(home_rows(&messages));
     }
     let answers = vec![vec![FERN], vec![Text("Good.")]];
-    let mut host = host(in_memory(), answers, water, log);
-    let happened = host.sender();
-    thread::spawn(move || {
-        wait(100);
-        //: stop
-        happened.send(Input::StopTurn(StopFor::Nothing))
-        //: end
-    });
-    host.put("Water the fern.").unwrap();
-    host.run().unwrap();
-    host.put("Leave it, it rains.").unwrap();
-    host.run().unwrap();
-    let all = rows(host.core.line().messages());
+    let kernel = Kernel::new();
+    carry(&kernel, answers, water, log);
+    kernel.put("Water the fern.");
+    wait(100);
+    //: stop
+    kernel.stop();
+    //: end
+    kernel.put("Leave it, it rains.").wait();
+    let all = rows(kernel.line().messages());
     json!(all[..all.len() - 1])
 }
 
@@ -315,25 +302,18 @@ fn back(home: bool, log: Log) -> Value {
         return json!({"now": home_rows(&messages), "before": []});
     }
     let none: Tool = Arc::new(|_, _, _| Err(Stopped));
-    let mut host = host(in_memory(), answers, none, log);
-    for words in ["How is the fern?", "Dig a hole."] {
-        host.put(words).unwrap();
-        host.run().unwrap();
-    }
+    let kernel = Kernel::new();
+    carry(&kernel, answers, none, log);
+    kernel.put("How is the fern?").wait();
+    kernel.put("Dig a hole.").wait();
     //: back
-    let old = host.core.line().clone();
-    let pieces = vec![conversation::Piece::Old { from: 0, to: Some(2) }];
-    let switch = Input::SwitchLine {
-        from: old.clone(),
-        pieces,
-        any_origin: false,
-        keep_turn: false,
-    };
-    let both = host.step([switch, event("Water it.")]);
+    let old = kernel.line();
+    let first_two = vec![Piece::Old { from: 0, to: Some(2) }];
+    let turn = kernel.switch_and_put(old.clone(), first_two, "Water it.");
     //: end
-    both.unwrap();
-    host.run().unwrap();
-    json!({"now": rows(host.core.line().messages()), "before": rows(&old.messages()[2..])})
+    turn.unwrap().wait();
+    let now = rows(kernel.line().messages());
+    json!({"now": now, "before": rows(&old.messages()[2..])})
 }
 
 fn power(home: bool, log: Log, begin: bool) -> Value {
@@ -343,30 +323,31 @@ fn power(home: bool, log: Log, begin: bool) -> Value {
         let mut messages = Vec::new();
         if begin {
             messages.push(user("Dig a hole."));
-            let (_stop, stopped) = mpsc::channel();
             let _ = turn(
                 &mut messages,
                 &mut home_model(vec![vec![DIG]], log),
-                &|call| dig(&call.name, &call.args, &stopped),
+                &|call| dig(&call.name, &call.args, &|| false),
             );
         }
         return json!(home_rows(&messages));
     }
     let answers =
         vec![vec![if begin { DIG } else { Text("Shall I dig again?") }]];
-    let garden = Told { answers: Mutex::new(answers.into()), tool: dig, log };
-    let opened = || -> Result<Host<Told>, Fault> {
+    let open = || -> Result<Kernel, StorageError> {
         //: power
-        let host = Host::new(garden, open("garden")?)?;
+        let storage = FileStorage::open("garden")?;
+        let session = Session::open(Arc::new(storage))?;
+        let kernel = Kernel::open(&session, "agent")?;
         //: end
-        Ok(host)
+        Ok(kernel)
     };
-    let mut host = opened().unwrap();
+    let kernel = open().unwrap();
+    carry(&kernel, answers, dig, log);
     if begin {
-        host.put("Dig a hole.").unwrap();
+        kernel.put("Dig a hole.");
     }
-    host.run().unwrap();
-    json!(rows(host.core.line().messages()))
+    kernel.all_done().wait();
+    json!(rows(kernel.line().messages()))
 }
 
 fn main() {

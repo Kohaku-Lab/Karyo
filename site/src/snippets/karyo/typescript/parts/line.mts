@@ -1,23 +1,9 @@
-import { load } from "@kohaku-lab/karyo";
+import { Kernel } from "@kohaku-lab/karyo";
 
-const core = (await load()).open();
-core.step({
-  type: "switch_line",
-  pieces: [
-    { role: "user", content: "Read the contract." },
-    { role: "assistant", content: "Three thousand lines." },
-  ],
-});
-const before = core.look();
-core.step({
-  type: "switch_line",
-  pieces: [[0, 1], { role: "assistant", content: "(shortened)" }],
-});
-const now = core.look();
-console.log(
-  before.line,
-  before.messages.at(-1)?.content,
-  "|",
-  now.line,
-  now.messages.at(-1)?.content,
-);
+const kernel = await Kernel.open();
+kernel.add("user", "Read the contract.");
+kernel.add("assistant", "Three thousand lines.");
+
+const before = kernel.line;
+kernel.switch([[0, 1], { role: "assistant", content: "(shortened)" }]);
+console.log(before.at(-1)?.content, "|", kernel.line.at(-1)?.content);

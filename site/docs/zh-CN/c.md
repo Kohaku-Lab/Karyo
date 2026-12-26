@@ -1,10 +1,10 @@
 ---
 title: C 和其他语言
 summary: 这个库、它的函数，以及传进传出的数据。
-of: c084a299f1
+of: a1beb1ebaf
 ---
 
-能调用 C 的语言都能用。库里是核心，外围的循环由你写，session 的记录也由你存。进出的数据都是 MessagePack，多数语言都有现成的库。
+能调用 C 的语言都能用。库里是核心，外围的循环由你写，session 的记录也由你存。打开 `loop` 这个选项，它还会记下哪些 want 还没回答，对停不下来的任务不再等待，写入失败时让你重试：[循环](format.md#the-loop)。进出的数据都是 MessagePack，多数语言都有现成的库。
 
 到 [release 的文件](https://github.com/Kohaku-Lab/Karyo/releases/latest)下载 `karyo-c-版本-系统`，支持 Windows、macOS、Linux 的 x86-64 和 ARM。里面有动态库和静态库、两个头文件，以及下面的示例。写 C 的话，`karyo_pack.h` 可以打包和读取这些字节。
 

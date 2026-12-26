@@ -1,10 +1,11 @@
 """Runs every piece of Karyo's code on the site and keeps what it prints in src/data/ran.json.
 
-    python tools/karyo/run.py [--check]
+    python tools/karyo/run.py [--check] [--here]
 
 Needs `karyo` and `openai`, and for the other languages (doors.py) `cargo`, `npm`, Node and a C compiler: each
 takes its released package. Each piece runs in a new folder, without a key, against answers written down before.
-`--check` writes nothing and says what is different from the file.
+`--check` writes nothing and says what is different from the file. `--here` takes the packages that were built
+in the checkout KARYO_LIBRARY names, before they are released; the `karyo` of this Python has to be that one.
 """
 
 import ast
@@ -92,9 +93,8 @@ async def hero():
             yield piece
 
     async def water(it):
-        kept = [row["type"] for row in agents[0].session.rows()]
-        assert "call" in kept, kept
-        steps.append(["rows", len(kept)])
+        # What was written before this began: the rows up to that of the call.
+        steps.append(["rows", next(row["row"] for row in agents[0].session.rows() if row["type"] == "call")])
         steps.append(["call", f"water({it})"])
         steps.append(["result", f"The {it} has a litre."])
         return f"The {it} has a litre."

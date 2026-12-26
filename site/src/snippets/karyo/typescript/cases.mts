@@ -1,22 +1,20 @@
 /**
- * Five moments, each with the home-made loop and with Karyo: node cases.ts CASE home|karyo [begin|again]
+ * Five moments, each with the home-made loop and with Karyo: node cases.mts CASE home|karyo [begin|again]
  *
  * Prints what happened as JSON, the same as cases.py. What stands under `//: CASE` is shown on the page.
  */
 import { setTimeout as sleep } from "node:timers/promises";
-import { load } from "@kohaku-lab/karyo";
-import type { Message, ToolCall } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { MayCall, Message, Tools } from "@kohaku-lab/karyo";
+import { FileStorage } from "@kohaku-lab/karyo/node";
 import { turn } from "./homemade.mts";
 import type { Model, Said } from "./homemade.mts";
-import { Host } from "./host.mts";
-import { keep, kept } from "./kept.mts";
 
 type Answer = (string | ToolCall)[];
 type Row = [who: string, text: string];
 
 const log: Row[] = [];
 const told = (who: string, text: string) => void log.push([who, text]);
-const karyo = await load();
 
 function homeModel(...answers: Answer[]): Model {
   return async () => {
@@ -43,8 +41,22 @@ function says(...answers: Answer[]) {
   };
 }
 
+/** The loop around a kernel. */
+async function carry(
+  kernel: Kernel,
+  model: ReturnType<typeof says>,
+  tools: Tools,
+  may = (want: MayCall) => want.run(),
+) {
+  for await (const want of kernel) {
+    if (want.type === "ask_model") want.start(() => model());
+    if (want.type === "may_call") may(want);
+    if (want.type === "call_tool") want.start(tools);
+  }
+}
+
 /** A conversation as rows of who and what. */
-function rows(messages: (Message | Said)[]): Row[] {
+function rows(messages: readonly (Message | Said)[]): Row[] {
   const who: Record<string, string> = {
     user: "you",
     assistant: "model",
@@ -58,8 +70,8 @@ function rows(messages: (Message | Said)[]): Row[] {
   ]);
 }
 
-const FERN: ToolCall = { id: "a", name: "water", args: { it: "fern" } };
-const DIG: ToolCall = { id: "a", name: "dig", args: {} };
+const FERN = new ToolCall("a", "water", { it: "fern" });
+const DIG = new ToolCall("a", "dig", {});
 
 const CASES = {
   async say(which: string) {
@@ -85,21 +97,20 @@ const CASES = {
       await turn(messages, model, { water });
       return log;
     }
-    const host = new Host(karyo.open(), {
-      model: says(
-        [FERN],
-        ["Yes, the water still runs."],
-        ["The fern has its water."],
-      ),
-      tools: { water },
-    });
-    host.put("Water the fern.");
+    const kernel = await Kernel.open();
+    const model = says(
+      [FERN],
+      ["Yes, the water still runs."],
+      ["The fern has its water."],
+    );
+    void carry(kernel, model, { water });
+    kernel.put("Water the fern.");
     await sleep(150);
     told("you", "Are you there?");
     //: say
-    host.put("Are you there?");
+    kernel.put("Are you there?");
     //: end
-    await host.allDone();
+    await kernel.allDone();
     return log;
   },
 
@@ -122,22 +133,19 @@ const CASES = {
       ["water", "fern"],
       ["water", "moss"],
     ] as const;
-    const pieces = names.map(([name, it], at) => ({
-      id: String(at),
-      name,
-      args: { it },
-    }));
+    const pieces = names.map(
+      ([name, it], at) => new ToolCall(String(at), name, { it }),
+    );
     if (which === "home") await turn([], homeModel(pieces, ["Done."]), tools);
     else {
-      const host = new Host(karyo.open(), {
-        model: says(pieces, ["Done."]),
-        tools,
+      const kernel = await Kernel.open();
+      const may = (want: MayCall) => {
         //: order
-        may: ({ name }) => ({ run: { ordered: name === "water" } }),
+        want.run({ ordered: want.name === "water" });
         //: end
-      });
-      host.put("Look around, then water both.");
-      await host.allDone();
+      };
+      void carry(kernel, says(pieces, ["Done."]), tools, may);
+      await kernel.put("Look around, then water both.");
     }
     const order = names.map(([name, it]) => `${name}(${it})`);
     return bars.sort(
@@ -162,16 +170,15 @@ const CASES = {
       messages.push({ role: "user", content: "Leave it, it rains." });
       return rows(messages);
     }
-    const model = says([FERN], ["Good."]);
-    const host = new Host(karyo.open(), { model, tools: { water } });
-    host.put("Water the fern.");
+    const kernel = await Kernel.open();
+    void carry(kernel, says([FERN], ["Good."]), { water });
+    kernel.put("Water the fern.");
     await sleep(100);
     //: stop
-    host.happened({ type: "stop_turn" });
+    kernel.stop();
     //: end
-    host.put("Leave it, it rains.");
-    await host.allDone();
-    return rows(host.core.look().messages).slice(0, -1);
+    await kernel.put("Leave it, it rains.");
+    return rows(kernel.line).slice(0, -1);
   },
 
   async back(which: string) {
@@ -193,23 +200,15 @@ const CASES = {
       await turn(messages, model, {});
       return { now: rows(messages), before: [] };
     }
-    const host = new Host(karyo.open(), { model: says(...answers) });
-    for (const words of ["How is the fern?", "Dig a hole."]) {
-      host.put(words);
-      await host.allDone();
-    }
-    const old = host.core.look().messages;
+    const kernel = await Kernel.open();
+    void carry(kernel, says(...answers), {});
+    await kernel.put("How is the fern?");
+    await kernel.put("Dig a hole.");
+    const old = kernel.line;
     //: back
-    host.happened(
-      { type: "switch_line", pieces: [[0, 2]] },
-      { type: "event", content: "Water it." },
-    );
+    await kernel.switch([[0, 2]], { content: "Water it." });
     //: end
-    await host.allDone();
-    return {
-      now: rows(host.core.look().messages),
-      before: rows(old).slice(2),
-    };
+    return { now: rows(kernel.line), before: rows(old).slice(2) };
   },
 
   async power(which: string, when?: string) {
@@ -223,16 +222,14 @@ const CASES = {
       return rows(messages);
     }
     //: power
-    const core = karyo.open({ rows: kept("garden") });
+    const storage = new FileStorage("garden");
+    const kernel = await Kernel.open({ storage });
     //: end
-    const host = new Host(core, {
-      model: says(when === "begin" ? [DIG] : ["Shall I dig again?"]),
-      tools: { dig },
-      keep: (rows) => keep("garden", rows),
-    });
-    if (when === "begin") host.put("Dig a hole.");
-    await host.allDone();
-    return rows(core.look().messages);
+    const answer = when === "begin" ? DIG : "Shall I dig again?";
+    void carry(kernel, says([answer]), { dig });
+    if (when === "begin") await kernel.put("Dig a hole.");
+    await kernel.allDone();
+    return rows(kernel.line);
   },
 };
 

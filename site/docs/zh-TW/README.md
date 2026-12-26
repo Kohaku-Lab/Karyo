@@ -1,12 +1,12 @@
 ---
 title: Kernel
 summary: 從第一行到重啟後接著做，一個 agent 的完整寫法。這裡的每段程式碼都不需要 API key 就能跑。
-of: 780b9f242c
+of: aeac5e4c97
 ---
 
 `Kernel` 就是一個完整的 agent，只差該由你寫的部分。用 `put` 把發生的事送進去，`async for` 會告訴你接下來要做什麼：呼叫模型、決定某個 tool call 能不能跑、執行 tool。你做完之後，把結果回給同一個 want。
 
-`Kernel` 只有 Python 有。[Rust](rust.md)、[TypeScript 和 JavaScript](typescript.md) 以及 [C](c.md) 直接用它底層的核心，迴圈要自己寫。
+這一頁講 Python。[Rust](rust.md) 以及 [TypeScript 和 JavaScript](typescript.md) 有同樣的 `Kernel`。[C](c.md) 直接用它底層的核心，迴圈要自己寫。
 
 <!-- if pypi -->
 ```bash
@@ -28,10 +28,12 @@ pip install karyo
 |---|---|---|
 | `AskModel(messages)` | 把訊息送給模型 | `want.start(want.answer_all(pieces))`，或逐段 `answer(piece)` 再 `end()` |
 | `MayCall(name, args)` | 決定能不能執行，可以先問人 | `want.run()` 或 `want.refuse(why)` |
-| `CallTool(name, args)` | 執行 tool | `want.start(work)`，或 `done(result)`、`fail(why)` |
+| `CallTool(name, args)` | 執行 tool | `want.start(tools)`，或 `done(result)`、`fail(why)` |
 | `TurnOver(how)` | 不必處理。`how` 是 `ok`、`stopped`、`failed`、`refused` 或 `suspended` | |
 
 `want.start(work)` 接受一個 coroutine，跟迴圈並行執行，不再需要時會自動取消。回傳值就是結果；丟出的 exception 會變成模型看得到的錯誤。
+
+`want.start(tools)` 接受你所有的 tool，也就是一個用名稱對應函式的 dict。模型指定哪一個，就用它寫的參數執行哪一個。名稱或參數寫錯了，也會變成模型看得到的錯誤。
 
 下面的例子都用同一個迴圈：
 
@@ -71,7 +73,7 @@ pip install karyo
 
 <!-- code: keep.py -->
 
-有 session 時，每一步都會在 tool 開始前寫進檔案。沒有 call 會自己跑第二次：模型會被告知哪些被中斷了；哪些可以安全地重跑，用 `rerun` 指定。
+有 session 時，每一步都會在 tool 開始前寫進檔案。沒有 call 會自己跑第二次：模型會被告知哪些被中斷了；哪些可以安全地重跑，用 `rerun` 指定。Rust 和 Node 也能讀同一個檔案。
 
 ## sub-agent
 
