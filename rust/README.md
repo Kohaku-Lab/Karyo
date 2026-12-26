@@ -4,7 +4,7 @@ Karyo is a library that runs the loop of an agent: ask the model, run the tool c
 
 It never calls a model or runs a tool itself. You give it what happened, and it gives back a list of **wants**: ask the model, may this call run, run this tool. It keeps the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation and the record to go on from.
 
-```
+```sh
 cargo add karyo
 ```
 
