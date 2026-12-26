@@ -2,8 +2,9 @@
 
     python tools/karyo/run.py [--check]
 
-Needs `karyo` and `openai`. Each piece runs in a new folder, without a key, against answers written down
-before. `--check` writes nothing and says what is different from the file.
+Needs `karyo` and `openai`, and for the other languages (doors.py) `cargo`, `npm`, Node and a C compiler: each
+takes its released package. Each piece runs in a new folder, without a key, against answers written down before.
+`--check` writes nothing and says what is different from the file.
 """
 
 import ast
@@ -15,10 +16,13 @@ import subprocess
 import sys
 import tempfile
 import threading
+from contextlib import contextmanager
 from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib.metadata import version
 from pathlib import Path
 
+import doors
 from karyo.creature import AskModel, CallTool, Kernel, MayCall, ToolCall, TurnOver
 
 SITE = Path(__file__).resolve().parents[2]
@@ -27,7 +31,6 @@ OUT = SITE / "src/data/ran.json"
 KEPT = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "PYTHONPATH", "COMSPEC", "PATHEXT", "WINDIR")
 ENV = {key: os.environ[key] for key in KEPT if key in os.environ}
 ENV |= {"PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-CASES = ("say", "order", "stop", "back", "power")
 SHOP = "Not yet: we have three. I can reserve those and order two more."
 
 
@@ -59,37 +62,41 @@ class Service(BaseHTTPRequestHandler):
         pass
 
 
-def size(folder):
+@contextmanager
+def service():
+    """That service while it runs, as the variables that lead to it."""
     server = HTTPServer(("127.0.0.1", 0), Service)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    env = ENV | {"OPENAI_API_KEY": "none", "OPENAI_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1"}
     try:
-        return run(folder, CODE / "size.py", env=env)
+        yield {"OPENAI_API_KEY": "none", "OPENAI_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1"}
     finally:
         server.shutdown()
 
 
+def size(folder):
+    with service() as env:
+        return run(folder, CODE / "size.py", env=ENV | env)
+
+
 async def hero():
-    """The first piece of the front page as it runs: which part of the picture, which line, what is said."""
+    """The first piece of the front page as it runs: which part of the picture, and what is said."""
     text = (CODE / "hero.py").read_text("utf-8")
-    lines = text.splitlines()
-    at = lambda words: next(n for n, line in enumerate(lines, 1) if words in line)  # noqa: E731
     steps = []
     fern = ToolCall("a", "water", {"it": "fern"})
     answers = iter([["I water it right now.", fern], ["The fern has its water."]])
 
     async def model(messages):
-        steps.append(["ask", at("case AskModel"), len(messages)])
+        steps.append(["ask", len(messages)])
         for piece in next(answers):
-            steps.append(["said", at("answer_all"), "water(fern)" if piece is fern else piece])
+            steps.append(["said", "water(fern)" if piece is fern else piece])
             yield piece
 
     async def water(it):
         kept = [row["type"] for row in agents[0].session.rows()]
         assert "call" in kept, kept
-        steps.append(["rows", at("VaultStorage("), len(kept)])
-        steps.append(["call", at("case CallTool"), f"water({it})"])
-        steps.append(["result", at("tools[name]"), f"The {it} has a litre."])
+        steps.append(["rows", len(kept)])
+        steps.append(["call", f"water({it})"])
+        steps.append(["result", f"The {it} has a litre."])
         return f"The {it} has a litre."
 
     agents = []
@@ -100,22 +107,22 @@ async def hero():
             agents.append(self)
 
         def put(self, content, *args, **how):
-            steps.append(["put", at("kernel.put"), content])
+            steps.append(["put", content])
             return super().put(content, *args, **how)
 
         async def __anext__(self):
             want = await super().__anext__()
             if isinstance(want, MayCall):
-                steps.append(["may", at("case MayCall():"), f"{want.name}({want.args['it']})"])
+                steps.append(["may", f"{want.name}({want.args['it']})"])
                 run_it = want.run
 
                 def decided(*args, **how):
-                    steps.append(["decide", at("want.run()"), "run"])
+                    steps.append(["decide", "run"])
                     return run_it(*args, **how)
 
                 want.run = decided
             elif isinstance(want, TurnOver):
-                steps.append(["over", at("case TurnOver"), want.how])
+                steps.append(["over", want.how])
             return want
 
     names = {"model": model, "tools": {"water": water}}
@@ -142,7 +149,7 @@ def everything():
             return home / name
 
         cases = {}
-        for name in CASES:
+        for name in doors.CASES:
             cases[name] = {}
             for which in ("home", "karyo"):
                 there = folder(f"{name}-{which}")
@@ -154,15 +161,27 @@ def everything():
         os.chdir(folder("hero"))
         steps = asyncio.run(hero())
         os.chdir(SITE)
-        return {
-            "day": date.today().isoformat(),
+        smallest = "python/examples/1_smallest.py"
+        python = {
+            "version": version("karyo"),
             "hero": steps,
-            "first": run(folder("first"), CODE / "first.py"),
+            "first": {"code": doors.smallest(smallest), "printed": run(folder("first"), doors.LIBRARY / smallest)},
             "size": size(folder("size")),
             "lines": shown_lines(),
-            "cases": cases,
             "parts": parts,
+        }
+        typescript = doors.typescript(home, service, cases)
+        for way in (rust := doors.rust(home, service, cases), typescript):
+            if any(way[key] != python[key] for key in ("size", "hero")) or way["first"]["printed"] != python["first"]["printed"]:
+                sys.exit(f"another turn than in Python: {way}")
+        return {
+            "day": date.today().isoformat(),
+            "cases": cases,
             "docs": docs,
+            "python": python,
+            "rust": rust,
+            "typescript": typescript,
+            "c": doors.c(home, rust["version"]),
         }
 
 
@@ -173,4 +192,6 @@ if __name__ == "__main__":
         other = [key for key in now if key != "day" and now[key] != kept.get(key)]
         sys.exit(f"different now: {other}" if other else 0)
     OUT.write_text(json.dumps(now, ensure_ascii=False, indent=1) + "\n", "utf-8", newline="\n")
-    print(len(now["parts"]) + len(now["docs"]) + 2 * len(now["cases"]) + 3, "pieces ran")
+    count = len(now["docs"]) + 1
+    count += sum(3 + len(now[door]["parts"]) + len(now[door].get("docs", ())) + 2 * len(now["cases"]) for door in ("python", "rust", "typescript"))
+    print(count, "pieces ran")

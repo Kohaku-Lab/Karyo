@@ -1,12 +1,14 @@
 import cases from './cases.mjs'
 import docs from './docs.mjs'
 import home from './home.mjs'
+import languages from './languages.mjs'
 import readme from './readme.json' with { type: 'json' }
 import shared from './shared.mjs'
 import terrarium from './terrarium.mjs'
+import yours from './yours.mjs'
 
 export const CODES = ['en', 'zh-TW', 'zh-CN']
-const all = { ...cases, ...docs, ...home, ...readme, ...shared, ...terrarium }
+const all = { ...cases, ...docs, ...home, ...languages, ...readme, ...shared, ...terrarium, ...yours }
 const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /** `code`, **bold** and [text](address) become HTML; an address that starts with `/` gets the language in front. */
@@ -24,7 +26,7 @@ export function wordsFor(code) {
     return all[key][at]
   }
   const t = (key, values = {}) => markup(text(key), code).replace(/\{(\w+)\}/g, (_, name) => values[name])
-  return Object.assign(t, { text })
+  return Object.assign(t, { text, has: (key) => key in all })
 }
 
 /** The same words as they are written, for a page of Markdown. */

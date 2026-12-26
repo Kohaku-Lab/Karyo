@@ -15,6 +15,8 @@ function sidebar(t, code) {
   const there = (file) => existsSync(new URL(`./.docs/${code}/${file}`, import.meta.url))
   return [
     { text: word('side.start'), items: ['README.md', 'choices.md'] },
+    { text: word('side.subjects'), items: ['messages.md', 'calls.md', 'stop.md', 'lines.md', 'sessions.md', 'rules.md', 'parts.md'] },
+    { text: word('side.languages'), items: ['rust.md', 'typescript.md', 'c.md'] },
     { text: word('side.examples'), items: [...library.examples.map(({ name }) => `examples/${name}.md`), 'examples/helpers.md'] },
     { text: word('side.host'), items: ['host.md', 'format.md'].filter(there) },
     { text: word('side.reference'), items: [{ file: 'reference/README.md', text: 'creature' }, { file: 'reference/core.md', text: 'creature.core' }] },
@@ -41,7 +43,7 @@ function settings(code) {
       wordmark: [{ text: 'Karyo', tone: 'plain' }],
       logo: './src/pictures/mark-small.svg',
       favicon: './src/pictures/mark-small.svg',
-      image: './src/pictures/card.png',
+      image: `./src/pictures/card-${code}.png`,
       homeUrl: '/{locale}',
       nav,
     },

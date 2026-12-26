@@ -46,12 +46,8 @@ jobs:
       - run: node scripts/in_a_browser.ts firefox
       - run: node scripts/measure.ts
       - run: mkdir ../dist && npm pack --pack-destination ../dist
-      # What is published, in a project that has nothing else.
-      - run: |
-          mkdir "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new"
-          npm init -y > /dev/null && npm install "$GITHUB_WORKSPACE"/dist/*.tgz
-          sed 's#"../dist/index.js"#"@kohaku-lab/karyo"#' "$GITHUB_WORKSPACE/wasm/examples/smallest.ts" > smallest.mts
-          node smallest.mts
+      # What is published, as its README has a newcomer try it: in an empty folder.
+      - run: node scripts/as_a_newcomer.ts ../dist/*.tgz
       - uses: actions/upload-artifact@v7
         with:
           name: dist-wasm

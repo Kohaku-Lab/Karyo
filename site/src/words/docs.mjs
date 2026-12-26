@@ -1,9 +1,16 @@
 /** Words around the docs. An example has a title and one line that says what it shows. */
 export default {
   'side.start': ['Karyo', 'Karyo', 'Karyo'],
+  'side.subjects': ['One subject each', '各個主題', '各个主题'],
+  'side.languages': ['Other languages', '其他語言', '其他语言'],
   'side.examples': ['Examples', '範例', '示例'],
   'side.host': ['A host of your own', '自己寫 host', '自己写 host'],
   'side.reference': ['Reference', 'API', 'API'],
+  'docs.host': [
+    'The Rust and TypeScript code runs on the small host file from the pages [Rust](rust.md) and [TypeScript](typescript.md).',
+    'Rust 和 TypeScript 的程式用到一個小小的 host 檔案，在 [Rust](rust.md) 和 [TypeScript](typescript.md) 兩頁都有。',
+    'Rust 和 TypeScript 的代码都运行在一个很小的 host 文件上，见 [Rust](rust.md) 和 [TypeScript](typescript.md) 两页。',
+  ],
   'docs.prints': ['It prints:', '輸出：', '输出：'],
   'docs.english': ['This page is in English.', '這一頁目前只有英文。', '这一页目前只有英文。'],
   'module.karyo.creature': ['Every name you can import, with what it takes.', '所有能 import 的名稱和參數。', '所有能 import 的名称和参数。'],
@@ -18,7 +25,7 @@ export default {
   'group.A call': ['A call', 'tool call', '工具调用'],
   'group.What goes in': ['What goes in', '送進去的內容', '送进去的内容'],
   'group.Besides': ['Besides', '其他', '其他'],
-  'example.1_smallest': [['The smallest agent', 'A model and a loop, with no tool.'], ['最小的 agent', '一個模型、一個迴圈，沒有 tool。'], ['最小的 Agent', '一个模型、一个循环，没有工具。']],
+  'example.1_smallest': [['The smallest agent', 'A model, one tool and one message.'], ['最小的 agent', '一個模型、一個 tool、一則訊息。'], ['最小的 Agent', '一个模型、一个工具、一条消息。']],
   'example.2_tools': [
     ['Tools', 'At once, in order and in the background; a word in between; a stop.'],
     ['Tool', '平行、照順序、背景執行；中途插話；停止。'],

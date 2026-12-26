@@ -1,9 +1,12 @@
 ---
 title: Kernel
 summary: 从第一行到重启后接着做，一个 Agent 的完整写法。这里的每段代码都不需要 API 密钥就能跑。
+of: 780b9f242c
 ---
 
 `Kernel` 就是一个完整的 Agent，只差该由你写的部分。发生的事用 `put` 送进去，`async for` 会告诉你它要什么：调用模型、决定某次工具调用能不能执行、执行工具。你做完之后，把结果回给同一个 want。
+
+`Kernel` 只有 Python 有。[Rust](rust.md)、[TypeScript 和 JavaScript](typescript.md) 以及 [C](c.md) 用的是它底层的核心，循环要自己写。
 
 <!-- if pypi -->
 ```bash
@@ -15,7 +18,7 @@ pip install karyo
 <!-- end -->
 ## 一个完整的 Agent
 
-<!-- code: karyo/first.py -->
+<!-- code: smallest.py -->
 
 这里模型的回复是事先写好的。接真实模型时，它同样是一个 async generator：收到消息列表，服务返回什么就 yield 什么，文字或 `ToolCall`。[接上真的模型](examples/with_a_real_model.md)有现成的写法，支持任何兼容 OpenAI API 的服务。
 

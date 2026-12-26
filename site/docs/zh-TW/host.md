@@ -1,6 +1,7 @@
 ---
 title: host 要做的事
 summary: host 必須做哪些事、照什麼順序，以及哪些事絕對不能做。
+of: 10d8f58b05
 ---
 
 host 是包在 `Core` 外面的程式：把 want 送到模型、tool 和硬碟，再把結果帶回來。`python/karyo/creature/aio.py` 裡的 `Kernel` 就是一個用 asyncio 寫的 host。這一頁寫給要用其他語言或 runtime 自己寫 host 的人；只用 `Kernel` 的話不必讀。
@@ -26,7 +27,7 @@ while 程式還在執行:
 | `Cancel(request=)`、`Cancel(question=)`、`Cancel(wait=)` | 結束它 | 不用回答 | |
 | `Cancel(call=)` | 要求 tool 停止 | 還是要回 `ToolResult`：`stopped`，如果它先跑完了就是 `ok` | 不會開始新的一輪 |
 | `CommitRows(up_to)` | 把到這一筆為止的紀錄寫進硬碟，同時其他工作照常進行 | `RowsCommitted(up_to)` 或 `RowsNotCommitted(up_to)` | 等待這些紀錄的 call 不會開始 |
-| `ComposeMessages(ticket, ...)`，只在 `compose` 時 | 替這些 event 寫成訊息 | `MessagesComposed`：有 event 就至少一則訊息，`now_in_background` 裡每個 call 各一段文字 | 這一輪停在原地 |
+| `ComposeMessages(ticket, ...)`，只在 `compose` 時 | 替這些 event 寫成訊息 | `MessagesComposed`：有 event 就至少一則訊息；event 沒什麼好說的話，用 `drop_events` 略過（這時只有對話還欠一則回覆，或加上 `ask_anyway`，才會呼叫模型）。`now_in_background` 裡每個 call 各一段文字。期間新到的 event 也能寫進去，在 `also` 列出來 | 這一輪停在原地 |
 | `ChooseEvents(ticket, at, events)`，只在 `choose` 時 | 決定這一輪要讀哪些。時機有四種：call 還在跑時有人說話（`running`，挑了訊息，call 就移到背景）、一則回覆的 call 都結束（`calls`）、這一輪正要結束（`end`）、目前沒有任何一輪在跑（`idle`） | 回一次 `EventsChosen(ticket, numbers)`，一個都不選也要回；選了就繼續，沒選就結束 | 這一輪停在原地，也不會開始新的一輪；`running` 時則等 call 結束後繼續 |
 | `WrapUpTurn(ticket, ...)`，只在 `wrap_up` 時 | 一輪結束前該做的事 | `TurnWrappedUp(ticket)` | 不會開始新的一輪 |
 | `WaitForModel(request)`，只在 `wait` 時 | 等到模型服務恢復 | `WaitOver(request, why)` | 這一輪停在原地，直到有人說話（`retry_on_message=False` 時除外）或被停止 |
@@ -46,7 +47,7 @@ while 程式還在執行:
 | `PauseTurns()`、`ResumeTurns()` | 在恢復之前不開始新的一輪；正在跑的會繼續 |
 | `StopTurn()`、`StopCall(call)` | 停止這一輪，或單一 call。用 `for_event`、`for_waiting`、`not_needed` 說明原因 |
 | `MoveToBackground(call)`、`UnblockBehind(call)` | 這一輪不再等這個 call；或排在它後面的 call 不再等它 |
-| `SwitchLine(line)`、`AskAgain()` | 換到另一條對話；或請模型重新回答最後一則 |
+| `SwitchLine(line)`、`AskAgain()` | 換到另一條對話；或請模型重新回答最後一則。加上 `keep_turn`，進行中的這一輪會繼續，例如在送出這次請求之前先縮短對話 |
 | `CommitAgain()`、`SkipCommit()` | 寫入失敗之後怎麼辦 |
 | `Close(stop=)` | 不再開始新的一輪 |
 
@@ -59,12 +60,16 @@ while 程式還在執行:
 5. 回覆的每一段照原本的順序，一收到就送進去。模型寫完一個 call，它就會開始執行，不必等整則回覆。
 6. 同一時刻發生的事放進同一次 step：`step(SwitchLine(line), Event("something else"))` 就是一次編輯。拆成兩次，中間可能會因為等待中的 event 開始新的一輪。
 
+## 寫在文字裡的 call
+
+有些模型不支援 tool call，會把 call 寫在回覆的文字裡，由你自己找出來。把它送進核心時，`id` 留空：`ModelCalled(request, ToolCall("", name, args))`。模型的訊息就只會有文字，這種 call 也不會各自有一則回應它的訊息：等這一輪所有的 call 都結束，結果會跟期間收到的其他內容一起隨 `ComposeMessages` 交給你，由你全部寫成一則訊息，或每個結果各寫一則。移到背景的 call 會列在 `now_in_background`，要在訊息裡說明，因為 `background_texts` 裡屬於它的文字不會用到。停止之後才結束的 call，會變成一則使用者訊息，內容就是它的 `ToolResult`。
+
 ## 絕對不能做的事
 
-- **沒有寫進硬碟，就不能回 `RowsCommitted`。**要回 `RowsNotCommitted(up_to)`。這樣紀錄還沒寫入的 call 都不會開始，模型則繼續輸出，由你決定下一步：`CommitAgain` 會再發出一個 `CommitRows`；`SkipCommit` 讓這些 call 在沒有紀錄的情況下開始。兩種情況下紀錄都還在 session 裡，下次寫入成功時會一起存進硬碟。「在硬碟上」的保證由你的 storage 決定。程式被砍掉時，`VaultStorage` 已寫入的內容都在；斷電或系統當機時，最後幾次寫入可能遺失，但檔案不會損毀。
-- **同一個 call 不能跑兩次。**重啟之後，只有你在 `ResumePoint` 裡設了 `rerun` 的 call，core 才會再發出 `CallTool`，例如問使用者的問題，重問一次沒有副作用。其他的都會告訴模型已經遺失。
-- **兩個 core 不能用同一個名稱寫入。**`session.writer(name)` 會拒絕第二個。
-- **送進去的內容不能再修改。**core 保留的就是那個物件本身。在 Python 裡也可以送你自己類別的物件：讓它的 `__content__()` 方法回傳文字、數字、list 或 dict，session 存的就是這個回傳值。
+- **沒有寫進硬碟，就不能回 `RowsCommitted`**。要回 `RowsNotCommitted(up_to)`。這樣紀錄還沒寫入的 call 都不會開始，模型則繼續輸出，由你決定下一步：`CommitAgain` 會再發出一個 `CommitRows`；`SkipCommit` 讓這些 call 在沒有紀錄的情況下開始。兩種情況下紀錄都還在 session 裡，下次寫入成功時會一起存進硬碟。「在硬碟上」的保證由你的 storage 決定。程式被砍掉時，`VaultStorage` 已寫入的內容都在；斷電或系統當機時，最後幾次寫入可能遺失，但檔案不會損毀。
+- **同一個 call 不能跑兩次**。重啟之後，只有你在 `ResumePoint` 裡設了 `rerun` 的 call，core 才會再發出 `CallTool`，例如問使用者的問題，重問一次沒有副作用。其他的都會告訴模型已經遺失。
+- **兩個 core 不能用同一個名稱寫入**。`session.writer(name)` 會拒絕第二個。
+- **送進去的內容不能再修改**。要改就用 `line[3].changed(content=...)` 分出新的一條，它仍然算同一則訊息。core 保留的就是那個物件本身。在 Python 裡也可以送你自己類別的物件：讓它的 `__content__()` 方法回傳文字、數字、list 或 dict，session 存的就是這個回傳值。
 
 ## 太晚、重複或不存在的回報
 

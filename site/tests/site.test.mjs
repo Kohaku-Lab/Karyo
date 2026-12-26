@@ -1,10 +1,12 @@
 /** The built site as a reader gets it. Builds into dist/ first: npm test. */
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { before, test } from 'node:test'
 import there from '../src/data/there.json' with { type: 'json' }
+import DOORS from '../src/snippets/karyo/languages.mjs'
 import { CODES, missing } from '../src/words/index.mjs'
 
 const site = path.resolve(import.meta.dirname, '..')
@@ -38,6 +40,29 @@ test('no link inside the site leads nowhere, and no id is there twice', () => {
     }
   }
   assert.deepEqual(wrong, [])
+})
+
+test('each language of the front page has its own code everywhere, and a first page in the docs', () => {
+  const names = Object.keys(DOORS)
+  for (const code of CODES) {
+    const html = pages[`/${code}`]
+    const shown = (name) => [...html.matchAll(new RegExp(`class="door" data-door="${name}"`, 'g'))].length
+    for (const name of names) assert.equal(shown(name), shown('python'), `${code} ${name}`)
+    if (there.pypi) for (const { get } of Object.values(DOORS)) assert.ok(html.includes(get), get)
+    for (const turn of Object.values(JSON.parse(html.match(/data-steps="([^"]+)"/)[1].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&amp;', '&')))) assert.ok(turn.length > 5 && turn.every(({ line }) => line > 0))
+    assert.equal([...html.matchAll(/class="spot"/g)].length, 5 * names.length)
+    for (const page of ['rust', 'typescript', 'c']) assert.ok(pages[`/${code}/docs/${page}`].includes('<pre'), page)
+  }
+})
+
+test('a translation was made of the English text as it is now', () => {
+  const old = []
+  for (const file of fs.globSync('zh-*/*.md', { cwd: path.join(site, 'docs') })) {
+    const now = createHash('sha256').update(fs.readFileSync(path.join(site, 'docs/en', path.basename(file)), 'utf8').replaceAll('\r\n', '\n')).digest('hex').slice(0, 10)
+    const of = fs.readFileSync(path.join(site, 'docs', file), 'utf8').match(/^of: (\w+)$/m)?.[1]
+    if (of !== now) old.push(`docs/${file}: see what changed in the English page, then write "of: ${now}"`)
+  }
+  assert.deepEqual(old, [])
 })
 
 test('what does not exist yet is not on a page', () => {

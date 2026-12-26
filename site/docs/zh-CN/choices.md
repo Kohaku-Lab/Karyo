@@ -1,6 +1,7 @@
 ---
 title: Karyo 决定了什么、怎么改
 summary: 你没有另外指定时 Karyo 会怎么做，以及每一项的改法。
+of: f1a6317a3f
 ---
 
 Agent 该是什么样子，Karyo 没有意见。它管好一轮的顺序，每个决定都有默认值，所以最小的 Agent 可以很短。默认值全都能改：用选项、在合适的时候发出一个指令，或对 want 给出不同的回答。选项指的是 `Kernel(...)` 和 `Core(...)` 的参数。大写开头、又不是 want 的名称是送进去的指令，来自 `karyo.creature.core`：`kernel.step(PauseTurns())`。
