@@ -222,7 +222,7 @@
   "tools.py": "The fern has its water, one after the other.\nThe moss has its water, one after the other.\n5 pages about shade\nThe user does not want that.\n"
  },
  "python": {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "hero": [
    [
     "put",
@@ -295,7 +295,7 @@
   }
  },
  "rust": {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "hero": [
    [
     "put",
@@ -430,7 +430,7 @@
   }
  },
  "c": {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "code": "/* The smallest agent in C: a model, one tool, one message. The answers are written down before. */\n#include <stdio.h>\n\n#include \"karyo.h\"\n#include \"karyo_pack.h\"\n\n/* ---- Packing: one function for each input that this host sends. ---- */\n\nstatic void put_text(karyo_bytes *to, const char *name, const char *text) {\n    karyo_put_str(to, name), karyo_put_str(to, text);\n}\n\n/* The beginning of an input: how many fields it has, its type, and the number it is about. */\nstatic void put_input(karyo_bytes *to, size_t fields, const char *type, const char *name, uint64_t no) {\n    karyo_put_map(to, fields), put_text(to, \"type\", type);\n    karyo_put_str(to, name), karyo_put_uint(to, no);\n}\n\nstatic void put_event(karyo_bytes *to, const char *content) {\n    karyo_put_map(to, 2), put_text(to, \"type\", \"event\"), put_text(to, \"content\", content);\n}\n\nstatic void put_said(karyo_bytes *to, uint64_t request, const char *content) {\n    put_input(to, 3, \"model_said\", \"request\", request), put_text(to, \"content\", content);\n}\n\nstatic void put_result(karyo_bytes *to, uint64_t call, const char *content) {\n    put_input(to, 3, \"tool_result\", \"call\", call), put_text(to, \"content\", content);\n}\n\nstatic void put_called(karyo_bytes *to, uint64_t request, const char *id, const char *name, const char *args) {\n    put_input(to, 3, \"model_called\", \"request\", request);\n    karyo_put_str(to, \"tool_call\"), karyo_put_map(to, 3);\n    put_text(to, \"id\", id), put_text(to, \"name\", name), put_text(to, \"args\", args);\n}\n\nstatic void put_yes(karyo_bytes *to, uint64_t question) {\n    put_input(to, 3, \"call_decided\", \"question\", question);\n    karyo_put_str(to, \"decision\"), karyo_put_map(to, 1);\n    karyo_put_str(to, \"run\"), karyo_put_map(to, 0);\n}\n\n/* ---- The host. ---- */\n\nint main(void) {\n    karyo *one;\n    karyo_bytes in = {0};\n    int asked = 0, status = karyo_open(NULL, 0, &one);\n    karyo_put_list(&in, 1), put_event(&in, \"How is the fern?\");\n    while (status == KARYO_OK && in.length > 0) {\n        status = karyo_step(one, in.at, in.length);\n        in.length = 0;\n        size_t length;\n        karyo_value want, out = {karyo_out(one, &length), NULL};\n        out.end = out.at + length;\n        for (size_t left = karyo_items(out, &want); left > 0; left--, want = karyo_behind(want)) {\n            karyo_value type = karyo_field(want, \"type\");\n            if (karyo_is(type, \"ask_model\")) {\n                uint64_t request = karyo_uint(karyo_field(want, \"request\"));\n                karyo_put_list(&in, 2);\n                if (asked++ == 0) put_called(&in, request, \"a\", \"look\", \"fern\");\n                else put_said(&in, request, \"It is dry.\");\n                put_input(&in, 2, \"model_done\", \"request\", request);\n            } else if (karyo_is(type, \"may_call\")) {\n                karyo_put_list(&in, 1), put_yes(&in, karyo_uint(karyo_field(want, \"question\")));\n            } else if (karyo_is(type, \"call_tool\")) {\n                puts(\"look at the fern\");\n                karyo_put_list(&in, 1), put_result(&in, karyo_uint(karyo_field(want, \"call\")), \"dry\");\n            } else if (karyo_is(type, \"turn_over\")) {\n                puts(\"It is dry. The turn is over.\");\n            }\n        }\n    }\n    if (status != KARYO_OK) puts(karyo_error(one));\n    free(in.at);\n    karyo_free(one);\n    return status;\n}\n",
   "smallest": "look at the fern\nIt is dry. The turn is over.\n"
  }
