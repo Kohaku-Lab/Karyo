@@ -16,7 +16,7 @@ export type { Content };
 export { ToolCall } from "./protocol.ts";
 export type { Act, CallEnd, Decision, EventKind, Input, KeptRow, Message, Options, Piece, ResumePoint, Retry, Run, Said, Start, State, TurnEnd, TurnEvent, WaitingEvent, Want } from "./protocol.ts";
 export { AskModel, CallTool, ChooseEvents, ComposeMessages, Kernel, MayCall, Temporary, WaitForModel, WrapUpTurn } from "./kernel.ts";
-export type { KernelOptions, KernelWant, Notice, OpenCall, PutOptions, Turn, TurnOver } from "./kernel.ts";
+export type { KernelOptions, KernelWant, Notice, OpenCall, PutOptions, Tools, Turn, TurnOver, WhichCall } from "./kernel.ts";
 export { MemoryStorage } from "./storage.ts";
 export type { Storage } from "./storage.ts";
 

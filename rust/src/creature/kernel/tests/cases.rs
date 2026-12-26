@@ -367,8 +367,8 @@ fn work_that_panics_and_a_second_call_with_one_id_fail_and_hold_nothing_up() {
     let news = Arc::<Mutex<Vec<String>>>::default();
     let heard = news.clone();
     let on_news = move |one: &News| {
-        if let News::ModelFailed { why, again: None } = one {
-            locked(&heard).push(why.clone());
+        if matches!(one, News::RequestFailed { again: None, .. } | News::WorkFailed { .. }) {
+            locked(&heard).push(one.to_string());
         }
     };
     let kernel = Kernel::builder().on_news(on_news).open().unwrap();
@@ -380,7 +380,10 @@ fn work_that_panics_and_a_second_call_with_one_id_fail_and_hold_nothing_up() {
     assert_eq!(kernel.put("one").wait(), TurnEnd::Failed);
     kernel.all_done().wait();
     assert!(contents(&kernel)[2].contains("on purpose"));
-    assert_eq!(locked(&news).len(), 1);
+    // Whoever runs the program hears of both, and not the model alone.
+    let news = std::mem::take(&mut *locked(&news));
+    assert_eq!(news[0], "the tool work failed: it has panicked: on purpose");
+    assert!(news.len() == 2 && news[1].contains("has a call \"b\" already"), "{news:?}");
     kernel.close().wait().unwrap();
     way.join().unwrap();
 }
@@ -556,8 +559,10 @@ fn a_dropped_line_is_asked_again_with_one_option_and_without_it_the_turn_says_so
     let told = Arc::<Mutex<Vec<String>>>::default();
     let heard = told.clone();
     let news = move |one: &News| {
-        if let News::ModelFailed { .. } = one {
+        if matches!(one, News::RequestFailed { .. }) {
             locked(&heard).push(one.to_string());
+        } else if matches!(one, News::Notice(Notice::AnswerTakenBack(_))) {
+            locked(&heard).push("taken back".into());
         }
     };
     let first = Duration::from_millis(1);
@@ -589,7 +594,8 @@ fn a_dropped_line_is_asked_again_with_one_option_and_without_it_the_turn_says_so
     }
     assert_eq!((turn.wait(), kernel.last_answer()), (TurnEnd::Ok, Some("Hello.".into())));
     let told = locked(&told);
-    assert!(told.len() == 2 && told[1].ends_with("asked again in 2ms"), "{told:?}");
+    assert!(told.len() == 4 && told[2] == "taken back", "{told:?}");
+    assert!(told[3].ends_with("made again in 2ms"), "{told:?}");
 
     let kernel = quiet().open().unwrap();
     let turn = kernel.put("Hi.");
@@ -621,8 +627,14 @@ fn a_stop_says_what_goes_on_and_everything_is_stopped_with_one_call() {
     kernel.put("Are you there?");
     let ask = asked(&kernel);
     let going = kernel.stop();
-    assert_eq!(going, [(search.call, "a".into(), "search".into())]);
+    let [one] = &going[..] else {
+        panic!("one goes on: {going:?}");
+    };
+    assert_eq!((one.call, &*one.id, &*one.name), (search.call, "a", "search"));
     assert!(ask.is_cancelled() && !search.is_cancelled());
+    kernel.stop_call("another");
+    kernel.stop_call(99);
+    assert!(!search.is_cancelled());
     kernel.stop_all();
     assert!(search.is_cancelled() && kernel.stop().is_empty());
     search.stopped("three files read");
@@ -642,6 +654,40 @@ fn a_stop_says_what_goes_on_and_everything_is_stopped_with_one_call() {
         (end.how, last.content().unwrap().as_str()),
         (Some(CallEnd::Stopped), "And now?")
     );
+}
+
+#[test]
+fn what_a_tool_says_after_a_stop_is_how_far_it_came() {
+    let news = Arc::<Mutex<Vec<String>>>::default();
+    let heard = news.clone();
+    let on_news = move |one: &News| {
+        if !matches!(one, News::Notice(_)) {
+            locked(&heard).push(one.to_string());
+        }
+    };
+    let kernel = Kernel::builder().on_news(on_news).open().unwrap();
+    let far = "97 of 200 files";
+    let halfway = "[stopped while it ran: it may have done some of its work]";
+    for (how, says) in [(Some(Ok(far)), far), (Some(Err(far)), far), (None, halfway)] {
+        let turn = kernel.put("Look.");
+        let search = runs(&kernel, "a", "search");
+        match how {
+            Some(how) => search.start_thread(move |want| {
+                while !want.is_cancelled() {
+                    thread::yield_now();
+                }
+                how.map(String::from)
+            }),
+            None => search.start(|_| pending::<Result<String, String>>()),
+        }
+        kernel.stop();
+        assert_eq!(turn.wait(), TurnEnd::Stopped);
+        kernel.all_done().wait();
+        let line = kernel.line();
+        let end = line.messages().last().unwrap();
+        assert_eq!((end.content().unwrap().as_str(), end.how), (says, Some(CallEnd::Stopped)));
+    }
+    assert!(locked(&news).is_empty());
 }
 
 #[test]

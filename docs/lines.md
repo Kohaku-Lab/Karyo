@@ -18,4 +18,4 @@ summary = Message("user", "[Before: the fern is green.]")
 kernel.switch(kernel.line.grow(summary, slice(2, None)))
 ```
 
-In TypeScript and C the input is `switch_line`: [format.md](format.md).
+In TypeScript that is `kernel.switch([[0, 2]], { content: "Water it." })`, and in C the input `switch_line`: [format.md](format.md).

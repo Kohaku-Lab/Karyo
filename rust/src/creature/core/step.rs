@@ -8,7 +8,7 @@ use super::course::{Course, Stops};
 use super::keeping::Keeping;
 use super::Misuse;
 use crate::creature::conversation::{Line, Message};
-use crate::creature::protocol::{Input, Recorder, ResumePoint, Row, Want};
+use crate::creature::protocol::{Input, Notice, Recorder, ResumePoint, Row, Want};
 use crate::creature::vocab::{CallEnd, CallNo, Content, RowNo, Run, StopFor, Tag, ToolCall};
 
 /// What a step wants, in its order.
@@ -55,8 +55,11 @@ impl Default for Options {
 pub struct Texts<C> {
     /// It goes on in the background. Not used with `Options::compose`.
     pub background_text: C,
-    /// It was stopped before it began.
+    /// It was stopped before it began, or before somebody said whether it may.
     pub stopped_text: C,
+    /// It was stopped while it ran, and said nothing of its own. Only a loop knows of that: the
+    /// `Kernel`, or a `Host`.
+    pub halfway_text: C,
     /// The program ended while it ran, or the conversation came back to it later.
     pub lost_text: C,
 }
@@ -66,6 +69,7 @@ impl Default for Texts<String> {
         Texts {
             background_text: "[it goes on, and its end is told later]".into(),
             stopped_text: "[stopped]".into(),
+            halfway_text: "[stopped while it ran: it may have done some of its work]".into(),
             lost_text: "[cut off: it may have done some of its work]".into(),
         }
     }
@@ -234,6 +238,10 @@ impl<C: Content> Core<C> {
         Ok(self.run())
     }
 
+    pub fn texts(&self) -> &Texts<C> {
+        &self.texts
+    }
+
     pub fn line(&self) -> &Line<C> {
         &self.line
     }
@@ -311,11 +319,12 @@ impl<C: Content> Core<C> {
                 if self.course.is_current(request) && !self.asking.is_whole() =>
             {
                 self.course.begun();
-                self.breaks_off();
+                self.breaks_off(false);
                 if let Some(content) = instead {
                     self.said = vec![(0, content)];
-                } else if forget && self.wrote.is_empty() {
+                } else if forget && self.wrote.is_empty() && !self.said.is_empty() {
                     self.said.clear();
+                    self.tell(Notice::AnswerTakenBack(request));
                 }
                 let said = self.close_answer();
                 self.course.failed(said, passes && self.options.wait);

@@ -19,6 +19,7 @@ async def water(it):
 
 
 async def ask_the_user(want):
+    """Until it is decided, a new message waits too. To talk on meanwhile, ask inside the tool."""
     print(f"May I {want.name} the {want.args['it']}?")
     await asyncio.sleep(0.01)  # the user thinks
     print("Yes.")
@@ -37,8 +38,8 @@ async def main():
                 want.refuse("Nothing is deleted here.")
             case MayCall():
                 want.start(ask_the_user(want))  # only this call waits, not the program
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
             case TurnOver():
                 break
     for one in kernel.line:

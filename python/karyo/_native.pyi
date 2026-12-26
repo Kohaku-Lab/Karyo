@@ -446,6 +446,14 @@ class LineSwitched:
     line: int
     def __init__(self, line: int) -> None: ...
 
+class AnswerTakenBack:
+    """What the model has said in this request was taken back, as before the request is made
+    again. It stands nowhere any more: a screen that shows it takes it away.
+    """
+
+    request: int
+    def __init__(self, request: int) -> None: ...
+
 class TurnEvent:
     """An event as a turn takes it. ``call`` and ``how``: the end of a call, whose name is
     ``sender``.
@@ -481,6 +489,7 @@ class Core:
         retry_on_message: bool = True,
         background_text: Content = None,
         stopped_text: Content = None,
+        halfway_text: Content = None,
         lost_text: Content = None,
     ) -> None: ...
     @classmethod

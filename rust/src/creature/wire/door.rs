@@ -398,6 +398,7 @@ impl Parts {
             texts: Texts {
                 background_text: Raw::Text(texts.background_text),
                 stopped_text: Raw::Text(texts.stopped_text),
+                halfway_text: Raw::Text(texts.halfway_text),
                 lost_text: Raw::Text(texts.lost_text),
             },
             options: Options::default(),
@@ -441,6 +442,7 @@ fn parts(given: &Given<'_>, beside: Kept) -> Result<(Parts, Kept), Why> {
     for (name, text) in [
         ("background_text", &mut texts.background_text),
         ("stopped_text", &mut texts.stopped_text),
+        ("halfway_text", &mut texts.halfway_text),
         ("lost_text", &mut texts.lost_text),
     ] {
         if let Some(said) = given.some_content(name)? {

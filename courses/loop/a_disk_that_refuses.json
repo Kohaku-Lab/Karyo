@@ -47,7 +47,7 @@
         {"type": "ended", "want": 1, "how": "error", "content": "the line is down", "temporary": true}
       ],
       "out": [
-        {"type": "model_failed", "why": "the line is down"},
+        {"type": "request_failed", "why": "the line is down"},
         {"type": "wait_for_model", "request": 1, "want": 2}
       ]
     },
@@ -92,7 +92,7 @@
         {"type": "ended", "want": 6, "how": "stopped"}
       ],
       "out": [
-        {"type": "model_failed", "why": "its work was stopped"},
+        {"type": "request_failed", "why": "its work was stopped"},
         {"type": "wrap_up_turn", "ticket": 3, "how": "failed", "background": [2], "want": 8}
       ]
     },

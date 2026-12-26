@@ -132,6 +132,9 @@ classes! {
     EventSettled { tag: Option<PyObject>, how: String } (tag, how);
     /// Another line is in use.
     LineSwitched { line: u64 } (line);
+    /// What the model has said in this request was taken back, as before the request is made
+    /// again. It stands nowhere any more: a screen that shows it takes it away.
+    AnswerTakenBack { request: u64 } (request);
 
     /// An event that no turn has taken. `event`: its number, for `EventsChosen`. `when`: shared,
     /// own_turn or no_wake.

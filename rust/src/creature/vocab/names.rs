@@ -35,7 +35,7 @@ names! {
     When { Shared = "shared", OwnTurn = "own_turn", NoWake = "no_wake", First = "first" } else Shared
     CallEnd {
         Ok = "ok", Error = "error", Refused = "refused", Stopped = "stopped",
-        IgnoredStop = "ignored_stop",
+        IgnoredStop = "ignored_stop", Lost = "lost",
     } else Error
     TurnEnd {
         Ok = "ok", Stopped = "stopped", Failed = "failed", Refused = "refused", Suspended = "suspended",
@@ -93,6 +93,9 @@ pub enum CallEnd {
     Stopped,
     /// It was told to stop and does not. Nobody waits any longer.
     IgnoredStop,
+    /// Nobody knows how: the program ended while it ran, or the conversation comes back to it
+    /// later. Only the core says so.
+    Lost,
 }
 
 /// How a turn ended.

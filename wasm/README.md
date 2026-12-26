@@ -2,7 +2,7 @@
 
 Karyo is a library that runs the loop of an agent: ask the model, run the tool calls it makes, send the results back, ask again. This is the package for Node, Deno and browsers, built from Rust to WebAssembly, without dependencies.
 
-It never calls a model or runs a tool itself. You give it what happened, and it gives back a list of **wants**: ask the model, may this call run, run this tool. It keeps the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation and the record to go on from.
+It never calls a model or runs a tool itself. It gives your code one request at a time, called a **want**: ask the model, may this call run, run this tool, the turn is over. It keeps the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation and the record to go on from.
 
 ```
 npm install @kohaku-lab/karyo
@@ -15,51 +15,34 @@ Save this as `smallest.mts` in an empty folder:
 <!-- code: wasm/examples/smallest.ts -->
 ```ts
 /** The smallest whole agent: a model, one tool, one message. */
-import { load } from "@kohaku-lab/karyo";
-import type { Input, Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { Message } from "@kohaku-lab/karyo";
 
 /** Your model service goes here. This one calls the tool, then answers. */
-function model(messages: Message[], request: number): Input {
-  if (messages.at(-1)!.role !== "user") {
-    return { type: "model_said", request, content: "It is dry." };
-  }
-  const tool_call = { id: "a", name: "look", args: { at: "fern" } };
-  return { type: "model_called", request, tool_call };
-}
-
-const look = (_args: unknown) => "dry";
-
-const core = (await load()).open();
-const wants = core.step({ type: "event", content: "How is the fern?" });
-let want;
-while ((want = wants.shift())) {
-  switch (want.type) {
-    case "ask_model": {
-      const { request, messages } = want;
-      const said = model(messages, request);
-      wants.push(...core.step(said, { type: "model_done", request }));
-      break;
-    }
-    case "may_call": {
-      // May this call run? Yes, as the model wrote it.
-      const { question } = want;
-      const decision = { run: {} };
-      wants.push(...core.step({ type: "call_decided", question, decision }));
-      break;
-    }
-    case "call_tool": {
-      const { call, run } = want;
-      const content = look(run.args);
-      wants.push(...core.step({ type: "tool_result", call, content }));
-      break;
-    }
+async function* model(messages: Message[]) {
+  if (messages.at(-1)!.role === "user") {
+    yield new ToolCall("a", "look", { at: "fern" });
+  } else {
+    yield "It is dry.";
   }
 }
-for (const message of core.look().messages) {
+
+const tools = {
+  look: async (_: { at: string }) => "dry",
+};
+
+const kernel = await Kernel.open();
+kernel.put("How is the fern?");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "may_call") want.run(); // may this call run? yes
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+for (const message of kernel.line) {
   const text = message.content ?? "(tool call: look)";
   console.log(message.role.padEnd(10) + text);
 }
-core.free();
 ```
 
 Then, in that folder, with Node 24 or newer:
@@ -81,8 +64,24 @@ tool      dry
 assistant It is dry.
 ```
 
-The package has no async loop of its own, no parts to use alone and no file store: you call `step` in your loop, and with the option `rows` the session hands you its rows to keep.
+`want.start(tools)` runs the tool that the model named with the arguments that it wrote. A wrong name or argument, and whatever the tool throws, is told to the model.
 
-[One in a page](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/page.html). `load` takes the bytes, a compiled module or an address of `karyo.wasm` when it does not lie beside the script, as after a bundler. Call `free()` when an agent is not needed any more. A step throws `Misuse` or `Unreadable`, with `at`, the input it is about.
+## Keep the conversation, and ask again
+
+```ts
+import { FileStorage } from "@kohaku-lab/karyo/node"; // in a page: PageStorage, from "@kohaku-lab/karyo/page"
+
+const kernel = await Kernel.open({ storage: new FileStorage("garden"), retry: true });
+```
+
+With a storage the agent goes on where it stood when the program was killed. With `retry` a request that failed is made again when waiting may help: `if (!answer.ok) throw answer;` is all that your model function needs for that. When a turn fails, `turn_over` has `why`, and `fault`, what was thrown.
+
+`kernel.stop()` ends a turn, but not its calls in the background, which it gives back; `kernel.stopAll()` ends those too.
+
+[Five programs](https://github.com/Kohaku-Lab/Karyo/tree/main/examples) go from the smallest to one that is killed and goes on, and [one is a page](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/page.html). [What Karyo decides, and how to choose otherwise](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/choices.md).
+
+## One step at a time
+
+Under `Kernel` lies `Core`, which has no loop: you call `step`, and with the option `rows` it hands you the rows to keep. [The same agent that way](https://github.com/Kohaku-Lab/Karyo/blob/main/wasm/examples/steps.ts). `load` takes the bytes, a compiled module or an address of `karyo.wasm` when it does not lie beside the script, as after a bundler. Call `free()` when an agent is not needed any more. A step throws `Misuse` or `Unreadable`, with `at`, the input it is about.
 
 [Every input and want](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/format.md) and [what a host has to do](https://github.com/Kohaku-Lab/Karyo/blob/main/docs/host.md). Karyo is also there for [Python, Rust and C](https://github.com/Kohaku-Lab/Karyo).

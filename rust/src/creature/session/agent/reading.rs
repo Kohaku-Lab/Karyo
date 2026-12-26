@@ -179,7 +179,7 @@ impl<C: Content> Reading<C> {
                 let call = fields.at("tool_call").and_then(Fields::of);
                 let text = |name| call.as_ref()?.str(name).map(String::from);
                 let call_id = text("id").filter(|id| !id.is_empty());
-                Some(Told { sender: text("name"), how: Some(CallEnd::Stopped), call_id })
+                Some(Told { sender: text("name"), how: Some(CallEnd::Lost), call_id })
             }
             "call_ended" => {
                 let call = fields.no("call").and_then(|call| self.told.get(&call));

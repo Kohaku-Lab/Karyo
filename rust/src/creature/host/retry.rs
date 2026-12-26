@@ -101,11 +101,11 @@ impl<C: Content> Host<C> {
         };
         if let Some(pause) = tries.pause() {
             let again = Some((self.timer(Waits::Model(request)), pause));
-            return self.acts.push_back(Act::ModelFailed { why, again });
+            return self.acts.push_back(Act::RequestFailed { why, again });
         }
         let why = format!("{why} (asked {} times)", tries.count);
         self.why = Some(why.clone());
-        self.acts.push_back(Act::ModelFailed { why, again: None });
+        self.acts.push_back(Act::RequestFailed { why, again: None });
         self.says(core, Input::WaitOver { request, why: WaitEnd::GaveUp });
     }
 

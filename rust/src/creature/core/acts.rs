@@ -69,7 +69,7 @@ impl<C: Content> Core<C> {
                     self.wants.push(Want::Cancel(work));
                 }
                 if matches!(work, Work::Ask(_)) {
-                    self.breaks_off();
+                    self.breaks_off(!self.asking.is_left);
                 }
             }
             Act::NeverRan(call) => self.answer_never_ran(call),

@@ -5,6 +5,7 @@ to do, a noun in front something that has happened.
 """
 
 from karyo._native import (
+    AnswerTakenBack,
     AskAgain,
     AskModel,
     CallDecided,
@@ -65,6 +66,7 @@ from karyo._native import (
 )
 
 __all__ = [
+    "AnswerTakenBack",
     "AskAgain",
     "AskModel",
     "CallDecided",

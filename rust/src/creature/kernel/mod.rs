@@ -2,6 +2,26 @@
 //!
 //! It belongs to no async runtime. A future that a want is started with is polled by the loop
 //! itself, and a closure gets a thread of its own; both may be used side by side.
+//!
+//! Where the kernel decides something, this has it otherwise:
+//!
+//! | Decision | Otherwise |
+//! |---|---|
+//! | which waiting events a turn takes, and in which order | `Options::choose`, then [`ChooseEvents::take`] |
+//! | that a turn opens at once | [`Kernel::step`] with `Input::PauseTurns` or `Input::HoldEvents` |
+//! | that calls go on in the background when a person speaks | `Options::background_on_message` |
+//! | how events become messages | `Options::compose`, then [`ComposeMessages::write`] |
+//! | whether a call may run, and beside which | [`MayCall::refuse`], [`MayCall::ordered`], [`MayCall::after`], [`MayCall::background`] |
+//! | that a message waits while you decide about a call | [`MayCall::run`] at once, and ask inside the tool |
+//! | what a restart does with a call that ran | [`Builder::rerun`] |
+//! | that a turn fails when the model does not answer | [`Builder::retry`], or `Options::wait` and [`WaitForModel::over`] |
+//! | that the model is asked again after calls | [`AskModel::skip`], [`AskModel::refuse`], [`AskModel::suspend`] |
+//! | what happens before a turn ends | `Options::wrap_up`, then [`WrapUpTurn::done`] |
+//! | that calls in the background outlive a stop | [`Kernel::stop_all`], [`Kernel::stop_call`] |
+//! | what the model reads of a call without a result | the texts of [`Builder::new`] |
+//! | that nothing runs whose record is not on disk | [`Builder::skip_commits`], [`Kernel::skip_commit`] |
+//!
+//! The same with the reasons, for every language: <https://github.com/Kohaku-Lab/Karyo/blob/main/docs/choices.md>.
 
 mod builder;
 mod later;
@@ -48,8 +68,55 @@ impl<C: Content> Clone for Kernel<C> {
     }
 }
 
-/// What may be shown besides the wants. Without somebody who listens the two faults are written
-/// to the standard error.
+/// A call that runs, or waits for its turn. `call` is its number while the program runs, `id` what
+/// the model calls it, which stays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningCall {
+    pub call: CallNo,
+    pub id: String,
+    pub name: String,
+}
+
+/// Which call is meant: a [`RunningCall`], its number, or the id that the model gave it and that
+/// a message has as its `call_id`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WhichCall {
+    Number(CallNo),
+    Id(String),
+}
+
+impl From<CallNo> for WhichCall {
+    fn from(call: CallNo) -> Self {
+        WhichCall::Number(call)
+    }
+}
+
+impl From<&RunningCall> for WhichCall {
+    fn from(one: &RunningCall) -> Self {
+        WhichCall::Number(one.call)
+    }
+}
+
+impl From<RunningCall> for WhichCall {
+    fn from(one: RunningCall) -> Self {
+        WhichCall::Number(one.call)
+    }
+}
+
+impl From<&str> for WhichCall {
+    fn from(id: &str) -> Self {
+        WhichCall::Id(id.into())
+    }
+}
+
+impl From<String> for WhichCall {
+    fn from(id: String) -> Self {
+        WhichCall::Id(id)
+    }
+}
+
+/// What may be shown besides the wants. Without somebody who listens the faults are written to the
+/// standard error.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum News {
@@ -59,11 +126,18 @@ pub enum News {
         up_to: RowNo,
         why: StorageError,
     },
-    /// The model did not answer. `again`: it is asked again after so long; None when the turn
-    /// fails, or when the program waits itself.
-    ModelFailed {
+    /// A request to the model has failed, for its service or for a fault of the program. `again`:
+    /// it is made again after so long; None when the turn fails, or when the program waits itself.
+    /// When half an answer was taken back, `Notice::AnswerTakenBack` says so before.
+    RequestFailed {
         why: String,
         again: Option<Duration>,
+    },
+    /// The work that another want was started with has failed, such as a tool, whose fault the
+    /// model reads too.
+    WorkFailed {
+        what: String,
+        why: String,
     },
 }
 
@@ -72,10 +146,11 @@ impl fmt::Display for News {
         match self {
             News::Notice(notice) => write!(to, "{notice:?}"),
             News::CommitRefused { why, .. } => write!(to, "the session cannot be written: {why}"),
-            News::ModelFailed { why, again: None } => write!(to, "the model did not answer: {why}"),
-            News::ModelFailed { why, again: Some(after) } => {
-                write!(to, "the model did not answer: {why}; it is asked again in {after:?}")
+            News::RequestFailed { why, again: None } => write!(to, "the request failed: {why}"),
+            News::RequestFailed { why, again: Some(after) } => {
+                write!(to, "the request failed: {why}; it is made again in {after:?}")
             }
+            News::WorkFailed { what, why } => write!(to, "{what} failed: {why}"),
         }
     }
 }
@@ -134,7 +209,8 @@ impl From<String> for Event<String> {
 }
 
 /// How the turn of an event ends, once it has: awaited, or waited for with `wait`. `Suspended`
-/// when the kernel was closed before.
+/// when the kernel was closed before. It is there as soon as the turn is over, perhaps before the
+/// loop has come to its `Want::TurnOver`: who prints in both places needs an order of their own.
 pub struct Turn {
     tag: Tag,
     over: Later<TurnEnd>,
@@ -217,17 +293,27 @@ impl<C: Carried> Kernel<C> {
         locked(&self.0.state).core.in_turn()
     }
 
-    /// The calls that run or wait: number, id and name.
-    pub fn open_calls(&self) -> Vec<(CallNo, String, String)> {
+    /// The calls that run or wait.
+    pub fn open_calls(&self) -> Vec<RunningCall> {
         self.calls(|_, _| true)
     }
 
-    fn calls(&self, which: impl Fn(&Host<C>, CallNo) -> bool) -> Vec<(CallNo, String, String)> {
+    fn calls(&self, which: impl Fn(&Host<C>, CallNo) -> bool) -> Vec<RunningCall> {
         let state = locked(&self.0.state);
         let all = state.core.open_calls().into_iter();
         all.filter(|(call, ..)| which(&state.host, *call))
-            .map(|(call, id, name)| (call, id.into(), name.into()))
+            .map(|(call, id, name)| RunningCall { call, id: id.into(), name: name.into() })
             .collect()
+    }
+
+    /// What `input` says about each open call that is meant. One that is over needs nothing.
+    fn about(&self, which: WhichCall, input: impl Fn(CallNo) -> Input<C>) {
+        let meant = self.open_calls().into_iter().filter(|one| match &which {
+            WhichCall::Number(call) => one.call == *call,
+            WhichCall::Id(id) => one.id == *id,
+        });
+        self.step(meant.map(|one| input(one.call)).collect::<Vec<_>>())
+            .expect("it fits at any time");
     }
 
     /// The events that no turn has taken yet.
@@ -249,10 +335,11 @@ impl<C: Carried> Kernel<C> {
         turn
     }
 
-    /// End the turn. A call that has moved to the background, as every one does when the user speaks
-    /// while it runs, goes on: those come back, as `open_calls` has them. [`Self::stop_all`] ends
-    /// them too.
-    pub fn stop(&self) -> Vec<(CallNo, String, String)> {
+    /// End the turn, but not its calls in the background, which [`Self::stop_all`] ends too.
+    ///
+    /// Every call moves there when the user speaks while it runs. Those that go on come back, and
+    /// each can be given to [`Self::stop_call`].
+    pub fn stop(&self) -> Vec<RunningCall> {
         self.fits(Input::StopTurn(StopFor::Nothing));
         self.calls(|host, call| !host.stops(call))
     }
@@ -263,9 +350,9 @@ impl<C: Carried> Kernel<C> {
         self.fits(Input::StopAll);
     }
 
-    /// End only this call.
-    pub fn stop_call(&self, call: CallNo) {
-        self.fits(Input::StopCall(call));
+    /// End only this call. Nothing happens when it is over.
+    pub fn stop_call(&self, which: impl Into<WhichCall>) {
+        self.about(which.into(), Input::StopCall);
     }
 
     /// Take back what `put` brought, if no turn has it. `stop_turn`: else stop that turn.
@@ -274,8 +361,8 @@ impl<C: Carried> Kernel<C> {
     }
 
     /// The turn waits for this call no longer.
-    pub fn to_background(&self, call: CallNo) {
-        self.fits(Input::MoveToBackground(call));
+    pub fn to_background(&self, which: impl Into<WhichCall>) {
+        self.about(which.into(), Input::MoveToBackground);
     }
 
     /// Go on with a line made of `parts` of `from`, the present one or one that was. When the

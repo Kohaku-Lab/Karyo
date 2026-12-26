@@ -26,7 +26,7 @@ pub(super) type OnNews = Box<dyn Fn(&News) + Send + Sync>;
 pub(super) type Shared = Arc<Mutex<Option<Writer>>>;
 type Task<C> = Pin<Box<dyn Future<Output = Outcome<C>> + Send>>;
 
-/// How the work of a want has ended. `why`: what the model failed of.
+/// How the work of a want has ended. `why`: what it failed of.
 pub(super) struct Outcome<C> {
     pub end: End<C>,
     pub why: Option<String>,
@@ -38,9 +38,19 @@ impl<C> From<End<C>> for Outcome<C> {
     }
 }
 
+impl<C: From<String>> Outcome<C> {
+    /// `temporary`: waiting may help.
+    pub fn failed(why: String, temporary: bool) -> Self {
+        let end = End::Failed { why: why.clone().into(), temporary };
+        Outcome { end, why: Some(why) }
+    }
+}
+
 /// A want that somebody may still answer.
 struct Held<C> {
     cancelled: Arc<AtomicBool>,
+    /// See `Want::what`.
+    what: Option<String>,
     /// The future that it was started with; the inner one is None while it is polled.
     task: Option<(Option<Task<C>>, Arc<Alarm>)>,
 }
@@ -182,11 +192,23 @@ impl<C: Carried> State<C> {
         self.host.ended(&mut self.core, no, End::Cancelled);
     }
 
+    /// The work of a want has ended. A fault is told, unless the want was answered or cancelled:
+    /// what a tool says then is how far it came.
     fn is_done(&mut self, no: WantNo, outcome: Outcome<C>) {
-        if let Some(why) = outcome.why {
-            self.host.because(no, why);
+        let held = self.held.remove(&no);
+        let Outcome { end, why } = outcome;
+        let has_failed = matches!(end, End::Failed { .. });
+        if let Some(why) = &why {
+            self.host.because(no, why.clone());
         }
-        self.host.ended(&mut self.core, no, outcome.end);
+        let was_open = self.host.ended(&mut self.core, no, end);
+        let was_wanted = |one: &Held<C>| !one.cancelled.load(Ordering::Acquire);
+        let what = held.filter(was_wanted).and_then(|one| one.what);
+        if let (true, Some(what)) = (has_failed && was_open, what) {
+            let why = why.unwrap_or_default();
+            self.deeds
+                .push_back(Deed::Tell(News::WorkFailed { what, why }));
+        }
     }
 }
 
@@ -211,12 +233,15 @@ impl<C: Carried> Kernel<C> {
         match act {
             Act::Give { no, want, line } => {
                 let cancelled = Arc::<AtomicBool>::default();
+                let of = Of { kernel: self.loose(), no, cancelled: cancelled.clone() };
+                let Some(want) = want::given(of, want, line) else {
+                    return;
+                };
                 if no != 0 {
-                    let held = Held { cancelled: cancelled.clone(), task: None };
+                    let held = Held { cancelled, what: want.what(), task: None };
                     state.held.insert(no, held);
                 }
-                let of = Of { kernel: self.loose(), no, cancelled };
-                state.wants.extend(want::given(of, want, line));
+                state.wants.push_back(want);
             }
             Act::Cancel(no) => state.cancel(no),
             Act::Commit(up_to) => {
@@ -233,14 +258,14 @@ impl<C: Carried> Kernel<C> {
                     self.wakes(timer, after);
                 }
             }
-            Act::ModelFailed { why, again } => {
+            Act::RequestFailed { why, again } => {
                 if let Some((timer, after)) = again {
                     self.wakes(timer, after);
                 }
                 let again = again.map(|(_, after)| after);
                 state
                     .deeds
-                    .push_back(Deed::Tell(News::ModelFailed { why, again }));
+                    .push_back(Deed::Tell(News::RequestFailed { why, again }));
             }
             Act::TurnOver { how, why } => {
                 state
@@ -368,12 +393,9 @@ impl<C: Carried> Kernel<C> {
         };
         let polled = task.as_mut().poll(&mut Context::from_waker(&alarm.into()));
         self.within(|state| match polled {
-            Poll::Ready(outcome) => {
-                state.held.remove(&no);
-                state.is_done(no, outcome);
-            }
+            Poll::Ready(outcome) => state.is_done(no, outcome),
             Poll::Pending => match state.held.get_mut(&no) {
-                Some(Held { cancelled, task: Some((place, _)) })
+                Some(Held { cancelled, task: Some((place, _)), .. })
                     if !cancelled.load(Ordering::Acquire) =>
                 {
                     *place = Some(task);
@@ -437,23 +459,16 @@ impl<C: Carried> Kernel<C> {
     pub(super) fn start_thread(
         &self,
         of: &Of<C>,
-        is_model: bool,
         work: impl FnOnce() -> Outcome<C> + Send + 'static,
     ) {
         self.within(|state| state.host.started(of.no, PATIENCE));
         let (kernel, no) = (self.loose(), of.no);
         thread::spawn(move || {
             let outcome = catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|fault| {
-                let why = format!("the work of this has panicked: {}", said(&*fault));
-                let content = C::from(why.clone());
-                let end = End::Failed { why: content, temporary: false };
-                Outcome { end, why: is_model.then_some(why) }
+                Outcome::failed(format!("it has panicked: {}", said(&*fault)), false)
             });
             if let Some(kernel) = kernel.upgrade() {
-                kernel.within(|state| {
-                    state.held.remove(&no);
-                    state.is_done(no, outcome);
-                });
+                kernel.within(|state| state.is_done(no, outcome));
             }
         });
     }

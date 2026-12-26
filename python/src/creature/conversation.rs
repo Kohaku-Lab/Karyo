@@ -151,7 +151,7 @@ impl PyMessage {
     }
 
     /// How the call ended that it tells of, as its answer or later from the background: ok, error,
-    /// refused, stopped or ignored_stop. Else None.
+    /// refused, stopped, ignored_stop, or lost when the program ended while it ran. Else None.
     #[getter]
     fn how(&self) -> Option<&'static str> {
         self.0.how.map(Named::name)

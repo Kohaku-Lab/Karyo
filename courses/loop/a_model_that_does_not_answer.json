@@ -18,7 +18,7 @@
         {"type": "model_said", "request": 1, "content": "At on"},
         {"type": "ended", "want": 1, "how": "error", "content": "the line is down", "temporary": true}
       ],
-      "out": [{"type": "model_failed", "why": "the line is down", "timer": 1, "after": 100}]
+      "out": [{"type": "answer_taken_back", "request": 1}, {"type": "request_failed", "why": "the line is down", "timer": 1, "after": 100}]
     },
     {
       "step": [{"type": "woke", "timer": 1}],
@@ -26,7 +26,7 @@
     },
     {
       "step": [{"type": "answer", "want": 2, "input": {"type": "model_failed", "request": 2, "temporary": true}, "why": "it has too much to do"}],
-      "out": [{"type": "model_failed", "why": "it has too much to do", "timer": 2, "after": 200}]
+      "out": [{"type": "request_failed", "why": "it has too much to do", "timer": 2, "after": 200}]
     },
     {
       "step": [{"type": "woke", "timer": 2}],
@@ -35,7 +35,7 @@
     {
       "step": [{"type": "ended", "want": 3, "how": "stopped"}],
       "out": [
-        {"type": "model_failed", "why": "its work was stopped"},
+        {"type": "request_failed", "why": "its work was stopped"},
         {"type": "turn_over", "how": "failed", "why": "its work was stopped"},
         {"type": "event_settled", "tag": "a", "how": "failed"},
         {"type": "quiet", "is_quiet": true}
@@ -51,7 +51,7 @@
     },
     {
       "step": [{"type": "ended", "want": 4, "how": "error", "content": "one", "temporary": true}],
-      "out": [{"type": "model_failed", "why": "one", "timer": 3, "after": 100}]
+      "out": [{"type": "request_failed", "why": "one", "timer": 3, "after": 100}]
     },
     {
       "step": [{"type": "woke", "timer": 3}],
@@ -59,7 +59,7 @@
     },
     {
       "step": [{"type": "ended", "want": 5, "how": "error", "content": "two", "temporary": true}],
-      "out": [{"type": "model_failed", "why": "two", "timer": 4, "after": 200}]
+      "out": [{"type": "request_failed", "why": "two", "timer": 4, "after": 200}]
     },
     {
       "step": [{"type": "woke", "timer": 4}],
@@ -68,7 +68,7 @@
     {
       "step": [{"type": "ended", "want": 6, "how": "error", "content": "three", "temporary": true}],
       "out": [
-        {"type": "model_failed", "why": "three (asked 3 times)"},
+        {"type": "request_failed", "why": "three (asked 3 times)"},
         {"type": "turn_over", "how": "failed", "why": "three (asked 3 times)"},
         {"type": "event_settled", "tag": "b", "how": "failed"},
         {"type": "quiet", "is_quiet": true}
@@ -139,7 +139,7 @@
     },
     {
       "step": [{"type": "ended", "want": 1, "how": "error", "content": "down", "temporary": true}],
-      "out": [{"type": "model_failed", "why": "down", "timer": 1, "after": 1000}]
+      "out": [{"type": "request_failed", "why": "down", "timer": 1, "after": 1000}]
     },
     {
       "open": {"loop": true, "retry": {"first": "soon"}},

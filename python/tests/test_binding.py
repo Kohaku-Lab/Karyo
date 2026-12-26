@@ -18,15 +18,17 @@ from karyo.creature import (
     MayCall,
     MemoryStorage,
     Message,
-    ModelDidNotAnswer,
+    RequestFailed,
     Retry,
     Session,
     Temporary,
     ToolCall,
     TurnOver,
     VaultStorage,
+    WorkFailed,
     core,
 )
+from karyo.creature.core import AnswerTakenBack
 
 
 class Own:
@@ -680,6 +682,7 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         kernel = Kernel(started())
         want = await anext(kernel)
         self.assertIn("[test has ended] [cut off", want.messages[-1].content)
+        self.assertEqual(want.messages[-1].how, "lost")  # the user has not stopped it
         kernel.kill()
         # Who opens it to read does not start it, and the next word tells of the test too.
         kernel = Kernel(started(), start=False)
@@ -735,8 +738,12 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("karyo.creature.aio", "WARNING"):
             self.assertEqual(await kernel.put("Hi."), "ok")
         self.assertEqual(kernel.last_answer, "Hello.")
-        pauses = [one.again for one in told if isinstance(one, ModelDidNotAnswer)]
-        self.assertEqual(pauses, [0.001, 0.002, 0.004, 0.008])
+        failures = [one for one in told if isinstance(one, RequestFailed)]
+        self.assertEqual([one.again for one in failures], [0.001, 0.002, 0.004, 0.008])
+        self.assertIs(failures[1].fault, late)
+        # The screen takes away what stood there, each time before it hears why.
+        kinds = [type(one) for one in told if isinstance(one, RequestFailed | AnswerTakenBack)]
+        self.assertEqual(kinds, [AnswerTakenBack, RequestFailed] * 4)
 
         for fault, may_pass in [(late, True), (Status(401), False), (ValueError("no"), False)]:
             kernel = Kernel()
@@ -744,10 +751,13 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
             async for want in kernel:
                 match want:
                     case AskModel():
-                        with self.assertLogs("karyo.creature.aio", "WARNING"):
+                        with self.assertLogs("karyo.creature.aio", "WARNING") as logs:
                             want.fail(fault)
-                    case TurnOver("failed", why):
+                    case TurnOver("failed", why) as over:
                         break
+            self.assertIs(over.fault, fault)
+            # A fault of the program itself is written with its place.
+            self.assertEqual(logs.records[0].exc_info is None, may_pass)
             self.assertEqual((await turn, kernel.last_answer), ("failed", None))
             self.assertIn(type(fault).__name__, why)
             self.assertEqual("`retry`" in why, may_pass)
@@ -771,7 +781,13 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
         kernel.put("Look.")
         await begins.wait()
         await kernel.put("Are you there?")
-        self.assertEqual([one[1:] for one in kernel.stop()], [("a", "search")])
+        (one,) = kernel.stop()
+        self.assertEqual((one.id, one.name), ("a", "search"))
+        kernel.stop("another")
+        kernel.stop(99)
+        self.assertEqual(kernel.stop(), [one])
+        with self.assertRaises(TypeError):
+            kernel.stop([one])
         kernel.stop_all()
         self.assertEqual(kernel.stop(), [])
         await kernel.all_done()
@@ -782,6 +798,98 @@ class Kernels(unittest.IsolatedAsyncioTestCase):
             (end.role, end.sender, end.how, end.call_id), ("user", "search", "stopped", "a")
         )
         self.assertEqual(kernel.last_answer, "None: None")
+
+    async def test_what_a_tool_says_after_a_stop_is_how_far_it_came(self):
+        async def says(want):
+            try:
+                begins.set()
+                await asyncio.sleep(3600)
+            except asyncio.CancelledError:
+                if want.name in ("returns", "ends"):
+                    return "97 of 200 files" if want.name == "returns" else None
+                if want.name == "raises":
+                    raise ValueError("97 of 200 files") from None
+                raise
+
+        halfway = "[stopped while it ran: it may have done some of its work]"
+        for name, content in [
+            ("returns", "97 of 200 files"),
+            ("raises", "ValueError: 97 of 200 files"),
+            ("nothing", halfway),
+            ("ends", halfway),
+        ]:
+            begins, kernel = asyncio.Event(), Kernel()
+            self.begin(kernel, scripted([ToolCall("a", name, {})]), says)
+            turn = kernel.put("Look.")
+            await begins.wait()
+            with self.assertNoLogs("karyo"):
+                kernel.stop()
+                self.assertEqual(await turn, "stopped")
+                await kernel.all_done()
+            end = kernel.line[-1]
+            with self.subTest(name=name):
+                self.assertEqual((end.content, end.how), (content, "stopped"))
+            kernel.kill()
+
+    async def test_a_call_is_stopped_by_whatever_names_it(self):
+        async def search(want):
+            begins.set_result(want)
+            await asyncio.sleep(3600)
+
+        for named in (lambda want, one: one, lambda want, one: want, lambda want, one: one.id):
+            begins = asyncio.get_running_loop().create_future()
+            kernel = Kernel()
+            self.begin(kernel, scripted([ToolCall("a", "search", {})], ["Well."]), search)
+            turn = kernel.put("Look.")
+            want = await begins
+            kernel.stop(named(want, kernel.open_calls[0]))
+            self.assertEqual((await turn, kernel.line[-2].how), ("ok", "stopped"))
+            kernel.kill()
+
+    async def test_the_short_way_to_the_tools_holds_whatever_the_model_writes(self):
+        async def look(at):
+            return f"{at} is there"
+
+        def add(a, b=1):
+            return a + b
+
+        calls = [
+            ("look", {"at": "the door"}, "the door is there", "ok"),
+            ("add", {"a": 2}, 3, "ok"),
+            ("lok", {}, "there is no tool 'lok'; there are: look, add", "error"),
+            ("look", {"in": "it"}, "unexpected keyword argument 'in'", "error"),
+            ("look", "the door", "the arguments of look have no names", "error"),
+            ("add", None, "missing 1 required positional argument", "error"),
+        ]
+        wrote = [ToolCall(str(at), name, args) for at, (name, args, *_) in enumerate(calls)]
+        model, told = scripted(wrote, ["Well."]), []
+        kernel = Kernel(on_notice=told.append)
+        turn = kernel.put("Look.")
+        with self.assertLogs("karyo.creature.aio", "WARNING") as logs:
+            async for want in kernel:
+                match want:
+                    case AskModel(messages):
+                        want.start(want.answer_all(model(messages)))
+                    case MayCall():
+                        with self.assertRaises(TypeError):
+                            want.start("yes")
+                        want.start(want.run)
+                    case CallTool():
+                        want.start({"look": look, "add": add})
+                    case TurnOver():
+                        break
+        self.assertEqual(await turn, "ok")
+        answers = {one.tool_call_id: one for one in kernel.line if one.role == "tool"}
+        for at, (name, args, says, how) in enumerate(calls):
+            with self.subTest(name=name, args=args):
+                self.assertEqual(answers[str(at)].how, how)
+                self.assertIn(str(says), str(answers[str(at)].content))
+        # Whoever runs the program hears of it, and not the model alone.
+        failed = [one for one in told if isinstance(one, WorkFailed)]
+        names = sorted(one.what.removeprefix("the tool ") for one in failed)
+        self.assertEqual(names, ["add", "lok", "look", "look"])
+        self.assertEqual({type(one.fault) for one in failed}, {LookupError, TypeError})
+        self.assertEqual(len(logs.records), 4)
 
     async def test_a_model_that_breaks_fails_the_turn_and_not_the_native(self):
         async def model(messages):

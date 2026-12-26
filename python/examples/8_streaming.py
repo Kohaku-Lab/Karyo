@@ -62,8 +62,8 @@ async def bus(kernel):
                 want.start(ask(want))  # the answer is whole when this returns
             case MayCall():
                 want.run()
-            case CallTool("water", args):
-                want.start(water(**args))
+            case CallTool():
+                want.start({"water": water})
             case TurnOver(how):
                 print("turn over:", how)
                 answered.set()

@@ -45,6 +45,7 @@
         {"type": "model_failed", "request": 2, "forget": true}
       ],
       "out": [
+        {"type": "answer_taken_back", "request": 2},
         {"type": "turn_over", "how": "failed"},
         {"type": "event_settled", "tag": "a", "how": "failed"},
         {"type": "event_settled", "tag": "b", "how": "failed"},

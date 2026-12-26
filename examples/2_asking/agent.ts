@@ -1,7 +1,7 @@
 /** One call is refused by a rule, and one waits for the user. */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { Kernel, ToolCall, type MayCall, type Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall, type MayCall, type Message, type Tools } from "@kohaku-lab/karyo";
 
 async function* model(messages: Message[]) {
   if (messages.at(-1)?.role === "user") {
@@ -13,10 +13,11 @@ async function* model(messages: Message[]) {
   }
 }
 
-const tools: Record<string, (args: any) => Promise<string>> = {
+const tools: Tools = {
   water: async ({ it }) => `The ${it} has a litre.`,
 };
 
+/** Until it is decided, a new message waits too. To talk on meanwhile, ask inside the tool. */
 async function askTheUser(want: MayCall) {
   console.log(`May I ${want.name} the ${want.args.it}?`);
   await sleep(10); // the user thinks
@@ -35,7 +36,7 @@ async function run(kernel: Kernel) {
         else want.start(() => askTheUser(want)); // only this call waits, not the program
         break;
       case "call_tool":
-        want.start(() => tools[want.name]!(want.args));
+        want.start(tools);
         break;
       case "turn_over":
         return;

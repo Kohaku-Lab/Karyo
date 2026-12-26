@@ -20,11 +20,11 @@ Your code calls the model and runs the tools; Karyo never does. It gives your co
 | Language and install | Runs on | You also write |
 |---|---|---|
 | [**Python**](python/examples/1_smallest.py)<br>`pip install karyo` | 3.10 and newer: Linux, Windows, macOS, Android | — |
-| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node, Deno, browsers (WebAssembly) | the loop over `step`, saving the record |
-| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.87 and newer, no dependencies | the loop over `step`, saving the record |
+| [**TypeScript, JavaScript**](wasm)<br>`npm install @kohaku-lab/karyo` | Node, Deno, browsers (WebAssembly) | — |
+| [**Rust**](rust)<br>`cargo add karyo` | Rust 1.89 and newer, no dependencies | — |
 | [**C**, and what can call C](c/include/karyo.h): Go, Java, C#, Swift …<br>the library from a [release](https://github.com/Kohaku-Lab/Karyo/releases) | Linux, Windows, macOS | the loop over `step`, saving the record |
 
-Python comes with that loop, `Kernel`, which you iterate with `async for`, and can save the record to a file by itself. In the other languages you call `step` in a loop of your own, and Karyo hands you the rows of the record to save.
+Python, TypeScript and Rust come with that loop, `Kernel`, which you iterate with `async for`, `for await` or `for`, and which can save the record to a file by itself. From C you call `step` in a loop of your own, and Karyo hands you the rows of the record to save.
 
 ## The smallest agent
 
@@ -45,51 +45,34 @@ Save this as `smallest.mts` in an empty folder:
 <!-- code: wasm/examples/smallest.ts -->
 ```ts
 /** The smallest whole agent: a model, one tool, one message. */
-import { load } from "@kohaku-lab/karyo";
-import type { Input, Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall } from "@kohaku-lab/karyo";
+import type { Message } from "@kohaku-lab/karyo";
 
 /** Your model service goes here. This one calls the tool, then answers. */
-function model(messages: Message[], request: number): Input {
-  if (messages.at(-1)!.role !== "user") {
-    return { type: "model_said", request, content: "It is dry." };
-  }
-  const tool_call = { id: "a", name: "look", args: { at: "fern" } };
-  return { type: "model_called", request, tool_call };
-}
-
-const look = (_args: unknown) => "dry";
-
-const core = (await load()).open();
-const wants = core.step({ type: "event", content: "How is the fern?" });
-let want;
-while ((want = wants.shift())) {
-  switch (want.type) {
-    case "ask_model": {
-      const { request, messages } = want;
-      const said = model(messages, request);
-      wants.push(...core.step(said, { type: "model_done", request }));
-      break;
-    }
-    case "may_call": {
-      // May this call run? Yes, as the model wrote it.
-      const { question } = want;
-      const decision = { run: {} };
-      wants.push(...core.step({ type: "call_decided", question, decision }));
-      break;
-    }
-    case "call_tool": {
-      const { call, run } = want;
-      const content = look(run.args);
-      wants.push(...core.step({ type: "tool_result", call, content }));
-      break;
-    }
+async function* model(messages: Message[]) {
+  if (messages.at(-1)!.role === "user") {
+    yield new ToolCall("a", "look", { at: "fern" });
+  } else {
+    yield "It is dry.";
   }
 }
-for (const message of core.look().messages) {
+
+const tools = {
+  look: async (_: { at: string }) => "dry",
+};
+
+const kernel = await Kernel.open();
+kernel.put("How is the fern?");
+for await (const want of kernel) {
+  if (want.type === "ask_model") want.start(() => model(want.messages));
+  if (want.type === "may_call") want.run(); // may this call run? yes
+  if (want.type === "call_tool") want.start(tools);
+  if (want.type === "turn_over") break;
+}
+for (const message of kernel.line) {
   const text = message.content ?? "(tool call: look)";
   console.log(message.role.padEnd(10) + text);
 }
-core.free();
 ```
 
 Then, in that folder, with Node 24 or newer:
@@ -111,70 +94,42 @@ node smallest.mts
 //! The smallest whole agent: a model, one tool, one message.
 
 use karyo::creature::conversation::Role;
-use karyo::creature::core::{Core, Options, Texts};
-use karyo::creature::protocol::{Input, NoRecorder, ResumePoint, Want};
-use karyo::creature::vocab::{CallEnd, Decision, EventKind, Named};
-use karyo::creature::vocab::{RequestNo, Run, ToolCall, When};
+use karyo::creature::kernel::{AskModel, CallTool, Failed};
+use karyo::creature::vocab::{Named, ToolCall};
+use karyo::creature::{Kernel, Want};
 
 /// Your model service goes here. This one calls the tool, then answers.
-fn model(last: Role, request: RequestNo) -> Input<String> {
+fn model(want: AskModel) -> Result<(), Failed> {
+    let last = want.messages().last().expect("a message").role;
     if last == Role::User {
-        let tool_call = ToolCall::new("a", "look", "fern".into());
-        Input::ModelCalled { request, tool_call, decision: None }
+        want.answer(ToolCall::new("a", "look", "fern".into()));
     } else {
-        Input::ModelSaid { request, content: "It is dry.".into() }
+        want.answer("It is dry.");
     }
+    Ok(())
 }
 
-/// The model has finished its answer.
-fn done(request: RequestNo) -> Input<String> {
-    Input::ModelDone { request, instead: None, ask_again: false }
-}
-
-fn look(_at: &str) -> String {
-    "dry".into()
+/// What goes wrong in here is told to the model.
+fn tool(want: CallTool) -> Result<String, String> {
+    match want.name.as_str() {
+        "look" => Ok("dry".into()),
+        other => Err(format!("there is no tool {other}")),
+    }
 }
 
 fn main() {
-    // No earlier record, none is kept, the default texts and options.
-    let mut core = Core::<String>::new(
-        ResumePoint::default(),
-        Box::new(NoRecorder),
-        Texts::default(),
-        Options::default(),
-    );
-    let mut wants = core.start();
-    let event = Input::Event {
-        tag: 1, // your own number for this message
-        content: "How is the fern?".into(),
-        kind: EventKind::Person,
-        sender: "user".into(),
-        when: When::Shared,
-    };
-    wants.extend(core.step(event).unwrap());
-
-    while !wants.is_empty() {
-        let happened = match wants.remove(0) {
-            Want::AskModel { request, .. } => {
-                let said = core.line().messages();
-                let last = said.last().expect("a message").role;
-                vec![model(last, request), done(request)]
-            }
-            // May this call run? Yes, as the model wrote it.
-            Want::MayCall { question, tool_call } => {
-                let run = Run::new(tool_call.name, tool_call.args);
-                let decision = Decision::Run(run);
-                vec![Input::CallDecided { question, decision }]
-            }
-            Want::CallTool { call, run, .. } => {
-                let content = look(&run.args);
-                vec![Input::ToolResult { call, content, how: CallEnd::Ok }]
-            }
-            _ => continue,
-        };
-        wants.extend(core.step_all(happened).unwrap());
+    let kernel = Kernel::new();
+    kernel.put("How is the fern?");
+    for want in &kernel {
+        match want {
+            Want::AskModel(want) => want.start_thread(model),
+            Want::MayCall(want) => want.run(), // may this call run? yes
+            Want::CallTool(want) => want.start_thread(tool),
+            Want::TurnOver(_) => break,
+            _ => {}
+        }
     }
-    for message in core.line().messages() {
+    for message in kernel.line().messages() {
         let text = message.content().map_or("(tool call: look)", |one| one);
         println!("{:10}{text}", message.role.name());
     }
@@ -223,8 +178,8 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case MayCall():  # may this call run? yes
                 want.run()
-            case CallTool("look", args):
-                want.start(look(**args))
+            case CallTool():
+                want.start({"look": look})
             case TurnOver():
                 break
     for message in kernel.line:  # the conversation
@@ -239,8 +194,9 @@ asyncio.run(main())
 ## What it takes off you
 
 - **Somebody writes while a tool runs.** The message is read at once. The running call goes on in the background: the model is told that it still runs, and gets the result when it is there. While the model itself is writing, the message waits for the end of its answer. [More](docs/messages.md)
-- **The model asks for several tools in one answer.** They run side by side, or one after another where you say so. Each call gets exactly one result, and the model reads them in the order in which it asked. [More](docs/calls.md)
-- **You stop it.** The calls are told to stop and each still gets a result, so the model service accepts the next request. [More](docs/stop.md)
+- **The model asks for several tools in one answer.** They run side by side, or one after another where you say so. Each call gets exactly one result, and the model reads them in the order in which it asked. A tool that does not exist, or fails, is a result too. [More](docs/calls.md)
+- **You stop it.** The calls are told to stop and each still gets a result, so the model service accepts the next request. Calls in the background go on, unless you stop everything. [More](docs/stop.md)
+- **The model service does not answer.** With one option the request is made again, after 1 second, then 2, then 4. [More](docs/choices.md#how-a-turn-goes-on-and-ends)
 - **You edit, branch or summarize.** The conversation is never changed in place: each of these makes a new one that shares the older messages. [More](docs/lines.md)
 - **The program is killed.** With a session, a call is on disk before its tool begins. Opened again, the agent goes on, no call runs a second time unless you ask for it, and the model is told which ones were cut off. [More](docs/sessions.md)
 
@@ -291,9 +247,11 @@ Time spent in Karyo itself, not in your model. Measured with [`python/scripts/me
 
 ## Examples
 
-Eleven programs in [`python/examples/`](python/examples) run without a key: tools, rules, a session opened again, two agents, streaming and more. One more, [`with_a_real_model.py`](python/examples/with_a_real_model.py), asks any service that speaks the API of OpenAI. Three follow the order in which known agents handle messages, calls and stops: [pi](python/examples/in_the_way_of_pi.py) and [Claude Code](python/examples/in_the_way_of_claude_code.py), compared with pi-agent-core 1.12.0 and Claude Code 2.1.358 in the situations named at the top of each, and [agy](python/examples/in_the_way_of_agy.py), after its documentation and not compared.
+[Five programs](examples), each in Python, TypeScript and Rust, go from the smallest over asking the user, the order of calls and a stop to a program that is killed and goes on.
 
-For Rust see [`rust/examples/`](rust/examples), for TypeScript [`wasm/examples/`](wasm/examples), with one for a browser page.
+Eleven more in [`python/examples/`](python/examples) run without a key: tools, rules, a session opened again, two agents, streaming and more. One more, [`with_a_real_model.py`](python/examples/with_a_real_model.py), asks any service that speaks the API of OpenAI. Three follow the order in which known agents handle messages, calls and stops: [pi](python/examples/in_the_way_of_pi.py) and [Claude Code](python/examples/in_the_way_of_claude_code.py), compared with pi-agent-core 1.12.0 and Claude Code 2.1.358 in the situations named at the top of each, and [agy](python/examples/in_the_way_of_agy.py), after its documentation and not compared.
+
+There is [a page for the browser](wasm/examples/page.html), and the smallest agent with a loop of your own over `step`, in [TypeScript](wasm/examples/steps.ts), [Rust](rust/examples/steps.rs) and [C](c/examples/smallest.c).
 
 <details>
 <summary>Build it yourself</summary>

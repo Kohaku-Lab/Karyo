@@ -17,4 +17,6 @@ kernel.put("Are you there?")     # at any time, also from a timer or another age
 await kernel.all_done()
 ```
 
+While a call waits for your permission a message waits too: [rules.md](rules.md) has the way around.
+
 When a message is heard is yours to decide: [choices.md](choices.md).

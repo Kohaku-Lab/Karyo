@@ -164,7 +164,7 @@ fn drops(core: &mut Core<String>, host: &mut Host<String>, ask: WantNo) -> Vec<A
 
 fn again(acts: &[Act<String>]) -> Option<(TimerNo, Duration)> {
     acts.iter().find_map(|act| match act {
-        Act::ModelFailed { again, .. } => *again,
+        Act::RequestFailed { again, .. } => *again,
         _ => None,
     })
 }

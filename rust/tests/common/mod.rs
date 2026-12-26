@@ -40,6 +40,7 @@ pub fn words() -> Texts<Text> {
     Texts {
         background_text: text("goes on"),
         stopped_text: text("stopped"),
+        halfway_text: text("halfway"),
         lost_text: text("cut off"),
     }
 }

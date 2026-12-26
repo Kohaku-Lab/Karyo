@@ -37,8 +37,8 @@ async def main():
                 want.start(want.answer_all(model(messages)))
             case MayCall(name):
                 want.run(ordered=name == "water")
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
             case TurnOver():
                 break
     print(kernel.last_answer)

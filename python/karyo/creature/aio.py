@@ -7,7 +7,9 @@ and brings back what came of them.
 import asyncio
 import logging
 from collections import deque
+from collections.abc import Mapping
 from contextlib import aclosing, suppress
+from inspect import isawaitable
 from typing import NamedTuple
 
 from karyo._native import Host
@@ -63,7 +65,12 @@ def _said(why):
 
 
 def _again(after):
-    return "" if after is None else f"; it is asked again in {after:g} s"
+    return "" if after is None else f"; it is made again in {after:g} s"
+
+
+async def _called(work):
+    result = work()
+    return await result if isawaitable(result) else result
 
 
 class _Want:
@@ -75,14 +82,23 @@ class _Want:
         self._task = None
 
     def start(self, work, patience=5.0):
-        """Have ``work``, a coroutine, do it in a task that ends when this is cancelled.
+        """Have ``work`` do it in a task that ends when this is cancelled: a coroutine, or a
+        function that is called in that task and may be ``async``.
 
         A fault of it is reported. ``patience``: so many seconds after that the kernel goes on
         without work that does not end.
         """
-        self._task = self._kernel._start(self, work, patience)
+        self._task = self._kernel._start(self, self._made(work), patience)
         if self.cancelled.is_set():
             self._task.cancel()
+
+    def _made(self, work):
+        """The coroutine of it."""
+        if callable(work):
+            return _called(work)
+        if asyncio.iscoroutine(work):
+            return work
+        raise TypeError(f"start takes a coroutine or a function, not {type(work).__name__}")
 
     def _cancel(self):
         self.cancelled.set()
@@ -101,14 +117,20 @@ class _Want:
             how, content = "error", _said(fault)
         else:
             how, content = "ok", self._brought(task.result())
-        if self._kernel._over(self._want, how, content, _may_pass(fault)):
-            self._told(how, fault)
+            if content is None and self.cancelled.is_set():
+                how = "stopped"
+        was_open = self._kernel._over(self._want, how, content, _may_pass(fault), fault)
+        needs = was_open and not self.cancelled.is_set()
+        if needs and fault is not None and (what := self._what()) is not None:
+            self._kernel._work_failed(what, fault)
 
     def _brought(self, result):
         """What the kernel hears of the result of the work."""
 
-    def _told(self, how, fault):
-        """The want has ended with its work, and nobody had answered it."""
+    def _what(self):
+        """What it is about, for one who hears that the work for it has failed. None for a request,
+        whose failure is told by itself.
+        """
 
 
 class AskModel(_Want):
@@ -120,7 +142,8 @@ class AskModel(_Want):
 
     The end of a call in the background comes as a message with the role ``user`` too: it has a
     ``sender``, a ``call_id`` and ``how`` it ended, and the user's have none. The answer to a call
-    that failed has ``how`` too: ``error``.
+    that failed has ``how`` too, such as ``error``, or ``lost`` when the program ended while it
+    ran.
     """
 
     __match_args__ = ("messages",)
@@ -174,7 +197,12 @@ class AskModel(_Want):
 
 
 class MayCall(_Want):
-    """The model wants to call ``name``: may it, and how?"""
+    """The model wants to call ``name``: may it, and how?
+
+    Until this is decided the answer of the model is not over: what it wrote behind the call waits,
+    and so does whatever is put meanwhile. Whoever wants to talk on while a person thinks lets the
+    call ``run()`` at once and asks that person inside the tool.
+    """
 
     __match_args__ = ("name", "args")
 
@@ -210,12 +238,15 @@ class MayCall(_Want):
     def _decide(self, decision):
         self._answer(core.CallDecided(self._question, decision))
 
+    def _what(self):
+        return f"the decision about the tool {self.name}"
+
 
 class CallTool(_Want):
-    """Run this. ``id`` is what the model calls it, and stays.
+    """Run this: ``start({"look": look})`` does, with a function for each name.
 
-    ``call`` is its number while this program runs, for ``stop``. A program that goes on with it
-    later has another one.
+    ``id`` is what the model calls it, and stays. ``call`` is its number while this program runs;
+    a program that goes on with it later has another one.
     """
 
     __match_args__ = ("name", "args")
@@ -225,14 +256,44 @@ class CallTool(_Want):
         self.call, self.id = one.call, one.id
         self.name, self.args = one.run.name, one.run.args
 
+    def start(self, work, patience=5.0):
+        """Have ``work`` do it: a coroutine, a function without arguments, or a dict of all tools.
+
+        Of a dict the function with this ``name`` is called with ``args``, and may be ``async``.
+        All of it happens in a task: the model reads of a name that is not there, of arguments that
+        do not fit and of whatever the function raises, and may try once more. So the short way
+        ``start(tools)`` is the safe one: with ``start(tools[name](**args))`` a wrong name raises
+        in the loop that reads the wants, and ends it.
+
+        A tool that is told to stop may catch ``CancelledError`` and return how far it came: that
+        is the result then, and ``how`` is ``stopped``. ``patience`` is as for the other wants.
+        """
+        super().start(work, patience)
+
+    def _made(self, work):
+        return self._from(work) if isinstance(work, Mapping) else super()._made(work)
+
+    async def _from(self, tools):
+        if self.name not in tools:
+            there = ", ".join(map(str, tools)) or "none"
+            raise LookupError(f"there is no tool {self.name!r}; there are: {there}")
+        args = self.args or {}
+        if not isinstance(args, Mapping):
+            raise TypeError(f"the arguments of {self.name} have no names: {args!r}")
+        return await _called(lambda: tools[self.name](**args))
+
     def done(self, content):
         self._report(content, "ok")
 
     def fail(self, why):
         self._report(why, "error")
 
-    def stopped(self, content="[stopped]"):
-        self._report(content, "stopped")
+    def stopped(self, content=None):
+        """It was stopped. ``content`` says how far it came; without one ``halfway_text`` does."""
+        if content is None:
+            self._kernel._over(self._want, "stopped", None, False, None)
+        else:
+            self._report(content, "stopped")
 
     def _report(self, content, how):
         try:
@@ -242,6 +303,9 @@ class CallTool(_Want):
 
     def _brought(self, result):
         return result
+
+    def _what(self):
+        return f"the tool {self.name}"
 
 
 class ChooseEvents(_Want):
@@ -263,6 +327,9 @@ class ChooseEvents(_Want):
     def take(self, *events):
         """These, in this order. The others wait on, and have no effect until they are taken."""
         self._answer(core.EventsChosen(self._number, [one.event for one in events]))
+
+    def _what(self):
+        return "the choice of events"
 
 
 class ComposeMessages(_Want):
@@ -294,6 +361,9 @@ class ComposeMessages(_Want):
         one = core.MessagesComposed(self._number, list(messages), texts, drop_events, **more)
         self._answer(one)
 
+    def _what(self):
+        return "the making of messages"
+
 
 class WrapUpTurn(_Want):
     """The turn is about to end so. ``background``: its calls that go on. With ``wrap_up``."""
@@ -309,9 +379,8 @@ class WrapUpTurn(_Want):
         """Now it may end."""
         self._answer(core.TurnWrappedUp(self._number))
 
-    def _told(self, how, fault):
-        if fault is not None:
-            _log.error("the end of a turn: %s: %s", type(fault).__name__, fault)
+    def _what(self):
+        return "the end of a turn"
 
 
 class WaitForModel(_Want):
@@ -329,33 +398,57 @@ class WaitForModel(_Want):
         """Ask the model again. ``why``: time, new_model, or gave_up, which ends the turn."""
         self._answer(core.WaitOver(self._request, why))
 
-    def _told(self, how, fault):
-        if fault is not None:
-            _log.error("while waiting for the model: %s: %s", type(fault).__name__, fault)
+    def _what(self):
+        return "the wait for the model"
 
 
 class TurnOver:
     """The turn has ended: ok, stopped, failed, refused or suspended.
 
-    ``why``: what it failed of, or why the model was not asked; else None.
+    ``why``: what it failed of, or why the model was not asked; else None. ``fault``: the exception
+    of that, if it was one.
     """
 
     __match_args__ = ("how", "why")
 
-    def __init__(self, how, why=None):
-        self.how, self.why = how, why
+    def __init__(self, how, why=None, fault=None):
+        self.how, self.why, self.fault = how, why, fault
 
     def __repr__(self):
         return f"TurnOver({self.how!r}{'' if self.why is None else f', {self.why!r}'})"
 
 
-class ModelDidNotAnswer(NamedTuple):
-    """``again``: it is asked again after so many seconds; None when the turn fails, or when
-    ``WaitForModel`` comes.
+class RequestFailed(NamedTuple):
+    """A request to the model has failed, for its service or for a fault of the program.
+
+    ``again``: it is made again after so many seconds; None when the turn fails, or when
+    ``WaitForModel`` comes. ``fault``: the exception, if it was one. When half an answer was taken
+    back, ``AnswerTakenBack`` says so before.
     """
 
     why: str
     again: float | None
+    fault: BaseException | None = None
+
+
+class WorkFailed(NamedTuple):
+    """The work that another want was started with has raised ``fault``. ``what`` says which one,
+    such as ``the tool look``, whose fault the model reads too.
+    """
+
+    what: str
+    why: str
+    fault: BaseException
+
+
+class RunningCall(NamedTuple):
+    """A call that runs, or waits for its turn. ``call`` is its number while this program runs,
+    ``id`` what the model calls it, which stays.
+    """
+
+    call: int
+    id: str
+    name: str
 
 
 _WANTS = {
@@ -379,8 +472,10 @@ class Kernel:
     not go on by itself.
 
     ``on_notice(one)`` gets what may be shown besides: ``TurnBegan``, ``CallWaits``,
-    ``CallInBackground``, ``EventSettled``, ``LineSwitched``, ``ModelDidNotAnswer``, and
-    ``RowsNotCommitted`` when the disk refuses. Then no call begins whose row is not on disk, and
+    ``CallInBackground``, ``EventSettled``, ``LineSwitched``, ``AnswerTakenBack``,
+    ``RequestFailed``, ``WorkFailed``, and ``RowsNotCommitted`` when the disk refuses. The last
+    three are written to the log too, with the traceback of what is no fault of a service. When
+    the disk has refused, no call begins whose row is not on disk, and
     it is tried again after a while, or at once with ``commit_again()``.
     ``skip_commit()`` goes on without, and with ``skip_commits`` that is always so; the rows go to
     the disk when it takes them again.
@@ -421,6 +516,7 @@ class Kernel:
         self._wants, self._open, self._tasks = asyncio.Queue(), {}, set()
         self._left, self._drains, self._ended = deque(), False, False
         self._turns, self._refused, self._quiet = set(), None, asyncio.Event()
+        self._fault = None  # what the last request failed of
         self._host.start() if start else self._host.step()
         self._do()
 
@@ -446,8 +542,8 @@ class Kernel:
 
     @property
     def open_calls(self):
-        """The calls that run or wait: number, id and name."""
-        return self._core.open_calls
+        """The calls that run or wait, each a ``RunningCall``."""
+        return [RunningCall(*one) for one in self._core.open_calls]
 
     @property
     def commit_error(self):
@@ -463,7 +559,8 @@ class Kernel:
 
     def put(self, content, sender="user", **how):
         """Something came in. What is returned can be awaited: how its turn ended, or
-        ``suspended`` when the kernel was closed or killed before.
+        ``suspended`` when the kernel was closed or killed before. It is there as soon as the turn
+        is over, perhaps before the loop has come to its ``TurnOver``.
 
         ``how``: ``own_turn``, ``first``, ``wakes`` and ``kind``, as ``Event`` has them.
         """
@@ -472,12 +569,16 @@ class Kernel:
         return over
 
     def stop(self, call=None):
-        """End the turn, or only this call. A call that has moved to the background, as every one
-        does when the user speaks while it runs, goes on: those come back, as ``open_calls`` has
-        them. ``stop_all`` ends them too.
+        """End the turn, but not its calls in the background, which ``stop_all`` ends too; or end
+        only ``call``.
+
+        Every call moves to the background when the user speaks while it runs. Those that go on come
+        back, and each can be given to ``stop``. ``call`` is such a ``RunningCall``, a ``CallTool``,
+        its number, or the id that the model gave it and that a message has as ``call_id``. One that
+        is over needs nothing.
         """
-        self.step(core.StopTurn() if call is None else core.StopCall(call))
-        return [one for one in self.open_calls if not self._host.stops(one[0])]
+        self.step(*([core.StopTurn()] if call is None else map(core.StopCall, self._meant(call))))
+        return [one for one in self.open_calls if not self._host.stops(one.call)]
 
     def stop_all(self):
         """End the turn and every call. The model reads of their ends with the next message and is
@@ -490,10 +591,20 @@ class Kernel:
         self.step(*[core.DropEvent(one, stop) for one in events])
 
     def to_background(self, *calls):
-        """The turn waits for these calls no longer, by their numbers; without any, for none."""
-        if not calls:
-            calls = [number for number, *_ in self.open_calls]
-        self.step(*[core.MoveToBackground(call) for call in calls])
+        """The turn waits for these calls no longer, each as ``stop`` takes it; without any, for
+        none.
+        """
+        meant = [no for one in calls or self.open_calls for no in self._meant(one)]
+        self.step(*map(core.MoveToBackground, meant))
+
+    def _meant(self, call):
+        """The numbers of the open calls that are meant."""
+        if isinstance(call, str):
+            return [one.call for one in self.open_calls if one.id == call]
+        number = call[0] if isinstance(call, tuple) else getattr(call, "call", call)
+        if not isinstance(number, int):
+            raise TypeError(f"no call: {call!r}")
+        return [one.call for one in self.open_calls if one.call == number]
 
     def switch(
         self,
@@ -612,7 +723,8 @@ class Kernel:
     def _carry(self, act, *what):
         match act, *what:
             case "over", how, why:
-                self._wants.put_nowait(TurnOver(how, why))
+                self._wants.put_nowait(TurnOver(how, why, why and self._fault))
+                self._fault = None
             case "give", number, one:
                 want = self._open[number] = _WANTS[type(one)](self, number, one)
                 self._wants.put_nowait(want)
@@ -630,8 +742,10 @@ class Kernel:
                 if again is not None:
                     self._wake(*again)
                     after = again[1]
-                _log.warning("the model did not answer: %s%s", why, _again(after))
-                self._on_notice(ModelDidNotAnswer(why, after))
+                fault = self._fault
+                trace = None if _may_pass(fault) else fault
+                _log.warning("the request failed: %s%s", why, _again(after), exc_info=trace)
+                self._on_notice(RequestFailed(why, after, fault))
             case "wake", timer, after:
                 self._wake(timer, after)
             case "tell", core.EventSettled(tag=over, how=how) as one:
@@ -678,18 +792,28 @@ class Kernel:
     def _answer(self, number, answer, why):
         try:
             if why is not None:
-                self._host.because(number, _said(why))
+                self._because(number, _said(why), why if isinstance(why, BaseException) else None)
             was_open = self._host.answer(number, answer)
             if was_open:
                 self._open.pop(number, None)
         finally:
             self._do()
 
-    def _over(self, number, how, content, temporary):
+    def _because(self, number, why, fault):
+        """A request fails, or is not made."""
+        if isinstance(self._open.get(number), AskModel):
+            self._host.because(number, why)
+            self._fault = fault
+
+    def _work_failed(self, what, fault):
+        _log.warning("%s failed: %s", what, _said(fault), exc_info=fault)
+        self._on_notice(WorkFailed(what, _said(fault), fault))
+
+    def _over(self, number, how, content, temporary, fault):
         """The work of a want has ended. Whether nobody had answered it."""
-        self._open.pop(number, None)
         if how == "error":
-            self._host.because(number, str(content))
+            self._because(number, str(content), fault)
+        self._open.pop(number, None)
         try:
             was_open = self._host.ended(number, how, content, temporary)
         except ValueError:  # no content that can be kept

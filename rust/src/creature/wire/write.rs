@@ -179,6 +179,10 @@ pub fn want(to: &mut Vec<u8>, one: &Want<Raw>, around: &mut Around<'_>) -> bool 
             fields = is(to, "line_switched");
             fields.no("line", around.line_no);
         }
+        Want::Tell(Notice::AnswerTakenBack(request)) => {
+            fields = is(to, "answer_taken_back");
+            fields.no("request", *request);
+        }
     }
     if around.want != 0 {
         fields.no("want", around.want);
@@ -204,8 +208,8 @@ pub fn act(to: &mut Vec<u8>, one: &Act<Raw>) {
                 fields.no("after", milliseconds(after));
             }
         }
-        Act::ModelFailed { why, again } => {
-            fields = Fields::of(to, "model_failed");
+        Act::RequestFailed { why, again } => {
+            fields = Fields::of(to, "request_failed");
             fields.str("why", why);
             if let Some((timer, after)) = again {
                 fields.no("timer", *timer);

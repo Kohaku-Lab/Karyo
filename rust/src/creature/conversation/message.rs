@@ -34,7 +34,8 @@ pub struct Message<C> {
     /// Who says it, when it has the role of the user and is not the user's: the sender of its
     /// event, or the name of a call that has ended in the background.
     pub sender: Option<String>,
-    /// How the call ended that it tells of, as its answer or later from the background.
+    /// How the call ended that it tells of, as its answer or later from the background. One that
+    /// ran when the program ended is `Lost`.
     pub how: Option<CallEnd>,
     /// The id of the call that has ended in the background, when it tells of that.
     pub call_id: Option<String>,

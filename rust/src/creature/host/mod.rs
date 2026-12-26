@@ -53,9 +53,10 @@ pub enum Act<C> {
         up_to: RowNo,
         again: Option<(TimerNo, Duration)>,
     },
-    /// The model did not answer, and `why`. `again`: call `woke` with this number after so long,
-    /// and it is asked once more; None when the turn fails, or when the program waits itself.
-    ModelFailed {
+    /// A request to the model has failed, and `why`. `again`: call `woke` with this number after
+    /// so long, and it is made once more; None when the turn fails, or when the program waits
+    /// itself.
+    RequestFailed {
         why: String,
         again: Option<(TimerNo, Duration)>,
     },
@@ -91,8 +92,6 @@ pub enum End<C> {
 /// What the model reads where work has nothing to say itself.
 #[derive(Clone, Debug)]
 pub struct Words<C> {
-    /// The call was told to stop, and has.
-    pub stopped: C,
     /// It was told to stop, and nobody waits any longer.
     pub ignored_stop: C,
     /// Whoever was to decide about a call has ended without a word.
@@ -104,7 +103,6 @@ pub struct Words<C> {
 impl Words<String> {
     pub fn plain() -> Self {
         Words {
-            stopped: "[stopped]".into(),
             ignored_stop: "[told to stop, and still running]".into(),
             undecided: "nobody said whether it may run".into(),
             nothing: String::new(),
@@ -113,7 +111,6 @@ impl Words<String> {
 
     pub fn map<C>(self, one: impl Fn(String) -> C) -> Words<C> {
         Words {
-            stopped: one(self.stopped),
             ignored_stop: one(self.ignored_stop),
             undecided: one(self.undecided),
             nothing: one(self.nothing),
@@ -126,7 +123,7 @@ enum Left<C> {
     Want(Want<C>, Option<Line<C>>),
     Refused(RowNo),
     Skip,
-    /// The model did not answer, and nobody waits for it.
+    /// A request has failed, and nobody waits for the model.
     Failed(String),
 }
 
@@ -296,7 +293,7 @@ impl<C: Content> Host<C> {
         if matches!(how, End::Cancelled) {
             self.because(no, "its work was stopped");
         }
-        let Some(input) = self.means(self.open[at].key, how) else {
+        let Some(input) = self.means(core, &self.open[at], how) else {
             return true;
         };
         // What the host says itself fits.
@@ -445,7 +442,7 @@ impl<C: Content> Host<C> {
             Left::Want(want, line) => (want, line),
             Left::Skip => return self.skip_commit(core),
             Left::Failed(why) => {
-                return self.acts.push_back(Act::ModelFailed { why, again: None });
+                return self.acts.push_back(Act::RequestFailed { why, again: None });
             }
             Left::Refused(up_to) => {
                 self.waits_no_more();
@@ -518,7 +515,7 @@ impl<C: Content> Host<C> {
         if runs {
             self.waits_for(no, patience);
         } else if !is_given {
-            let content = self.words.stopped.clone();
+            let content = core.texts().stopped_text.clone();
             let input = Input::ToolResult { call, content, how: CallEnd::Stopped };
             let _ = self.answer(core, no, input);
         }
@@ -537,9 +534,9 @@ impl<C: Content> Host<C> {
     }
 
     /// What the end of work says to the core; None when the core waits on.
-    fn means(&self, key: Key, how: End<C>) -> Option<Input<C>> {
+    fn means(&self, core: &Core<C>, of: &Open, how: End<C>) -> Option<Input<C>> {
         let words = &self.words;
-        Some(match key {
+        Some(match of.key {
             Key::Work(Work::Ask(request)) => match how {
                 End::Done(_) => Input::ModelDone { request, instead: None, ask_again: false },
                 how => {
@@ -555,12 +552,18 @@ impl<C: Content> Host<C> {
                 Input::CallDecided { question, decision: Decision::Refuse(why) }
             }
             Key::Work(Work::Call(call)) => {
+                let halfway = || core.texts().halfway_text.clone();
+                // What a tool still says after it was told to stop is how far it came.
                 let (content, how) = match how {
+                    End::Cancelled => (halfway(), CallEnd::Stopped),
+                    End::Done(result) if of.is_cancelled => {
+                        (result.unwrap_or_else(halfway), CallEnd::Stopped)
+                    }
+                    End::Failed { why, .. } if of.is_cancelled => (why, CallEnd::Stopped),
                     End::Done(result) => {
                         (result.unwrap_or_else(|| words.nothing.clone()), CallEnd::Ok)
                     }
                     End::Failed { why, .. } => (why, CallEnd::Error),
-                    End::Cancelled => (words.stopped.clone(), CallEnd::Stopped),
                 };
                 Input::ToolResult { call, content, how }
             }

@@ -68,6 +68,7 @@ impl<C: Content> Core<C> {
         };
         let of_it = self.events.iter().filter(|(event, one)| of_it(event, one));
         let unheard: Vec<u64> = of_it.map(|(event, _)| *event).collect();
+        self.asking.is_left = true;
         self.course.leave(&gone, &unheard);
         for call in &gone {
             if let Some(one) = self.running.get_mut(call) {
@@ -81,6 +82,7 @@ impl<C: Content> Core<C> {
         self.carry_out();
         // A turn that ends without the host has ended with that.
         self.said.clear();
+        self.asking.is_left = false;
     }
 
     /// Answer the calls that the line leaves open and that nobody runs any more.
@@ -103,7 +105,7 @@ impl<C: Content> Core<C> {
                 continue;
             };
             one.unanswered = false;
-            let lost = || (self.texts.lost_text.clone(), one.row, CallEnd::Stopped);
+            let lost = || (self.texts.lost_text.clone(), one.row, CallEnd::Lost);
             let (content, row, how) = one.result.take().unwrap_or_else(lost);
             let (id, name, how) = (String::new(), one.name.clone(), Some(how));
             self.answers
@@ -155,7 +157,7 @@ impl<C: Content> Core<C> {
 
     fn says_lost(&mut self, id: String, row: RowNo) {
         let lost = self.texts.lost_text.clone();
-        self.say(Message::answer(id, lost, row, Some(CallEnd::Stopped)));
+        self.say(Message::answer(id, lost, row, Some(CallEnd::Lost)));
     }
 
     /// Bring what the session had into the core. Returns the ends of the calls that were lost.
@@ -212,7 +214,7 @@ impl<C: Content> Core<C> {
                 self.of_calls.insert(row);
                 let id = id_of(&message, row);
                 self.source(event, name, Some(self.texts.lost_text.clone()), row, message);
-                self.is_end(event, Some(CallEnd::Stopped), Some(id));
+                self.is_end(event, Some(CallEnd::Lost), Some(id));
                 lost.push(event);
                 continue;
             }

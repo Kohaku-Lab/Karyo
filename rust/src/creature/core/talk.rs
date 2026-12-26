@@ -4,7 +4,7 @@ use super::step::{Answer, Running};
 use super::Core;
 use crate::creature::conversation::{Message, Role};
 use crate::creature::protocol::Row;
-use crate::creature::vocab::{CallEnd, CallNo, Content, Decision, ToolCall};
+use crate::creature::vocab::{CallEnd, CallNo, Content, Decision, RowNo, Run, ToolCall};
 
 impl<C: Content> Core<C> {
     /// Put a message behind the line. The rules of calls and those of the line agree, so it
@@ -23,11 +23,7 @@ impl<C: Content> Core<C> {
             Decision::Run(run) => (Some(run), None),
             Decision::Refuse(why) => (None, Some(why)),
         };
-        let row = self.keeping.keep(Row::Call {
-            text_before: &self.said[self.said.partition_point(|(at, _)| *at < self.wrote.len())..],
-            tool_call: &said,
-            run: run.as_ref(),
-        });
+        let row = self.is_written(&said, run.as_ref());
         let call = match &run {
             Some(run) => {
                 let named = |id: &String| self.wrote.iter().find(|(.., one)| one.id == *id);
@@ -50,6 +46,26 @@ impl<C: Content> Core<C> {
         }
         let one = Running { id, name, row, run, message: None, result, unanswered: true };
         self.running.insert(call, one);
+        self.wrote.push((call, row, said));
+    }
+
+    /// The row of a call, with what was said before it.
+    fn is_written(&mut self, tool_call: &ToolCall<C>, run: Option<&Run<C>>) -> RowNo {
+        let from = self.said.partition_point(|(at, _)| *at < self.wrote.len());
+        let text_before = &self.said[from..];
+        self.keeping.keep(Row::Call { text_before, tool_call, run })
+    }
+
+    /// The turn was stopped before anybody said whether this call may run. It is behind all that
+    /// have a number, and gets none.
+    pub(super) fn stopped_undecided(&mut self, said: ToolCall<C>) {
+        let (call, how) = (CallNo::MAX, CallEnd::Stopped);
+        let row = self.is_written(&said, None);
+        let content = self.texts.stopped_text.clone();
+        let end = self.keep(Row::CallEnded { call: row, how, content: &content, no_wake: false });
+        let (id, name, how) = (said.id.clone(), said.name.clone(), Some(how));
+        self.answers
+            .push(Answer { call, id, name, content, row: end, how });
         self.wrote.push((call, row, said));
     }
 

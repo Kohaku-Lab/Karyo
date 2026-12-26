@@ -86,6 +86,7 @@ fn opened(path: &Path) -> Kernel<Any> {
     let texts = Texts {
         background_text: plain.background_text.into(),
         stopped_text: plain.stopped_text.into(),
+        halfway_text: plain.halfway_text.into(),
         lost_text: plain.lost_text.into(),
     };
     Builder::new(texts)

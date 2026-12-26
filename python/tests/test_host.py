@@ -64,6 +64,7 @@ class Words(unittest.TestCase):
             text = (root / page).read_text("utf-8")
             # Programs in other languages name what is theirs.
             text = re.sub(r"(?ms)^```(?!python)\w+$.*?^```$", "", text)
+            text = re.sub(r"\w+::\w+", "", text)
             names = set(re.findall(r"\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b", text)) - FOREIGN
             missing = {
                 name

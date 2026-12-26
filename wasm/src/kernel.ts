@@ -34,11 +34,11 @@ function isTemporary(fault: unknown, depth = 0): boolean {
   return isTemporary(cause, depth + 1);
 }
 
-/** A fault in words, a `Response` too. */
-function told(fault: unknown): string {
-  const { status, statusText, url } = (fault ?? {}) as { [field: string]: unknown };
+/** A fault in words, with what caused it, a `Response` too. */
+function told(fault: unknown, depth = 0): string {
+  const { status, statusText, url, cause } = (fault ?? {}) as { [field: string]: unknown };
   if (typeof status === "number" && typeof url === "string") return `${url} answers ${status} ${statusText ?? ""}`.trim();
-  return String(fault);
+  return cause === undefined || cause === null || depth > 4 ? String(fault) : `${String(fault)}: ${told(cause, depth + 1)}`;
 }
 
 /** What a want has to be done with. `signal` is aborted when nobody needs it any more. */
@@ -73,17 +73,28 @@ abstract class Work {
     this._kernel._say({ type: "started", want: this.#want, patience: Math.min(Math.max(0, Math.round(patience)), 2 ** 31 - 1) });
     void (async () => this._take(await work(this.signal)))().then(
       (result) => this.#ends("ok", result),
-      (fault) => this.#ends(this.#isCancelled ? "stopped" : "error", fault),
+      (fault) => this.#ends(this.#isCancelled && this.#isAbort(fault) ? "stopped" : "error", fault),
     );
   }
 
+  /** Whether it says no more than that it was aborted. */
+  #isAbort(fault: unknown): boolean {
+    return fault === this.signal.reason || (fault as { name?: unknown } | null | undefined)?.name === "AbortError";
+  }
+
   #ends(how: "ok" | "error" | "stopped", brought: unknown): void {
-    const wasOpen = this.#isOpen && !this._kernel.isOver;
-    this.#isOpen = false;
+    const wasOpen = this._isOpen;
     const end = { type: "ended", want: this.#want, how } as const;
+    if (how === "error") this._blames(brought);
     if (how === "ok") kept(brought as Content, (content) => this._kernel._say({ ...end, content }));
     else this._kernel._say({ ...end, content: told(brought), temporary: isTemporary(brought) });
-    if (wasOpen && how !== "ok") this._failed(brought);
+    this.#isOpen = false;
+    if (wasOpen && how === "error" && this._what !== undefined) this._kernel._workFailed(this._what, brought);
+  }
+
+  /** @internal */
+  _stops(): void {
+    if (this.#isOpen) this.#ends("stopped", undefined);
   }
 
   /** What becomes of the result of the work before it counts. */
@@ -91,10 +102,17 @@ abstract class Work {
     return undefined;
   }
 
-  protected _failed(_fault: unknown): void {}
+  /** What it is about, for one who hears that the work for it has failed. Undefined for a request, whose failure is told by itself. */
+  protected get _what(): string | undefined {
+    return undefined;
+  }
+
+  /** What a request failed of, or why it is not made. */
+  protected _blames(_fault: unknown): void {}
 
   /** `why`: what a request failed of, or why it is not made. */
   protected _answer(input: Input, why?: unknown): void {
+    if (why !== undefined) this._blames(why);
     this._kernel._say({ type: "answer", want: this.#want, input, why: why === undefined ? undefined : told(why) });
     this.#isOpen = false;
   }
@@ -103,6 +121,11 @@ abstract class Work {
   _cancel(): void {
     this.#isCancelled = true;
     this.#abort?.abort();
+  }
+
+  /** Whether somebody still waits for its answer. */
+  protected get _isOpen(): boolean {
+    return this.#isOpen && !this.#isCancelled && !this._kernel.isOver;
   }
 
   /** @internal */
@@ -140,6 +163,10 @@ export class AskModel extends Work {
     this.new_input = one.new_input;
     this.half_answer = one.half_answer;
     this.#request = one.request;
+  }
+
+  protected override _blames(fault: unknown): void {
+    if (this._isOpen) this._kernel._fault = fault;
   }
 
   /** The next piece: a text, or a `ToolCall`, about which `may_call` asks then. */
@@ -187,7 +214,11 @@ export class AskModel extends Work {
   }
 }
 
-/** The model wants to call `name`: may it, and how? */
+/**
+ * The model wants to call `name`: may it, and how? Until this is decided the answer of the model
+ * is not over: what it wrote behind the call waits, and so does whatever is put meanwhile. Whoever
+ * wants to talk on while a person thinks lets the call `run()` at once and asks that person inside the tool.
+ */
 export class MayCall extends Work {
   readonly type = "may_call";
   readonly id: string;
@@ -217,12 +248,19 @@ export class MayCall extends Work {
   refuse(why: Content): void {
     this._answer({ type: "call_decided", question: this.#question, decision: { refuse: why } });
   }
+
+  protected override get _what(): string {
+    return `the decision about the tool ${this.name}`;
+  }
 }
 
-/** Run this. */
+/** A function for each name. It gets the arguments that the model wrote, and a `signal` that is aborted when nobody needs it any more. */
+export type Tools = { [name: string]: (args: any, signal: AbortSignal) => unknown };
+
+/** Run this: `start(tools)` does, with a function for each name. */
 export class CallTool extends Work {
   readonly type = "call_tool";
-  /** Its number while this program runs, for `stop`. A program that goes on with it later has another one. */
+  /** Its number while this program runs. A program that goes on with it later has another one. */
   readonly call: number;
   /** What the model calls it. This one stays. */
   readonly id: string;
@@ -237,6 +275,24 @@ export class CallTool extends Work {
     ({ name: this.name, args: this.args } = one.run);
   }
 
+  /**
+   * Have `work` do it: a function that gets the `signal`, or an object of all tools. Of that the
+   * one with this `name` gets `args`. All of it happens inside the work: the model reads of a name
+   * that is not there and of whatever the tool throws, and may try once more.
+   *
+   * What a tool returns or throws after its `signal` was aborted is how far it came, and `how` is
+   * `stopped`; an `AbortError` says nothing. `patience` is as for the other wants.
+   */
+  override start(work: Tools | ((signal: AbortSignal) => unknown), how: { patience?: number } = {}): void {
+    super.start(typeof work === "function" ? work : (signal) => this.#from(work, signal), how);
+  }
+
+  #from(tools: Tools, signal: AbortSignal): unknown {
+    // "constructor" is a name that every object has.
+    if (Object.hasOwn(tools, this.name)) return tools[this.name]!(this.args, signal);
+    throw new Error(`there is no tool ${JSON.stringify(this.name)}; there are: ${Object.keys(tools).join(", ") || "none"}`);
+  }
+
   done(content: Content = null): void {
     this.#report(content, "ok");
   }
@@ -245,8 +301,10 @@ export class CallTool extends Work {
     this.#report(why, "error");
   }
 
-  stopped(content: Content = "[stopped]"): void {
-    this.#report(content, "stopped");
+  /** It was stopped, and `content` says how far it came; without one `halfway_text` does. */
+  stopped(content?: Content): void {
+    if (content === undefined) this._stops();
+    else this.#report(content, "stopped");
   }
 
   #report(result: Content, how: "ok" | "error" | "stopped"): void {
@@ -255,6 +313,10 @@ export class CallTool extends Work {
 
   protected override async _take(result: unknown): Promise<unknown> {
     return result;
+  }
+
+  protected override get _what(): string {
+    return `the tool ${this.name}`;
   }
 }
 
@@ -283,6 +345,10 @@ export class ChooseEvents extends Work {
   /** These, in this order. The others wait on, and have no effect until they are taken. */
   take(...events: { event: number }[]): void {
     this._answer({ type: "events_chosen", ticket: this.#ticket, events: events.map((one) => one.event) });
+  }
+
+  protected override get _what(): string {
+    return "the choice of events";
   }
 }
 
@@ -315,6 +381,10 @@ export class ComposeMessages extends Work {
   write(messages: Content[], { also = [], ...how }: { background_texts?: Content[]; drop_events?: boolean; also?: Turn[]; ask_anyway?: boolean } = {}): void {
     this._answer({ type: "messages_composed", ticket: this.#ticket, messages, also: this._kernel._tags(also), ...how });
   }
+
+  protected override get _what(): string {
+    return "the making of messages";
+  }
 }
 
 /** The turn is about to end so. `background`: its calls that go on. With `wrap_up`. */
@@ -336,8 +406,8 @@ export class WrapUpTurn extends Work {
     this._answer({ type: "turn_wrapped_up", ticket: this.#ticket });
   }
 
-  protected override _failed(fault: unknown): void {
-    console.warn("karyo: the end of a turn:", told(fault));
+  protected override get _what(): string {
+    return "the end of a turn";
   }
 }
 
@@ -357,16 +427,19 @@ export class WaitForModel extends Work {
     this._answer({ type: "wait_over", request: this.#request, why });
   }
 
-  protected override _failed(fault: unknown): void {
-    if (!this._isCancelled) console.warn("karyo: while waiting for the model:", told(fault));
+  protected override get _what(): string {
+    return "the wait for the model";
   }
 }
 
-/** The turn has ended. `why`: what it failed of, or why the model was not asked. */
-export type TurnOver = { type: "turn_over"; how: TurnEnd; why?: string };
+/** The turn has ended. `why`: what it failed of, or why the model was not asked. `fault`: what was thrown, or given as the reason. */
+export type TurnOver = { type: "turn_over"; how: TurnEnd; why?: string; fault?: unknown };
 
-/** A call that runs or waits. `stops`: it was told to stop and has not ended. */
+/** A call that runs or waits. `call` is its number while this program runs, `id` what the model calls it, which stays. `stops`: it was told to stop and has not ended. */
 export type OpenCall = { call: number; id: string; name: string; stops?: boolean };
+
+/** Which call is meant: an `OpenCall`, a `CallTool`, its number, or the id that the model gave it. */
+export type WhichCall = number | string | { call: number };
 
 export type KernelWant = AskModel | MayCall | CallTool | TurnOver | ChooseEvents | ComposeMessages | WrapUpTurn | WaitForModel;
 
@@ -379,8 +452,15 @@ export type Notice =
   | { type: "event_settled"; tag: Turn | undefined; how: TurnEnd | "dropped" }
   /** The disk refuses. No call begins whose row is not kept, and it is tried again. */
   | { type: "rows_not_committed"; up_to: number; why: unknown }
-  /** `again`: it is asked again after so many milliseconds; without it the turn fails, or `wait_for_model` comes. */
-  | { type: "model_failed"; why: string; again?: number };
+  /** What the model has said in this request was taken back, as before the request is made again. It stands nowhere any more: a screen that shows it takes it away. */
+  | { type: "answer_taken_back"; request: number }
+  /**
+   * A request to the model has failed, for its service or for a fault of the program: `fault` is what was thrown, or given as the reason.
+   * `again`: it is made again after so many milliseconds; without it the turn fails, or `wait_for_model` comes.
+   */
+  | { type: "request_failed"; why: string; again?: number; fault?: unknown }
+  /** The work that another want was started with has thrown `fault`. `what` says which one, such as `the tool look`, whose fault the model reads too. */
+  | { type: "work_failed"; what: string; why: string; fault: unknown };
 
 /** With `compose`, `wrap_up`, `wait` or `choose` the wants of these names come too. */
 export type KernelOptions = Omit<Options, "rows" | "gaps" | "loop"> & {
@@ -388,7 +468,7 @@ export type KernelOptions = Omit<Options, "rows" | "gaps" | "loop"> & {
   storage?: Storage;
   /** Whether a call without a result is called again after a restart, such as a question to the user. The model hears that the others were lost. */
   rerun?: (run: Run) => boolean;
-  /** What may be shown besides. Without it a failure of the model and one of the storage are written to the console. */
+  /** What may be shown besides. Without it what has failed is written to the console: a request, a tool, the storage. */
   on_notice?: (one: Notice) => void;
   /**
    * Ask the model again when it does not answer and that may pass, such as after a dropped
@@ -425,9 +505,11 @@ function loadOnce(): Promise<Karyo> {
 /** Without somebody who listens. */
 function warn(one: Notice): void {
   if (one.type === "rows_not_committed") console.warn("karyo: the session cannot be written:", told(one.why));
-  if (one.type !== "model_failed") return;
-  const again = one.again === undefined ? "" : `; it is asked again in ${one.again / 1000} s`;
-  console.warn(`karyo: the model did not answer: ${one.why}${again}`);
+  if (one.type === "work_failed") console.warn(`karyo: ${one.what} failed:`, one.fault);
+  if (one.type !== "request_failed") return;
+  const again = one.again === undefined ? "" : `; it is made again in ${one.again / 1000} s`;
+  const isPlain = one.fault === undefined || typeof one.fault === "string" || isTemporary(one.fault);
+  console.warn(`karyo: the request failed: ${one.why}${again}`, ...(isPlain ? [] : [one.fault]));
 }
 
 const ENDED: State = { type: "state", in_turn: false, line: 0, messages: [], open_calls: [], waiting_events: [] };
@@ -456,6 +538,8 @@ export class Kernel {
   #isQuiet = true;
   #waitForQuiet: (() => void)[] = [];
   #commitError: unknown;
+  /** What the last request failed of. @internal */
+  _fault: unknown;
   /** What there was to see since the last step. */
   #seen: State | undefined;
 
@@ -530,7 +614,7 @@ export class Kernel {
 
   // What happens.
 
-  /** Something came in. Resolves with how its turn ended. */
+  /** Something came in. Resolves with how its turn ended, as soon as it is over, perhaps before the loop has come to its `turn_over`. */
   put(content: Content, { signal, ...how }: PutOptions = {}): Turn {
     const [tag, over] = this.#turn();
     this.step({ type: "event", content, tag, ...how });
@@ -545,11 +629,14 @@ export class Kernel {
   }
 
   /**
-   * End the turn, or only this call. A call that has moved to the background, as every one does
-   * when the user speaks while it runs, goes on: those come back. `stopAll` ends them too.
+   * End the turn, but not its calls in the background, which `stopAll` ends too; or end only `call`.
+   *
+   * Every call moves to the background when the user speaks while it runs. Those that go on come
+   * back, and each can be given to `stop`. `call` is such an `OpenCall`, a `CallTool`, its number,
+   * or the id that the model gave it and that a message has as `call_id`. One that is over needs nothing.
    */
-  stop(call?: number): readonly OpenCall[] {
-    this.step(call === undefined ? { type: "stop_turn" } : { type: "stop_call", call });
+  stop(call?: WhichCall): readonly OpenCall[] {
+    this.step(...(call === undefined ? [{ type: "stop_turn" } as const] : this.#meant(call).map((no) => ({ type: "stop_call", call: no }) as const)));
     return this.openCalls.filter((one) => !one.stops);
   }
 
@@ -563,10 +650,16 @@ export class Kernel {
     this.step(...this._tags([turn]).map((tag) => ({ type: "drop_event", tag, stop_turn: stop }) as const));
   }
 
-  /** The turn waits for these calls no longer, by their numbers; without any, for none. */
-  toBackground(...calls: number[]): void {
-    const all = calls.length > 0 ? calls : this.openCalls.map((one) => one.call);
+  /** The turn waits for these calls no longer, each as `stop` takes it; without any, for none. */
+  toBackground(...calls: WhichCall[]): void {
+    const all = (calls.length > 0 ? calls : this.openCalls).flatMap((one) => this.#meant(one));
     this.step(...all.map((call) => ({ type: "move_to_background", call }) as const));
+  }
+
+  /** The numbers of the open calls that are meant. */
+  #meant(call: WhichCall): number[] {
+    const number = typeof call === "object" ? call.call : call;
+    return this.openCalls.filter((one) => (typeof number === "string" ? one.id : one.call) === number).map((one) => one.call);
   }
 
   /**
@@ -713,6 +806,11 @@ export class Kernel {
   }
 
   /** @internal */
+  _workFailed(what: string, fault: unknown): void {
+    if (!this.#isOver) this.#onNotice({ type: "work_failed", what, why: told(fault), fault });
+  }
+
+  /** @internal */
   _say(...said: Said[]): void {
     if (this.#isOver) return;
     const taken = this.#taken;
@@ -773,7 +871,9 @@ export class Kernel {
         return this.#give(new WaitForModel(this, one), one.want);
       case "turn_over":
         clearTimeout(this.#again.model);
-        return this.#give(one);
+        this.#give("why" in one && this._fault !== undefined ? { ...one, fault: this._fault } : one);
+        this._fault = undefined;
+        return;
       case "cancel":
         this.#open.get(one.want!)?._cancel();
         this.#open.delete(one.want!);
@@ -784,9 +884,9 @@ export class Kernel {
       case "commit_refused":
         if (one.timer !== undefined) this.#again.commit = this.#wake(one.timer, one.after!);
         return this.#onNotice({ type: "rows_not_committed", up_to: one.up_to, why: this.#commitError });
-      case "model_failed":
+      case "request_failed":
         if (one.timer !== undefined) this.#again.model = this.#wake(one.timer, one.after!);
-        return this.#onNotice({ type: "model_failed", why: one.why, again: one.after });
+        return this.#onNotice({ type: "request_failed", why: one.why, again: one.after, fault: this._fault });
       case "wake":
         // Only a tool that does not stop: no reason to keep the program.
         (this.#wake(one.timer, one.after) as { unref?(): void }).unref?.();
@@ -805,6 +905,7 @@ export class Kernel {
       case "call_waits":
       case "call_in_background":
       case "line_switched":
+      case "answer_taken_back":
         return this.#onNotice(one);
     }
   }

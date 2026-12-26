@@ -42,6 +42,7 @@ jobs:
       - run: npm run build -- --locked
       - run: npm run check
       - run: deno run --allow-read --no-lock --node-modules-dir=none examples/smallest.ts
+      - run: deno run --allow-read --no-lock --node-modules-dir=none examples/steps.ts
       - run: node scripts/in_a_browser.ts google-chrome
       - run: node scripts/in_a_browser.ts firefox
       - run: node scripts/measure.ts
@@ -84,4 +85,5 @@ jobs:
       - run: npm test
         working-directory: wasm
       - run: node wasm/examples/smallest.ts
+      - run: node wasm/examples/steps.ts
       - run: for one in examples/*/agent.ts; do node "$one"; done

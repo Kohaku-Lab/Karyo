@@ -85,7 +85,7 @@ impl PyCore {
     #[pyo3(signature = (
         resume = None, writer = None, *, compose = false, wrap_up = false, wait = false, choose = false,
         background_on_message = true, retry_on_message = true, background_text = None, stopped_text = None,
-        lost_text = None,
+        halfway_text = None, lost_text = None,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -100,6 +100,7 @@ impl PyCore {
         retry_on_message: bool,
         background_text: Option<PyContent>,
         stopped_text: Option<PyContent>,
+        halfway_text: Option<PyContent>,
         lost_text: Option<PyContent>,
     ) -> PyResult<Self> {
         let plain = Texts::<String>::default();
@@ -107,6 +108,7 @@ impl PyCore {
             background_text: background_text
                 .unwrap_or_else(|| PyContent::text(plain.background_text)),
             stopped_text: stopped_text.unwrap_or_else(|| PyContent::text(plain.stopped_text)),
+            halfway_text: halfway_text.unwrap_or_else(|| PyContent::text(plain.halfway_text)),
             lost_text: lost_text.unwrap_or_else(|| PyContent::text(plain.lost_text)),
         };
         let mut tags = Tags { numbers: PyDict::new(py).unbind(), names: HashMap::new(), last: 0 };
@@ -418,6 +420,7 @@ impl PyCore {
                     })
                 }
                 Notice::LineSwitched(line) => object!(LineSwitched { line }),
+                Notice::AnswerTakenBack(request) => object!(AnswerTakenBack { request }),
             },
         })
     }
@@ -555,7 +558,7 @@ impl PyHost {
                     let again = again.map(|(timer, after)| (timer, seconds(after)));
                     ("refused", up_to, again).into_py_any(py)?
                 }
-                Act::ModelFailed { why, again } => {
+                Act::RequestFailed { why, again } => {
                     let again = again.map(|(timer, after)| (timer, seconds(after)));
                     ("failed", why, again).into_py_any(py)?
                 }

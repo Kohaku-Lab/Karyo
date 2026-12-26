@@ -30,6 +30,7 @@ fn tool(want: CallTool) -> Result<String, String> {
     }
 }
 
+/// Until it is decided, a new message waits too. To talk on meanwhile, ask inside the tool.
 fn ask_the_user(want: MayCall) {
     println!("May I {} the {}?", want.name, want.args);
     sleep(Duration::from_millis(10)); // the user thinks

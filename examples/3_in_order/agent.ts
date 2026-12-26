@@ -1,7 +1,7 @@
 /** Three calls at once, two of them in order. */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { Kernel, ToolCall, type Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall, type Message, type Tools } from "@kohaku-lab/karyo";
 
 async function* model(messages: Message[]) {
   if (messages.at(-1)?.role === "user") {
@@ -13,7 +13,7 @@ async function* model(messages: Message[]) {
   }
 }
 
-const tools: Record<string, (args: any) => Promise<string>> = {
+const tools: Tools = {
   async water({ it }) {
     console.log(`water ${it} begins`);
     await sleep(50);
@@ -37,7 +37,7 @@ async function run(kernel: Kernel) {
         want.run({ ordered: want.name === "water" });
         break;
       case "call_tool":
-        want.start(() => tools[want.name]!(want.args));
+        want.start(tools);
         break;
       case "turn_over":
         return;

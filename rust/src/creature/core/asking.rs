@@ -26,11 +26,13 @@ pub(super) enum Piece<C> {
 pub(super) struct Asking<C> {
     left: VecDeque<Piece<C>>,
     pub last: QuestionNo,
+    /// The conversation goes on with another line, which hears nothing of these.
+    pub is_left: bool,
 }
 
 impl<C> Default for Asking<C> {
     fn default() -> Self {
-        Asking { left: VecDeque::new(), last: 0 }
+        Asking { left: VecDeque::new(), last: 0, is_left: false }
     }
 }
 
@@ -148,15 +150,22 @@ impl<C: Content> Core<C> {
         }
     }
 
-    /// The answer ends here. What was said stays, a call without a decision never was.
-    pub(super) fn breaks_off(&mut self) {
+    /// The answer ends here, and what was said stays. A call that waits for its decision, or
+    /// behind such a one, was `stopped` before it began; when the request failed, or another line
+    /// is in use, it never was.
+    pub(super) fn breaks_off(&mut self, stopped: bool) {
         for one in std::mem::take(&mut self.asking.left) {
             match one {
                 Piece::Said(content) => self.says(content),
-                Piece::Called { question, decision: None, .. } => {
-                    self.wants.push(Want::Cancel(Work::May(question)));
+                Piece::Called { question, said, decision } => {
+                    if decision.is_none() {
+                        self.wants.push(Want::Cancel(Work::May(question)));
+                    }
+                    if stopped {
+                        self.stopped_undecided(said);
+                    }
                 }
-                Piece::Called { .. } | Piece::Whole { .. } => {}
+                Piece::Whole { .. } => {}
             }
         }
     }

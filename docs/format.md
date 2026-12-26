@@ -52,7 +52,7 @@ promised. Should there still be a fault inside Karyo, that one core ends: C says
 | `format` | the version that the host speaks. With a later one than Karyo knows `open` fails |
 | `compose`, `wrap_up`, `wait`, `choose` | false: `compose_messages`, `wrap_up_turn`, `wait_for_model` and `choose_events` do not come |
 | `background_on_message`, `retry_on_message` | true |
-| `background_text`, `stopped_text`, `lost_text` | contents that the model reads; English sentences |
+| `background_text`, `stopped_text`, `halfway_text`, `lost_text` | contents that the model reads of a call that goes on in the background, was stopped before it began, was stopped while it ran and said nothing itself (with `loop`), or was lost with the program; English sentences |
 | `rows` | no session. With it, even with an empty list, `commit_rows` comes. The list has the rows that the host has kept |
 | `name` | `agent`, the name under which the rows are written |
 | `gaps` | false: a number that is missing between the rows is a row that was lost, and `open` fails. True: the host knows that nothing was lost |
@@ -96,7 +96,7 @@ take it for the word in the last column.
 
 | Field | Words | One that you do not know is like |
 |---|---|---|
-| `how` of a call | `ok`, `error`, `refused`, `stopped`, `ignored_stop` | `error` |
+| `how` of a call | `ok`, `error`, `refused`, `stopped`, `ignored_stop`, `lost`, which only comes out: the program ended while the call ran | `error` |
 | `how` of a turn, or of an event | `ok`, `stopped`, `failed`, `refused`, `suspended`, `dropped` | `failed` |
 | `at` | `idle`, `running`, `calls`, `end` | `calls` |
 | `kind` | `person`, `drive`, `startup`, `other` | `other` |
@@ -177,13 +177,14 @@ only comes when an option has asked for it.
 | `turn_over` | `how`: `ok`, `stopped`, `failed`, `refused`, `suspended` |
 | `event_settled` | `tag`, `how`: the same, or `dropped`. Events without a tag have none |
 | `line_switched` | `line` |
+| `answer_taken_back` | `request`: what the model has said in it was taken back, as `forget` says, and with `retry` before the request is made again. It stands nowhere any more: a screen that shows it takes it away |
 
 ### With the option `loop`
 
 | Type | Fields |
 |---|---|
 | `commit_refused` | `up_to`; `timer` and `after`, unless the loop goes on without the disk |
-| `model_failed` | `why`, a text; `timer` and `after` when it is asked again |
+| `request_failed` | `why`, a text; `timer` and `after` when it is made again |
 | `turn_over` | besides, `why`, a text, when it has failed or the model was not asked |
 | `wake` | `timer`, `after`, milliseconds |
 | `quiet` | `is_quiet` |
@@ -201,14 +202,14 @@ the same code. Then:
 
 1. A want that needs an answer has a number besides, `want`. Say `taken` when somebody gets it. Give its answer with `answer`.
 2. Work of your own, a request or a tool, begins with `started` and ends with `ended`. What the end means follows from the want: a request that ends `ok` is whole, a tool
-   has brought its `content`, a call about which nobody said anything is refused. When the want had an answer before, the end says nothing more.
+   has brought its `content`, a call about which nobody said anything is refused. What a tool brings after a `cancel`, `ok` or `error`, is how far it came: the call is `stopped`, and with that `content`. When the end is `stopped` itself, `halfway_text` stands there. When the want had an answer before, the end says nothing more.
 3. `cancel` has `want` instead of the numbers of the core. Tell the work to end, and pass over a want that nobody has taken yet. It is no answer: a call that nobody
    has taken or that ends then is `stopped` by itself, and one whose work goes on for longer than its `patience` is `ignored_stop`.
-4. `wake`, `commit_refused` and `model_failed` have a `timer`: say `woke` with it after so many milliseconds. One that is not needed any more does nothing.
+4. `wake`, `commit_refused` and `request_failed` have a `timer`: say `woke` with it after so many milliseconds. One that is not needed any more does nothing.
 5. `commit_rows` is answered as always. After `rows_not_committed` it comes again after 1 s, then after twice as long each time, up to 30 s; at once after `commit_again`.
    With `skip_commits` the loop goes on without the disk each time, as after `skip_commit`.
    In the same way a request that failed and that may pass is made again with `retry`: after `first`, then after twice as long each time, up to `longest`, until it has waited for `in_all`. What
-   such a request had said is taken back, unless it made a call. A word of a person ends the wait. Without `retry` and without `wait` the turn fails, and `why` says that nothing asks again.
+   such a request had said is taken back, unless it made a call, and `answer_taken_back` says so. A word of a person ends the wait. Without `retry` and without `wait` the turn fails, and `why` says that nothing asks again.
 6. `quiet` says whether anything runs: a turn, a call, work of yours, a commit.
 7. At the end say `close` with `stop`, wait until it is quiet, and then `save`: if `commit_rows` comes, it has all that is not kept yet.
 

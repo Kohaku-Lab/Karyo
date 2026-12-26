@@ -26,7 +26,7 @@ model = scripted(  # or ``service("...")``
 )
 
 
-async def tool(litres):
+async def water(litres):
     return f"{litres} litres are poured"
 
 
@@ -59,8 +59,8 @@ async def bus(kernel):
                 want.start(want.answer_all(output(model(messages))))
             case MayCall():
                 plugin(want)
-            case CallTool("water", args):
-                want.start(tool(**args))
+            case CallTool():
+                want.start({"water": water})
 
 
 async def main():

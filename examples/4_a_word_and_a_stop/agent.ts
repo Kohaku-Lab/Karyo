@@ -1,7 +1,7 @@
 /** Somebody speaks while a tool runs, and somebody stops the next one. */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { Kernel, ToolCall, type Message } from "@kohaku-lab/karyo";
+import { Kernel, ToolCall, type Message, type Tools } from "@kohaku-lab/karyo";
 
 const digs = Promise.withResolvers<void>();
 const mayEnd = Promise.withResolvers<void>();
@@ -27,7 +27,7 @@ async function* model(messages: Message[]) {
   }
 }
 
-const tools: Record<string, (args: any, signal: AbortSignal) => Promise<string>> = {
+const tools: Tools = {
   async dig() {
     digs.resolve();
     await mayEnd.promise;
@@ -50,7 +50,7 @@ async function run(kernel: Kernel) {
         want.run();
         break;
       case "call_tool":
-        want.start((signal) => tools[want.name]!(want.args, signal));
+        want.start(tools);
         break;
     }
   }

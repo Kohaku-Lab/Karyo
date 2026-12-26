@@ -29,7 +29,7 @@ export type Run = { name: string; args: Content; ordered?: boolean; background?:
 export type Decision = { run: Partial<Run> } | { refuse: Content };
 
 /** How a call ended. */
-export type CallEnd = "ok" | "error" | "refused" | "stopped" | "ignored_stop";
+export type CallEnd = "ok" | "error" | "refused" | "stopped" | "ignored_stop" | "lost";
 
 /**
  * One message. The end of a call in the background comes with the role `user` too, for that is
@@ -59,14 +59,25 @@ export type Piece = [from: number, to?: number | null] | Message;
 export type KeptRow = { no: number; name: string; bytes: Uint8Array };
 
 export type Options = {
+  /** `compose_messages` comes: you make the messages of the events. Without it each is one, with its sender in front. */
   compose?: boolean;
+  /** `wrap_up_turn` comes before a turn ends. */
   wrap_up?: boolean;
+  /** `wait_for_model` comes when a request failed that may pass, and you say when the wait is over. Without it, and without `retry`, the turn fails. */
   wait?: boolean;
+  /** `choose_events` comes: you say which events a turn takes in, and when. Without it a turn takes all that may join it. */
   choose?: boolean;
+  /** True: when a person speaks, the running calls go on in the background and the words are read at once. False: the words wait for the calls. */
   background_on_message?: boolean;
+  /** True: when a person speaks, a wait for the model ends and it is asked again. */
   retry_on_message?: boolean;
+  /** What the model reads of a call that goes on in the background. */
   background_text?: Content;
+  /** What the model reads of a call that was stopped before it began. */
   stopped_text?: Content;
+  /** With `loop`: of one that was stopped while it ran and said nothing itself. */
+  halfway_text?: Content;
+  /** Of one that ran when the program ended. */
   lost_text?: Content;
   /** The rows of a session; an empty list begins one. */
   rows?: KeptRow[];
@@ -137,7 +148,9 @@ export type Want =
   | { type: "call_in_background"; call: number; still_blocks: boolean }
   | { type: "turn_over"; how: TurnEnd }
   | { type: "event_settled"; tag: string; how: TurnEnd | "dropped" }
-  | { type: "line_switched"; line: number };
+  | { type: "line_switched"; line: number }
+  /** What the model has said in this request was taken back, as before the request is made again. It stands nowhere any more: a screen that shows it takes it away. */
+  | { type: "answer_taken_back"; request: number };
 
 /** What a program with the option `loop` says besides. */
 export type Said =
@@ -154,7 +167,7 @@ export type Act =
   | (Want & { want?: number })
   | { type: "turn_over"; how: TurnEnd; why?: string }
   /** `timer`: it is asked again after so long. */
-  | { type: "model_failed"; why: string; timer?: number; after?: number }
+  | { type: "request_failed"; why: string; timer?: number; after?: number }
   | { type: "commit_refused"; up_to: number; timer?: number; after?: number }
   | { type: "wake"; timer: number; after: number }
   | { type: "quiet"; is_quiet: boolean };

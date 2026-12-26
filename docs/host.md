@@ -4,7 +4,7 @@ A host is what stands around a `Core`: it carries wants to the model, the tools 
 them. `Kernel` is one: for asyncio in Python, for JavaScript, and in Rust for threads or any async runtime. This is for whoever writes another. Who uses `Kernel` need
 not read it. Much of what follows, all that needs no clock and no tasks, is done already in `karyo::creature::host` for Rust, and with the option `loop` for the doors that take
 bytes: "The loop" in [format.md](format.md).
-The names here are those of Rust and Python; through the C door and WebAssembly `AskModel` is `ask_model`, and [format.md](format.md) has the bytes.
+The names here are those of Rust and Python.
 
 ```
 wants = core.start()                 # once, after opening
@@ -15,6 +15,19 @@ while the program runs:
 
 The names tell the direction. A verb in front is something to do: `AskModel`, `StopTurn`. A noun in front is something that
 has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
+
+Every want, input and notice has one name, written as each language writes it:
+
+| | Python (`karyo.creature.core`) | TypeScript, and maps for C | Rust |
+|---|---|---|---|
+| Open | `Core(choose=True)`, `Core.open(session, "agent")` | `(await load()).open({ choose: true })` | `Core::new(point, record, texts, options)` |
+| Step | `core.step(one, other)` | `core.step(one, other)` | `core.step(one)`, `core.step_all([one, other])` |
+| A want | `case MayCall(question, tool_call):` | `{ type: "may_call", question, tool_call }` | `Want::MayCall { question, tool_call }` |
+| An input | `ToolResult(call, content, "ignored_stop")` | `{ type: "tool_result", call, content, how: "ignored_stop" }` | `Input::ToolResult { call, content, how: CallEnd::IgnoredStop }` |
+| A notice | `TurnOver(how)` | `{ type: "turn_over", how }` | `Want::Tell(Notice::TurnOver(how))` |
+| A decision | `CallDecided(question, Refuse(why))` | `{ type: "call_decided", question, decision: { refuse: why } }` | `Input::CallDecided { question, decision: Decision::Refuse(why) }` |
+
+[format.md](format.md) lists the fields of each with their defaults, as TypeScript and C take them. In Rust a field without a default is written out.
 
 ## What each want asks
 
@@ -32,7 +45,7 @@ has happened: `ModelDone`, `RowsCommitted`, `TurnOver`.
 | `WaitForModel(request)`, only with `wait` | wait until the service is there again | `WaitOver(request, why)` | the turn stands still, until a person says something (not with `retry_on_message=False`) or it is stopped |
 
 These only say what goes on, and nobody has to answer: `TurnBegan`, `TurnOver(how)`, `CallWaits(call, behind)`,
-`CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`. Whoever waits for the turn of an event has to be told as well when you
+`CallInBackground(call)`, `EventSettled(tag, how)`, `LineSwitched(line)`, `AnswerTakenBack(request)`: what the model has said in this request stands nowhere any more, for you said `forget`. Whoever waits for the turn of an event has to be told as well when you
 end without one: `Kernel` says `suspended`. In Python all of these are in `karyo.creature.core`. Those that need an answer, and `TurnOver`, have a namesake in `karyo.creature`, which `Kernel` gives and which has its answers on it.
 
 What each default is and how to have it otherwise stands in [choices.md](choices.md).
@@ -82,7 +95,7 @@ message of the user, in the words of its `ToolResult`.
   "On disk" is what your storage promises. A `FileStorage` keeps what was committed also when the power fails. A `VaultStorage` keeps what was committed when the program is killed. When the
   power fails or the system crashes, the last commits may be missing; the file stays whole.
 - **Never run a call twice.** After a restart the core asks for a `CallTool` again only if you have set `rerun` for it in the
-  `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost.
+  `ResumePoint`, because it does nothing twice, such as a question to the user. All others are told to the model as lost, and their messages have `how="lost"`.
 - **Never have two cores write under one name.** `session.writer(name)` refuses the second.
 - **Never change a content that you have given in.** Grow a line with `line[3].changed(content=...)` instead: it still counts as the same message. The core holds the object itself. In Python that may be an object of your
   own class: with a method `__content__()` it says what it is as text, numbers, lists and dicts, and a session keeps that.

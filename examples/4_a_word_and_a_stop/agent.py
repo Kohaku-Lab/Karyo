@@ -40,8 +40,8 @@ async def run(kernel):
                 want.start(want.answer_all(model(messages)))
             case MayCall():
                 want.run()
-            case CallTool(name, args):
-                want.start(tools[name](**args))
+            case CallTool():
+                want.start(tools)
 
 
 async def main():

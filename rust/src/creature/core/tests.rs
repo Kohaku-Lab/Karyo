@@ -25,6 +25,7 @@ fn turn(options: Options) -> Turn {
     let words = Texts {
         background_text: text("goes on"),
         stopped_text: text("stopped"),
+        halfway_text: text("halfway"),
         lost_text: text("cut off"),
     };
     Turn(Core::new(ResumePoint::default(), Box::new(NoRecorder), words, options))
@@ -61,6 +62,7 @@ fn short(want: Want<Text>) -> String {
         Want::Tell(Notice::TurnOver(how)) => format!("over {how:?}"),
         Want::Tell(Notice::EventSettled { tag, how }) => format!("event {tag} {how:?}"),
         Want::Tell(Notice::LineSwitched(_)) => "line".into(),
+        Want::Tell(Notice::AnswerTakenBack(request)) => format!("taken back {request}"),
     }
 }
 
@@ -210,7 +212,7 @@ fn what_stands_behind_an_undecided_call_waits_for_it() {
 }
 
 #[test]
-fn a_stop_takes_the_question_about_a_call_back() {
+fn a_stop_takes_the_question_about_a_call_back_and_the_call_was_stopped() {
     let mut turn = turn(Options::default());
     turn.step([says(1)], &["began", "ask 1 heard"])
         .step([said(1, "I "), unsure(1, "a"), said(1, "look"), whole(1)], &["may 1 a"])
@@ -220,7 +222,75 @@ fn a_stop_takes_the_question_about_a_call_back() {
             &["no question 1", "over Stopped", "event 1 Stopped"],
         )
         .step([allowed(1, "")], &[])
-        .reads(&["user: event 1", "model: I look"]);
+        .reads(&["user: event 1", "model: I +a look", "tool: stopped for a"]);
+    // Whatever stands behind it was stopped too, also what was allowed.
+    turn.step([says(2)], &["began", "ask 2 heard"])
+        .step(
+            [wrote(2, "b", ""), unsure(2, "c"), unsure(2, "d")],
+            &["call 1", "may 2 c", "may 3 d"],
+        )
+        .step([allowed(3, "")], &[])
+        .step(
+            [StopTurn(StopFor::Nothing)],
+            &[
+                "stop ask 2",
+                "no question 2",
+                "stop call 1",
+                "over Stopped",
+                "event 2 Stopped",
+            ],
+        )
+        .step([result(1), says(3)], &["began", "ask 3 heard"])
+        .reads(&[
+            "user: event 1",
+            "model: I +a look",
+            "tool: stopped for a",
+            "user: event 2",
+            "model: +b +c +d",
+            "tool: stopped for c",
+            "tool: stopped for d",
+            "tool: result 1 for b",
+            "user: event 3",
+        ]);
+    // A request that fails has never asked, and another line hears nothing of it.
+    let fails = ModelFailed { request: 3, temporary: false, instead: None, forget: false };
+    turn.step(
+        [unsure(3, "e"), fails],
+        &["may 4 e", "no question 4", "over Failed", "event 3 Failed"],
+    );
+    let line = turn.0.line().clone();
+    let pieces = vec![Piece::Old { from: 0, to: Some(1) }];
+    let other = SwitchLine { from: line, pieces, any_origin: false, keep_turn: false };
+    turn.step([says(4)], &["began", "ask 4 heard"])
+        .step([wrote(4, "f", ""), unsure(4, "")], &["call 2", "may 5 "]);
+    turn.step(
+        [other],
+        &[
+            "stop ask 4",
+            "no question 5",
+            "stop call 2",
+            "over Stopped",
+            "event 4 Stopped",
+            "line",
+        ],
+    )
+    .step([result(2), says(5)], &["began", "ask 5 heard"])
+    .reads(&["user: event 1", "user: event 5"]);
+}
+
+#[test]
+fn half_an_answer_that_is_taken_back_is_told() {
+    let failed = |request, forget| ModelFailed { request, temporary: true, instead: None, forget };
+    let mut turn = turn(Options { wait: true, ..Options::default() });
+    turn.step([says(1)], &["began", "ask 1 heard"])
+        .step([said(1, "Hel"), failed(1, true)], &["taken back 1", "wait 1"])
+        .reads(&["user: event 1"]);
+    // Nothing was said, so nothing is taken back.
+    turn.step([WaitOver { request: 1, why: WaitEnd::Time }], &["ask 2"])
+        .step([failed(2, true)], &["wait 2"]);
+    turn.step([WaitOver { request: 2, why: WaitEnd::Time }], &["ask 3"])
+        .step([said(3, "Hel"), failed(3, false)], &["wait 3"])
+        .reads(&["user: event 1", "model: Hel"]);
 }
 
 #[test]

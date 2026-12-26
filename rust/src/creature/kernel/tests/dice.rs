@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::super::*;
 use crate::creature::conversation::Message;
-use crate::creature::core::Options;
+use crate::creature::core::{Options, Texts};
 use crate::creature::storage::{Item, MemoryStorage, Storage};
 use crate::creature::vocab::{Named, ToolCall, WaitEnd};
 
@@ -224,7 +224,9 @@ impl Course {
                 2 => want.ordered(true).run(),
                 _ => want.background(true).run(),
             },
-            Want::CallTool(want) if want.is_cancelled() => want.stopped("[stopped]"),
+            Want::CallTool(want) if want.is_cancelled() => {
+                want.stopped(Texts::default().halfway_text)
+            }
             Want::CallTool(want) => match self.dice.roll(3) {
                 0 => want.fail(self.next('f')),
                 _ => want.done(self.next('r')),
@@ -303,11 +305,11 @@ impl Course {
         match (what, self.last) {
             (13, _) => drop(self.kernel.stop()),
             (14, _) if !calls.is_empty() => {
-                self.kernel.stop_call(calls[self.dice.roll(calls.len())].0);
+                self.kernel.stop_call(&calls[self.dice.roll(calls.len())]);
             }
             (15, _) if !calls.is_empty() => {
                 self.kernel
-                    .to_background(calls[self.dice.roll(calls.len())].0);
+                    .to_background(&calls[self.dice.roll(calls.len())]);
             }
             (16, Some(tag)) => self.kernel.drop_event(tag, self.dice.roll(2) == 1),
             (17, _) => {
@@ -339,7 +341,7 @@ impl Course {
         }
         let calls = self.kernel.open_calls().into_iter();
         let calls: Vec<String> = calls
-            .map(|(call, _, name)| format!("{call}:{name}"))
+            .map(|one| format!("{}:{}", one.call, one.name))
             .collect();
         self.say(calls.join(" "));
         self.kernel.kill();

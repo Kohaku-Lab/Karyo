@@ -1,5 +1,6 @@
 //! What the loop gives, with its answers on it.
 
+use std::error::Error;
 use std::fmt;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,6 +50,20 @@ impl fmt::Display for TurnOver {
 }
 
 impl<C: Content> Want<C> {
+    /// What it is about, for one who hears that the work for it has failed. None for a request,
+    /// whose failure is told by itself.
+    pub(super) fn what(&self) -> Option<String> {
+        Some(match self {
+            Want::AskModel(_) | Want::TurnOver(_) => return None,
+            Want::MayCall(one) => format!("the decision about the tool {}", one.name),
+            Want::CallTool(one) => format!("the tool {}", one.name),
+            Want::ComposeMessages(_) => "the making of messages".into(),
+            Want::ChooseEvents(_) => "the choice of events".into(),
+            Want::WaitForModel(_) => "the wait for the model".into(),
+            Want::WrapUpTurn(_) => "the end of a turn".into(),
+        })
+    }
+
     pub(super) fn no(&self) -> WantNo {
         match self {
             Want::AskModel(one) => one.of.no,
@@ -145,9 +160,9 @@ impl<C: Carried> Of<C> {
         }
     }
 
-    fn start_thread(self, is_model: bool, work: impl FnOnce() -> Outcome<C> + Send + 'static) {
+    fn start_thread(self, work: impl FnOnce() -> Outcome<C> + Send + 'static) {
         if let Some(kernel) = self.kernel.upgrade() {
-            kernel.start_thread(&self, is_model, work);
+            kernel.start_thread(&self, work);
         }
     }
 }
@@ -176,7 +191,7 @@ macro_rules! works {
 
             /// Have a thread do it, which looks at `is_cancelled` now and then.
             pub fn start_thread(self, work: impl FnOnce(Self) + Send + 'static) {
-                self.of.clone().start_thread(false, move || {
+                self.of.clone().start_thread(move || {
                     work(self);
                     End::Done(None).into()
                 });
@@ -209,11 +224,17 @@ impl fmt::Display for Failed {
     }
 }
 
-impl std::error::Error for Failed {}
+impl Error for Failed {}
 
 impl From<std::io::Error> for Failed {
     fn from(fault: std::io::Error) -> Self {
-        Failed { why: fault.to_string(), temporary: true }
+        let mut why = fault.to_string();
+        let mut cause = fault.source();
+        while let Some(one) = cause {
+            why = format!("{why}: {one}");
+            cause = one.source();
+        }
+        Failed { why, temporary: true }
     }
 }
 
@@ -269,10 +290,7 @@ pub struct AskModel<C: Content = String> {
 fn answered<C: Carried>(how: Result<(), Failed>) -> Outcome<C> {
     match how {
         Ok(()) => End::Done(None).into(),
-        Err(Failed { why, temporary }) => {
-            let end = End::Failed { why: why.clone().into(), temporary };
-            Outcome { end, why: Some(why) }
-        }
+        Err(Failed { why, temporary }) => Outcome::failed(why, temporary),
     }
 }
 
@@ -315,9 +333,7 @@ impl<C: Carried> AskModel<C> {
 
     /// Have a thread answer it, which looks at `is_cancelled` between two pieces.
     pub fn start_thread(self, work: impl FnOnce(Self) -> Result<(), Failed> + Send + 'static) {
-        self.of
-            .clone()
-            .start_thread(true, move || answered(work(self)));
+        self.of.clone().start_thread(move || answered(work(self)));
     }
 
     /// The answer is whole. Work that was started says so by returning.
@@ -364,6 +380,10 @@ impl<C: Carried> AskModel<C> {
 }
 
 /// The model wants to call `name`: may it, and how?
+///
+/// Until this is decided the answer of the model is not over: what it wrote behind the call waits,
+/// and so does whatever is put meanwhile. Whoever wants to talk on while a person thinks lets the
+/// call [`run`](MayCall::run) at once and asks that person inside the tool.
 pub struct MayCall<C: Content = String> {
     pub id: String,
     pub name: String,
@@ -434,8 +454,7 @@ impl<C: Carried> MayCall<C> {
 
 /// Run this.
 pub struct CallTool<C: Content = String> {
-    /// Its number while this program runs, for `Kernel::stop_call`. Another program that goes on
-    /// with it has another one.
+    /// Its number while this program runs. Another program that goes on with it has another one.
     pub call: CallNo,
     /// What the model calls it. This one stays.
     pub id: String,
@@ -444,14 +463,12 @@ pub struct CallTool<C: Content = String> {
     of: Of<C>,
 }
 
-/// What a tool brought. One that was told to stop and fails has stopped.
-fn returned<C: Carried, E: fmt::Display>(how: Result<C, E>, is_cancelled: bool) -> Outcome<C> {
-    let end = match how {
-        Ok(content) => End::Done(Some(content)),
-        Err(_) if is_cancelled => End::Cancelled,
-        Err(why) => End::Failed { why: why.to_string().into(), temporary: false },
-    };
-    end.into()
+/// What a tool brought.
+fn returned<C: Carried, E: fmt::Display>(how: Result<C, E>) -> Outcome<C> {
+    match how {
+        Ok(content) => End::Done(Some(content)).into(),
+        Err(why) => Outcome::failed(why.to_string(), false),
+    }
 }
 
 impl<C: Carried> CallTool<C> {
@@ -484,17 +501,17 @@ impl<C: Carried> CallTool<C> {
     {
         let of = self.of.clone();
         let work = work(self);
-        of.start(async { returned(work.await, false) });
+        of.start(async { returned(work.await) });
     }
 
     /// Have a thread run it. It has five seconds to end once it `is_cancelled`; then the
-    /// conversation goes on without it.
+    /// conversation goes on without it. What it returns after that, `Ok` or `Err`, is the result of
+    /// a call that was stopped: say how far it came.
     pub fn start_thread<E: fmt::Display>(
         self,
         work: impl FnOnce(Self) -> Result<C, E> + Send + 'static,
     ) {
-        let (of, cancelled) = (self.of.clone(), self.of.cancelled.clone());
-        of.start_thread(false, move || returned(work(self), cancelled.load(Ordering::Acquire)));
+        self.of.clone().start_thread(move || returned(work(self)));
     }
 }
 
