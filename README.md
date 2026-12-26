@@ -2,6 +2,15 @@
 
 <p align="center"><b>The agent loop, as a library.</b><br>For Python, TypeScript and JavaScript, Rust and C. Written in Rust.</p>
 
+<p>
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark.svg">
+  <source media="(max-width: 600px)" srcset="pictures/board-tall-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark.svg">
+  <img src="pictures/board-light.svg" width="100%" alt="Events go into Karyo from you, from a timer of yours or from another agent. It asks the model, your rules and your tools, and gets words, a decision and results back. With a session, every step goes to the disk.">
+</picture>
+</p>
+
 Karyo is a library that directs the loop of an agent: ask the model, run the tool calls it makes, send the results back, ask again.
 
 Your code calls the model and runs the tools; Karyo never does. It gives your code one request at a time, called a **want** (*ask the model*, *may this call run*, *run this tool*, *the turn is over*), and takes care of what makes the loop hard: the order of the calls, stopping, messages that arrive while a tool runs, branches of the conversation, and a record on disk to go on from.
@@ -258,15 +267,6 @@ These are defaults. [What Karyo decides, and how to choose otherwise](docs/choic
 ## What you bring
 
 The request to your model service, the tools and the rules about what may run.
-
-<p>
-<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark.svg">
-  <source media="(max-width: 600px)" srcset="pictures/board-tall-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark.svg">
-  <img src="pictures/board-light.svg" width="100%" alt="Events go into Karyo from you, from a timer of yours or from another agent. It asks the model, your rules and your tools, and gets words, a decision and results back. With a session, every step goes to the disk.">
-</picture>
-</p>
 
 Karyo has no plugin system: what a plugin would do is plain code between a want and your answer to it ([rules and plugins](docs/rules.md)). Its pieces, the queue of messages, the order of calls, the conversation and the record, can also be [used one at a time](docs/parts.md) in Python and Rust.
 

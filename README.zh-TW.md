@@ -2,6 +2,15 @@
 
 <p align="center"><b>把 agent 迴圈做成函式庫。</b><br>支援 Python、TypeScript／JavaScript、Rust 和 C，以 Rust 實作。</p>
 
+<p>
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark-zh.svg">
+  <source media="(max-width: 600px)" srcset="pictures/board-tall-light-zh.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark-zh.svg">
+  <img src="pictures/board-light-zh.svg" width="100%" alt="事件從你、你的計時器或另一個 agent 送進 Karyo。它呼叫模型、詢問你的規則、執行你的 tool，再收回文字、決定和結果。有 session 時，每一步都寫進硬碟。">
+</picture>
+</p>
+
 Karyo 是一個指揮 agent 迴圈的函式庫。迴圈是這樣轉的：問模型、執行模型要求的 tool、把結果送回去、再問一次。
 
 呼叫模型和執行 tool 的是你的程式，Karyo 不做這兩件事。它一次交給你的程式一個要求，叫做 **want**（*呼叫模型*、*這個 call 能不能執行*、*執行這個 tool*、*這一輪結束*），迴圈裡麻煩的事由它處理：call 的順序、停止、tool 執行中插進來的訊息、對話分支，以及寫在硬碟上、可以接著做的紀錄。
@@ -258,15 +267,6 @@ asyncio.run(main())
 ## 你要準備的
 
 呼叫模型服務的程式、tool，以及決定什麼能執行的規則。
-
-<p>
-<picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="pictures/board-tall-dark-zh.svg">
-  <source media="(max-width: 600px)" srcset="pictures/board-tall-light-zh.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="pictures/board-dark-zh.svg">
-  <img src="pictures/board-light-zh.svg" width="100%" alt="事件從你、你的計時器或另一個 agent 送進 Karyo。它呼叫模型、詢問你的規則、執行你的 tool，再收回文字、決定和結果。有 session 時，每一步都寫進硬碟。">
-</picture>
-</p>
 
 Karyo 沒有外掛機制：原本要靠外掛做的事，在收到 want 和回覆之間寫一般程式就好（[規則和外掛](docs/rules.md)）。它的幾個元件（訊息 queue、call 的順序、對話、紀錄）在 Python 和 Rust 也能[單獨拿來用](docs/parts.md)。
 
