@@ -40,7 +40,7 @@ export function terrarium({ code: lang }) {
   const python = (name) => code(t, snippet(`${name}.py`), { name: `${name}.py`, printed: printed[name] })
   const three = ['tool', 'two'].map((name) => `<article><h3>${t(`three.${name}.h`)}</h3><p>${t(`three.${name}.p`)}</p>${python(name)}</article>`)
   const algebra = `<article class="algebra"><div><h3>${t('three.chain.h')}</h3><p>${t('three.chain.p')}</p><dl>${OPERATORS.map(([sign, name]) => `<dt><code>${sign.replace('&', '&amp;').replaceAll('>', '&gt;')}</code></dt><dd>${t(`op.${name}`)}</dd>`).join('')}</dl><p class="go">${t('op.go')}</p></div>${python('chain')}</article>`
-  const later = `<div class="halves"><ul class="points">${['kept', 'branch', 'search'].map((name) => `<li>${t(`later.${name}`)}</li>`).join('')}<li>${t('later.go')}</li></ul>${python('later')}</div>`
+  const later = `<div class="halves"><ul class="points">${['branch', 'search', 'kept'].map((name) => `<li>${t(`later.${name}`)}</li>`).join('')}<li>${t('later.go')}</li></ul>${python('later')}</div>`
   const shipped = ['permgate', 'sandbox', 'budget'].map((name) => `<dt><code>${name}</code></dt><dd>${t(`plugin.${name}`)}</dd>`)
   const plugin = `<div class="halves"><div class="points"><h3>${t('plugin.where')}</h3><p>${t('plugin.where.p')}</p><h3>${t('plugin.there')}</h3><dl>${shipped.join('')}</dl><p>${t('plugin.go')}</p></div>${python('plugin')}</div>`
   const serve = `<div class="sizes"><article><h3>${t('serve.service')}</h3>${python('service')}</article><article><h3>${t('serve.http')}</h3><p>${t('serve.http.p')}</p>${code(t, snippet('http.mjs'), { name: 'ask.mjs', language: 'js', printed: printed.http })}</article></div><p class="go">${t('serve.mcp')}</p>`
